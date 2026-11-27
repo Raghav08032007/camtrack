@@ -1,0 +1,56 @@
+{
+  "_note": "verify per camera model",
+  "brands": {
+    "generic": {
+      "label": "Generic / ONVIF",
+      "note": "verify per camera model",
+      "paths": [
+        "/stream1",
+        "/stream2",
+        "/live/ch00_0",
+        "/h264Preview_01_main",
+        "/cam/realmonitor?channel=1&subtype=0",
+        "/Streaming/Channels/101",
+        "/test"
+      ]
+    },
+    "hikvision": {
+      "label": "Hikvision-style",
+      "note": "verify per camera model",
+      "paths": [
+        "/Streaming/Channels/101",
+        "/Streaming/Channels/102",
+        "/h264/ch1/main/av_stream",
+        "/h264/ch1/sub/av_stream"
+      ]
+    },
+    "dahua": {
+      "label": "Dahua-style",
+      "note": "verify per camera model",
+      "paths": [
+        "/cam/realmonitor?channel=1&subtype=0",
+        "/cam/realmonitor?channel=1&subtype=1",
+        "/live"
+      ]
+    },
+    "cp_plus": {
+      "label": "CP Plus-style",
+      "note": "verify per camera model",
+      "paths": [
+        "/cam/realmonitor?channel=1&subtype=0",
+        "/cam/realmonitor?channel=1&subtype=1",
+        "/unicast/c1/s0/live",
+        "/unicast/c1/s1/live"
+      ]
+    },
+    "reolink": {
+      "label": "Reolink-style",
+      "note": "verify per camera model",
+      "paths": [
+        "/h264Preview_01_main",
+        "/h264Preview_01_sub",
+        "/Preview_01_main"
+      ]
+    }
+  }
+}

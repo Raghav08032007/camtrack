@@ -1,0 +1,289 @@
+"""RTSP stream validation, connection testing, and snapshot capture."""
+
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+from dataclasses import dataclass
+import ipaddress
+import os
+import socket
+from typing import Optional
+from urllib.parse import urlparse
+
+import cv2
+import numpy as np
+
+from edge_core.crypto import mask_rtsp_url
+
+REASON_FIXES: dict[str, str] = {
+    "URL_INVALID": "Check the RTSP URL format. It must start with rtsp:// or rtsps:// and include a valid host.",
+    "AUTH_FAILED": "Camera rejected the username or password. Verify credentials in the camera or NVR settings.",
+    "TIMEOUT": "Could not reach the camera within 8 seconds. Check camera power, IP address, port 554, and LAN/firewall.",
+    "NO_FRAMES": "Connected to the stream, but no video frames arrived. Check the RTSP channel/sub-stream path.",
+    "CODEC_UNSUPPORTED": "Stream codec could not be decoded. Switch the camera stream from H.265+/MJPEG to standard H.264.",
+}
+
+
+@dataclass
+class ConnectionTestResult:
+    """Result of testing an RTSP camera stream."""
+
+    success: bool
+    reason_code: Optional[str] = None
+    fix_message: Optional[str] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+    fps: Optional[float] = None
+
+    def to_dict(self) -> dict:
+        return {
+            "success": self.success,
+            "reason_code": self.reason_code,
+            "fix_message": self.fix_message,
+            "width": self.width,
+            "height": self.height,
+            "fps": self.fps,
+        }
+
+
+def validate_rtsp_url(rtsp_url: str, allow_private_ips: bool = True) -> tuple[bool, Optional[str]]:
+    """Validate that a URL is a well-formed rtsp:// or rtsps:// URL.
+
+    When allow_private_ips is False (production cloud mode), blocks loopback,
+    private LAN, and link-local/cloud-metadata IPs (e.g. 169.254.169.254) against SSRF.
+    """
+    if not rtsp_url or not isinstance(rtsp_url, str):
+        return False, REASON_FIXES["URL_INVALID"]
+
+    trimmed = rtsp_url.strip()
+    try:
+        parsed = urlparse(trimmed)
+    except Exception:
+        return False, REASON_FIXES["URL_INVALID"]
+
+    if parsed.scheme.lower() not in {"rtsp", "rtsps"}:
+        return False, REASON_FIXES["URL_INVALID"]
+
+    if not parsed.hostname:
+        return False, REASON_FIXES["URL_INVALID"]
+
+    if not allow_private_ips:
+        host = parsed.hostname.lower()
+        if host in {"localhost", "metadata.google.internal"}:
+            return False, "Private or loopback RTSP hosts are blocked in cloud mode."
+        try:
+            ip_obj = ipaddress.ip_address(host)
+            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved:
+                return False, "Private, loopback, or metadata IP addresses are blocked in cloud mode."
+        except ValueError:
+            pass
+
+    return True, None
+
+
+def _probe_rtsp_status(rtsp_url: str, timeout_seconds: float = 2.5) -> Optional[str]:
+    """Send a minimal RTSP DESCRIBE request to distinguish AUTH_FAILED from TIMEOUT."""
+    parsed = urlparse(rtsp_url)
+    host = parsed.hostname
+    port = parsed.port or 554
+    if not host:
+        return "URL_INVALID"
+
+    path = parsed.path or "/"
+    if parsed.query:
+        path = f"{path}?{parsed.query}"
+
+    safe_uri = f"{parsed.scheme}://{host}:{port}{path}"
+    req = (
+        f"DESCRIBE {safe_uri} RTSP/1.0\r\n"
+        f"CSeq: 1\r\n"
+        f"Accept: application/sdp\r\n"
+        f"User-Agent: CamTrack-Edge/1.0\r\n\r\n"
+    ).encode("ascii", errors="ignore")
+
+    try:
+        with socket.create_connection((host, port), timeout=timeout_seconds) as sock:
+            sock.settimeout(timeout_seconds)
+            sock.sendall(req)
+            data = sock.recv(1024).decode("utf-8", errors="ignore")
+            first_line = data.splitlines()[0] if data else ""
+            if "401" in first_line or "403" in first_line:
+                return "AUTH_FAILED"
+            if "404" in first_line:
+                return "NO_FRAMES"
+    except socket.timeout:
+        return "TIMEOUT"
+    except OSError:
+        return "TIMEOUT"
+    return None
+
+
+def _open_and_grab(rtsp_url: str, timeout_seconds: float) -> tuple[Optional[np.ndarray], ConnectionTestResult]:
+    """Internal blocking helper to open an RTSP stream with OpenCV/FFmpeg and grab one frame."""
+    # On Windows, FFmpeg can stall trying IPv6 ::1 for 'localhost' when Docker binds 127.0.0.1
+    parsed = urlparse(rtsp_url)
+    if parsed.hostname and parsed.hostname.lower() == "localhost":
+        rtsp_url = rtsp_url.replace("://localhost", "://127.0.0.1", 1).replace("@localhost", "@127.0.0.1", 1)
+
+    timeout_us = int(max(1.0, timeout_seconds) * 1_000_000)
+    os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = f"rtsp_transport;tcp|stimeout;{timeout_us}"
+
+    cap = cv2.VideoCapture(rtsp_url, cv2.CAP_FFMPEG)
+    try:
+        if not cap.isOpened():
+            probe_code = _probe_rtsp_status(rtsp_url, timeout_seconds=min(2.5, timeout_seconds))
+            code = probe_code or "TIMEOUT"
+            return None, ConnectionTestResult(
+                success=False,
+                reason_code=code,
+                fix_message=REASON_FIXES[code],
+            )
+
+        ret, frame = cap.read()
+        if not ret or frame is None or frame.size == 0:
+            fourcc_int = int(cap.get(cv2.CAP_PROP_FOURCC) or 0)
+            if fourcc_int == 0:
+                code = "NO_FRAMES"
+            else:
+                code = "CODEC_UNSUPPORTED"
+            return None, ConnectionTestResult(
+                success=False,
+                reason_code=code,
+                fix_message=REASON_FIXES[code],
+            )
+
+        height, width = frame.shape[:2]
+        raw_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        fps = round(raw_fps, 2) if 0.0 < raw_fps <= 120.0 else None
+
+        return frame, ConnectionTestResult(
+            success=True,
+            width=int(width),
+            height=int(height),
+            fps=fps,
+        )
+    finally:
+        cap.release()
+
+
+def grab_snapshot(
+    rtsp_url: str,
+    timeout_seconds: float = 8.0,
+) -> tuple[Optional[np.ndarray], ConnectionTestResult]:
+    """Validate URL, open the RTSP stream with a hard timeout, and grab one frame."""
+    valid, err = validate_rtsp_url(rtsp_url)
+    if not valid:
+        return None, ConnectionTestResult(
+            success=False,
+            reason_code="URL_INVALID",
+            fix_message=err or REASON_FIXES["URL_INVALID"],
+        )
+
+    executor = ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(_open_and_grab, rtsp_url.strip(), timeout_seconds)
+    try:
+        return future.result(timeout=timeout_seconds)
+    except FuturesTimeoutError:
+        probe_code = _probe_rtsp_status(rtsp_url.strip(), timeout_seconds=1.5)
+        code = probe_code or "TIMEOUT"
+        return None, ConnectionTestResult(
+            success=False,
+            reason_code=code,
+            fix_message=REASON_FIXES[code],
+        )
+    except Exception:
+        _ = mask_rtsp_url(rtsp_url)
+        return None, ConnectionTestResult(
+            success=False,
+            reason_code="TIMEOUT",
+            fix_message=REASON_FIXES["TIMEOUT"],
+        )
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+
+
+def test_connection(rtsp_url: str, timeout_seconds: float = 8.0) -> ConnectionTestResult:
+    """Test an RTSP connection and return metadata or a plain-language fix."""
+    _, result = grab_snapshot(rtsp_url, timeout_seconds=timeout_seconds)
+    return result
+
+
+def encode_jpeg(frame: np.ndarray, quality: int = 85) -> bytes:
+    """Encode a BGR OpenCV frame to JPEG bytes."""
+    ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+    if not ok:
+        raise ValueError("Failed to encode frame as JPEG")
+    return buf.tobytes()
+
+
+RTSP_PRESETS: list[dict[str, str]] = [
+    {
+        "id": "hikvision",
+        "brand": "Hikvision IP / NVR",
+        "template": "rtsp://{user}:{password}@{ip}:{port}/Streaming/Channels/{channel}01",
+        "default_port": "554",
+        "default_channel": "1",
+        "notes": "Main stream: 101, Sub-stream: 102. Enable RTSP in Network → Platform Access.",
+    },
+    {
+        "id": "cpplus_dahua",
+        "brand": "CP Plus / Dahua DVR & NVR",
+        "template": "rtsp://{user}:{password}@{ip}:{port}/cam/realmonitor?channel={channel}&subtype=0",
+        "default_port": "554",
+        "default_channel": "1",
+        "notes": "subtype=0 (HD) or subtype=1 (sub-stream, lower CPU).",
+    },
+    {
+        "id": "tapo",
+        "brand": "TP-Link Tapo (C100/C200/C310)",
+        "template": "rtsp://{user}:{password}@{ip}:{port}/stream1",
+        "default_port": "554",
+        "default_channel": "1",
+        "notes": "Create a Camera Account inside the Tapo App → Advanced Settings.",
+    },
+    {
+        "id": "ezviz",
+        "brand": "Ezviz",
+        "template": "rtsp://{user}:{password}@{ip}:{port}/h264_stream",
+        "default_port": "554",
+        "default_channel": "1",
+        "notes": "Username is usually 'admin'; password is the 6-letter Verification Code on the sticker.",
+    },
+    {
+        "id": "android_ip_webcam",
+        "brand": "Android Phone (IP Webcam App)",
+        "template": "rtsp://{ip}:{port}/h264_ulaw.sdp",
+        "default_port": "8080",
+        "default_channel": "1",
+        "notes": "Free test camera using any Android phone on the same Wi-Fi.",
+    },
+    {
+        "id": "mediamtx_demo",
+        "brand": "Local MediaMTX Test Stream",
+        "template": "rtsp://{ip}:{port}/test",
+        "default_port": "8554",
+        "default_channel": "1",
+        "notes": "Simulated RTSP stream via Docker MediaMTX.",
+    },
+]
+
+
+def build_rtsp_url(
+    preset_id: str,
+    ip: str,
+    user: str = "admin",
+    password: str = "",
+    port: str = "",
+    channel: str = "1",
+) -> str:
+    """Build a camera RTSP URL from a known brand preset."""
+    preset = next((p for p in RTSP_PRESETS if p["id"] == preset_id), None)
+    if not preset:
+        raise ValueError(f"Unknown RTSP preset: {preset_id}")
+    resolved_port = (port or preset["default_port"]).strip()
+    resolved_channel = (channel or preset["default_channel"]).strip()
+    return preset["template"].format(
+        user=user.strip(),
+        password=password,
+        ip=ip.strip(),
+        port=resolved_port,
+        channel=resolved_channel,
+    )

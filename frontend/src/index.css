@@ -1,0 +1,185 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.01em;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) translateX(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-16px) translateX(10px) scale(1.04);
+  }
+}
+
+@keyframes slideUpFade {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pageEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.992);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes gradientFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 9s ease-in-out infinite;
+}
+
+.animate-slide-up {
+  animation: slideUpFade 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.page-transition {
+  animation: pageEnter 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.gradient-animate {
+  background-size: 220% 220%;
+  animation: gradientFlow 8s ease infinite;
+}
+
+.marquee-wrapper {
+  overflow: hidden;
+  position: relative;
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marqueeScroll 28s linear infinite;
+}
+
+.marquee-wrapper:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+/* Upright, crisp elevated cards with smooth color transitions & click bounce (no slant) */
+.card-3d {
+  transition:
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.25s ease,
+    background-color 0.28s ease;
+  box-shadow:
+    0 10px 28px -12px rgba(79, 70, 229, 0.14),
+    0 4px 12px -4px rgba(15, 23, 42, 0.06);
+}
+
+.card-3d:hover {
+  transform: translateY(-5px);
+  box-shadow:
+    0 22px 42px -14px rgba(79, 70, 229, 0.26),
+    0 10px 22px -8px rgba(6, 182, 212, 0.18);
+}
+
+.card-3d:active {
+  transform: translateY(1px) scale(0.985);
+  box-shadow:
+    0 8px 18px -8px rgba(79, 70, 229, 0.22);
+}
+
+.glass-panel {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(248, 250, 255, 0.86) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.btn-3d {
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+
+.btn-3d:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.04);
+}
+
+.btn-3d:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+/* Clean upright command twin boards (zero slant) */
+.iso-stage {
+  perspective: none;
+}
+
+.iso-board {
+  transform: none;
+  transition:
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.32s ease;
+  box-shadow: 0 22px 48px -16px rgba(15, 23, 42, 0.34);
+}
+
+.iso-board:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 28px 60px -15px rgba(79, 70, 229, 0.34);
+}
+
+.iso-tile {
+  transform: none;
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.iso-tile:hover {
+  transform: translateY(-3px) scale(1.015);
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: 0 12px 24px -10px rgba(99, 102, 241, 0.4);
+}
+
+.iso-tile:active {
+  transform: translateY(0px) scale(0.975);
+}

@@ -1,0 +1,94 @@
+"""Flask application factory with JWT, Alembic migrations, Storage, and 90s offline sweeper."""
+
+import os
+from typing import Optional
+
+from flask import Flask
+from flask_cors import CORS
+
+from backend.app.auth_routes import auth_bp
+from backend.app.billing_routes import billing_bp
+from backend.app.config import Config
+from backend.app.edge_routes import edge_bp
+from backend.app.enterprise_routes import enterprise_bp
+from backend.app.extensions import db, jwt, migrate, scheduler as bg_scheduler
+from backend.app.industrial30_routes import industrial30_bp
+from backend.app.industrial_routes import industrial_bp
+from backend.app.mfa_routes import mfa_bp
+from backend.app.openapi_routes import openapi_bp
+from backend.app.ops_routes import ops_bp
+from backend.app.pack20_routes import pack20_bp
+from backend.app.partner_routes import partner_bp
+from backend.app.report_routes import reports_bp
+from backend.app.retail30_routes import retail30_bp
+from backend.app.routes import api_bp
+from backend.app.scheduler import mark_stale_cameras_offline
+from backend.app.services30_routes import services30_bp
+from backend.app.services_routes import services_bp
+from backend.app.storage import LocalStorageBackend
+from backend.app.vertical_routes import vertical_bp
+
+
+def create_app(test_config: Optional[dict] = None) -> Flask:
+    app = Flask(__name__)
+    app.config.from_object(Config)
+
+    if test_config:
+        app.config.update(test_config)
+
+    if not app.config.get("FERNET_KEY"):
+        raise RuntimeError("FERNET_KEY environment variable is required")
+
+    app.config["STORAGE"] = LocalStorageBackend(app.config.get("STORAGE_DIR", "./storage"))
+
+    CORS(app, resources={r"/api/*": {"origins": "*"}})
+
+    db.init_app(app)
+    migrate.init_app(app, db)
+    jwt.init_app(app)
+
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(mfa_bp)
+    app.register_blueprint(edge_bp)
+    app.register_blueprint(api_bp)
+    app.register_blueprint(reports_bp)
+    app.register_blueprint(vertical_bp)
+    app.register_blueprint(ops_bp)
+    app.register_blueprint(partner_bp)
+    app.register_blueprint(billing_bp)
+    app.register_blueprint(enterprise_bp)
+    app.register_blueprint(openapi_bp)
+    app.register_blueprint(pack20_bp)
+    app.register_blueprint(retail30_bp)
+    app.register_blueprint(industrial_bp)
+    app.register_blueprint(industrial30_bp)
+    app.register_blueprint(services_bp)
+    app.register_blueprint(services30_bp)
+
+    @app.after_request
+    def _add_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        return response
+
+    with app.app_context():
+        db.create_all()
+
+    should_start_scheduler = (
+        not app.config.get("TESTING", False)
+        and app.config.get("ENABLE_SCHEDULER", True)
+        and (not app.debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true")
+    )
+    if should_start_scheduler and not bg_scheduler.running:
+        bg_scheduler.add_job(
+            func=mark_stale_cameras_offline,
+            args=[app],
+            trigger="interval",
+            seconds=30,
+            id="offline_camera_sweeper",
+            replace_existing=True,
+        )
+        bg_scheduler.start()
+
+    return app

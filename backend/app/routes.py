@@ -1,0 +1,597 @@
+"""Multi-tenant JWT-authenticated REST API routes for the Camera CCTV CRM."""
+
+from datetime import datetime, timedelta, timezone
+import secrets
+from typing import Any
+
+from flask import Blueprint, Response, current_app, jsonify, request, send_file
+from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
+
+from backend.app.edge_routes import hash_api_key
+from backend.app.extensions import db
+from backend.app.models import (
+    AlertChannel,
+    AuditLog,
+    Camera,
+    EdgeAgent,
+    Event,
+    Organization,
+    Site,
+    Zone,
+)
+from edge_core.catalog import OPEN_SOURCE_MODULES
+from edge_core.crypto import decrypt_secret, encrypt_secret, mask_rtsp_url
+from edge_core.paths import list_brands
+from edge_core.privacy import blur_faces
+from edge_core.stream import RTSP_PRESETS, build_rtsp_url, encode_jpeg, grab_snapshot, test_connection, validate_rtsp_url
+
+api_bp = Blueprint("api", __name__, url_prefix="/api")
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _org_id() -> int:
+    return int(get_jwt()["org_id"])
+
+
+def _user_id() -> int:
+    return int(get_jwt_identity())
+
+
+def _audit(action: str, detail: str) -> None:
+    db.session.add(
+        AuditLog(
+            organization_id=_org_id(),
+            user_id=_user_id(),
+            action=action,
+            detail=detail,
+        )
+    )
+
+
+@api_bp.get("/health")
+def api_health():
+    return jsonify({"status": "ok"})
+
+
+@api_bp.get("/brands")
+def api_brands():
+    return jsonify({"brands": list_brands()})
+
+
+@api_bp.get("/modules")
+@jwt_required()
+def api_modules():
+    return jsonify({"modules": OPEN_SOURCE_MODULES})
+
+
+@api_bp.get("/dashboard")
+@jwt_required()
+def get_dashboard():
+    org_id = _org_id()
+    today_start = _utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    cameras = Camera.query.filter_by(organization_id=org_id).all()
+    events_today = Event.query.filter(Event.organization_id == org_id, Event.occurred_at >= today_start).count()
+    recent_events = (
+        Event.query.filter_by(organization_id=org_id).order_by(Event.occurred_at.desc()).limit(6).all()
+    )
+
+    online = sum(1 for c in cameras if c.status == "online")
+    offline = sum(1 for c in cameras if c.status != "online")
+    return jsonify(
+        {
+            "events_today": events_today,
+            "cameras_total": len(cameras),
+            "cameras_online": online,
+            "cameras_offline": offline,
+            "recent_events": [e.to_dict() for e in recent_events],
+        }
+    )
+
+
+# --- Sites ---
+@api_bp.get("/sites")
+@jwt_required()
+def list_sites():
+    sites = Site.query.filter_by(organization_id=_org_id()).order_by(Site.created_at.asc()).all()
+    return jsonify({"sites": [s.to_dict() for s in sites]})
+
+
+@api_bp.post("/sites")
+@jwt_required()
+def create_site():
+    payload = request.get_json(silent=True) or {}
+    name = (payload.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "name is required"}), 400
+    site = Site(
+        organization_id=_org_id(),
+        name=name,
+        address=(payload.get("address") or "").strip(),
+        timezone=(payload.get("timezone") or "Asia/Kolkata").strip(),
+    )
+    db.session.add(site)
+    _audit("CREATE_SITE", f"Created site '{name}'")
+    db.session.commit()
+    return jsonify(site.to_dict()), 201
+
+
+@api_bp.delete("/sites/<int:site_id>")
+@jwt_required()
+def delete_site(site_id: int):
+    site = Site.query.filter_by(id=site_id, organization_id=_org_id()).first()
+    if not site:
+        return jsonify({"error": "Site not found"}), 404
+    db.session.delete(site)
+    _audit("DELETE_SITE", f"Deleted site #{site_id}")
+    db.session.commit()
+    return jsonify({"deleted": True})
+
+
+# --- Cameras ---
+@api_bp.get("/cameras/rtsp-presets")
+@jwt_required()
+def get_rtsp_presets():
+    """Return Indian & global camera/NVR RTSP URL presets for the onboarding wizard."""
+    return jsonify({"presets": RTSP_PRESETS})
+
+
+@api_bp.post("/cameras/rtsp-presets/build")
+@jwt_required()
+def build_preset_rtsp_url():
+    payload = request.get_json(silent=True) or {}
+    preset_id = (payload.get("preset_id") or "").strip()
+    ip = (payload.get("ip") or "").strip()
+    if not preset_id or not ip:
+        return jsonify({"error": "preset_id and ip are required"}), 400
+    try:
+        url = build_rtsp_url(
+            preset_id=preset_id,
+            ip=ip,
+            user=payload.get("user", "admin"),
+            password=payload.get("password", ""),
+            port=payload.get("port", ""),
+            channel=str(payload.get("channel", "1")),
+        )
+        return jsonify({"rtsp_url": url, "masked_url": mask_rtsp_url(url)})
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@api_bp.get("/cameras/<int:camera_id>/stream-url")
+@jwt_required()
+def get_camera_stream_url(camera_id: int):
+    """Return MediaMTX HLS live playback URL + snapshot fallback for a camera."""
+    cam = Camera.query.filter_by(id=camera_id, organization_id=_org_id()).first()
+    if not cam:
+        return jsonify({"error": "Camera not found"}), 404
+    hls_base = current_app.config.get("MEDIAMTX_HLS_BASE") or "http://localhost:8888"
+    hls_url = f"{hls_base.rstrip('/')}/cam_{cam.id}/index.m3u8"
+    return jsonify({
+        "camera_id": cam.id,
+        "camera_name": cam.name,
+        "status": cam.status,
+        "hls_url": hls_url,
+        "snapshot_url": f"/api/cameras/{cam.id}/snapshot",
+    })
+
+
+@api_bp.post("/cameras/test-url")
+@jwt_required()
+def test_raw_rtsp_url():
+    payload = request.get_json(silent=True) or {}
+    rtsp_url = (payload.get("rtsp_url") or "").strip()
+    res = test_connection(rtsp_url, timeout_seconds=8.0)
+    return jsonify(res.to_dict())
+
+
+@api_bp.post("/cameras/nvr-import")
+@jwt_required()
+def import_nvr_channels():
+    """1-click import of 1..16 channels from a Hikvision or CP Plus/Dahua NVR/DVR."""
+    org_id = _org_id()
+    payload = request.get_json(silent=True) or {}
+    preset_id = (payload.get("preset_id") or "hikvision").strip()
+    ip = (payload.get("ip") or "").strip()
+    user = (payload.get("user") or "admin").strip()
+    password = payload.get("password") or ""
+    channels = min(16, max(1, int(payload.get("channels") or 4)))
+    site_id = payload.get("site_id")
+    seed_retail_zones = bool(payload.get("seed_retail_zones", True))
+
+    if not ip:
+        return jsonify({"error": "ip is required"}), 400
+
+    site = (
+        Site.query.filter_by(id=int(site_id), organization_id=org_id).first()
+        if site_id
+        else Site.query.filter_by(organization_id=org_id).first()
+    )
+    if not site:
+        return jsonify({"error": "Site not found in organization"}), 404
+
+    fernet_key = current_app.config.get("FERNET_KEY", "")
+    allow_priv = current_app.config.get("ALLOW_PRIVATE_RTSP_IPS", True)
+    created_cams = []
+
+    for ch in range(1, channels + 1):
+        try:
+            url = build_rtsp_url(preset_id=preset_id, ip=ip, user=user, password=password, channel=str(ch))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        valid, err = validate_rtsp_url(url, allow_private_ips=allow_priv)
+        if not valid:
+            return jsonify({"error": err, "reason_code": "URL_INVALID"}), 400
+
+        cam = Camera(
+            organization_id=org_id,
+            site_id=site.id,
+            name=f"{preset_id.upper()} Ch {ch}",
+            rtsp_url_encrypted=encrypt_secret(url, fernet_key),
+            rtsp_url_masked=mask_rtsp_url(url),
+            status="offline",
+        )
+        db.session.add(cam)
+        db.session.flush()
+        if seed_retail_zones and ch == 1:
+            db.session.add(Zone(
+                organization_id=org_id,
+                camera_id=cam.id,
+                name="Billing Counter",
+                type="intrusion",
+                polygon_json=[{"x": 0.1, "y": 0.15}, {"x": 0.85, "y": 0.15}, {"x": 0.85, "y": 0.85}, {"x": 0.1, "y": 0.85}],
+                schedule_json={"always": True},
+            ))
+        elif seed_retail_zones and ch == 2:
+            db.session.add(Zone(
+                organization_id=org_id,
+                camera_id=cam.id,
+                name="Checkout Queue",
+                type="count",
+                polygon_json=[{"x": 0.15, "y": 0.2}, {"x": 0.8, "y": 0.2}, {"x": 0.8, "y": 0.8}, {"x": 0.15, "y": 0.8}],
+                schedule_json={"always": True},
+            ))
+        created_cams.append(cam.to_dict())
+
+    _audit("NVR_IMPORT", f"Imported {channels} channels from {preset_id} NVR into site #{site.id}")
+    db.session.commit()
+    return jsonify({"imported_count": len(created_cams), "cameras": created_cams}), 201
+
+
+@api_bp.get("/cameras")
+@jwt_required()
+def list_cameras():
+    cams = Camera.query.filter_by(organization_id=_org_id()).order_by(Camera.created_at.desc()).all()
+    return jsonify({"cameras": [c.to_dict() for c in cams]})
+
+
+@api_bp.post("/cameras")
+@jwt_required()
+def create_camera():
+    org_id = _org_id()
+    payload = request.get_json(silent=True) or {}
+    name = (payload.get("name") or "").strip()
+    rtsp_url = (payload.get("rtsp_url") or "").strip()
+    site_id = payload.get("site_id")
+
+    if not name or not rtsp_url:
+        return jsonify({"error": "name and rtsp_url are required"}), 400
+
+    valid, err = validate_rtsp_url(
+        rtsp_url, allow_private_ips=current_app.config.get("ALLOW_PRIVATE_RTSP_IPS", True)
+    )
+    if not valid:
+        return jsonify({"error": err, "reason_code": "URL_INVALID"}), 400
+
+    if site_id:
+        site = Site.query.filter_by(id=int(site_id), organization_id=org_id).first()
+    else:
+        site = Site.query.filter_by(organization_id=org_id).first()
+    if not site:
+        return jsonify({"error": "Site not found in organization"}), 404
+
+    fernet_key = current_app.config.get("FERNET_KEY", "")
+    cam = Camera(
+        organization_id=org_id,
+        site_id=site.id,
+        name=name,
+        rtsp_url_encrypted=encrypt_secret(rtsp_url, fernet_key),
+        rtsp_url_masked=mask_rtsp_url(rtsp_url),
+        status="offline",
+    )
+    db.session.add(cam)
+    _audit("CREATE_CAMERA", f"Added camera '{name}' to site #{site.id}")
+    db.session.commit()
+    return jsonify(cam.to_dict()), 201
+
+
+@api_bp.get("/cameras/<int:camera_id>")
+@jwt_required()
+def get_camera(camera_id: int):
+    cam = Camera.query.filter_by(id=camera_id, organization_id=_org_id()).first()
+    if not cam:
+        return jsonify({"error": "Camera not found"}), 404
+    zones = Zone.query.filter_by(camera_id=cam.id, organization_id=_org_id()).all()
+    data = cam.to_dict()
+    data["zones"] = [z.to_dict() for z in zones]
+    return jsonify(data)
+
+
+@api_bp.delete("/cameras/<int:camera_id>")
+@jwt_required()
+def delete_camera(camera_id: int):
+    cam = Camera.query.filter_by(id=camera_id, organization_id=_org_id()).first()
+    if not cam:
+        return jsonify({"error": "Camera not found"}), 404
+    db.session.delete(cam)
+    _audit("DELETE_CAMERA", f"Deleted camera #{camera_id}")
+    db.session.commit()
+    return jsonify({"deleted": True})
+
+
+@api_bp.post("/cameras/<int:camera_id>/test")
+@jwt_required()
+def test_camera(camera_id: int):
+    cam = Camera.query.filter_by(id=camera_id, organization_id=_org_id()).first()
+    if not cam:
+        return jsonify({"error": "Camera not found"}), 404
+    rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
+    res = test_connection(rtsp_url, timeout_seconds=8.0)
+    if res.success:
+        cam.status = "online"
+        cam.last_seen_at = _utcnow()
+        if res.width and res.height:
+            cam.resolution = f"{res.width}x{res.height}"
+        if res.fps is not None:
+            cam.fps = res.fps
+    else:
+        cam.status = "offline"
+    db.session.commit()
+    return jsonify({**res.to_dict(), "camera": cam.to_dict()})
+
+
+@api_bp.get("/cameras/<int:camera_id>/snapshot")
+@jwt_required()
+def camera_snapshot(camera_id: int):
+    org_id = _org_id()
+    cam = Camera.query.filter_by(id=camera_id, organization_id=org_id).first()
+    if not cam:
+        return jsonify({"error": "Camera not found"}), 404
+    rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
+    frame, res = grab_snapshot(rtsp_url, timeout_seconds=8.0)
+    if not res.success or frame is None:
+        return jsonify(res.to_dict()), 502
+    org = db.session.get(Organization, org_id)
+    if org and org.privacy_blur_default:
+        frame, _ = blur_faces(frame)
+    return Response(encode_jpeg(frame), mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+# --- Zones ---
+@api_bp.get("/cameras/<int:camera_id>/zones")
+@jwt_required()
+def list_zones(camera_id: int):
+    cam = Camera.query.filter_by(id=camera_id, organization_id=_org_id()).first()
+    if not cam:
+        return jsonify({"error": "Camera not found"}), 404
+    zones = Zone.query.filter_by(camera_id=cam.id, organization_id=_org_id()).all()
+    return jsonify({"zones": [z.to_dict() for z in zones]})
+
+
+@api_bp.post("/cameras/<int:camera_id>/zones")
+@jwt_required()
+def create_zone(camera_id: int):
+    org_id = _org_id()
+    cam = Camera.query.filter_by(id=camera_id, organization_id=org_id).first()
+    if not cam:
+        return jsonify({"error": "Camera not found"}), 404
+
+    payload = request.get_json(silent=True) or {}
+    name = (payload.get("name") or "").strip()
+    z_type = (payload.get("type") or "intrusion").strip()
+    polygon = payload.get("polygon_json") or []
+    schedule = payload.get("schedule_json") or {}
+
+    if not name or z_type not in ("intrusion", "line", "count"):
+        return jsonify({"error": "Valid name and type (intrusion|line|count) required"}), 400
+    min_pts = 2 if z_type == "line" else 3
+    if len(polygon) < min_pts:
+        return jsonify({"error": f"At least {min_pts} points required"}), 400
+
+    zone = Zone(
+        organization_id=org_id,
+        camera_id=cam.id,
+        name=name,
+        type=z_type,
+        polygon_json=polygon,
+        schedule_json=schedule,
+    )
+    db.session.add(zone)
+    _audit("CREATE_ZONE", f"Created {z_type} zone '{name}' on camera #{cam.id}")
+    db.session.commit()
+    return jsonify(zone.to_dict()), 201
+
+
+@api_bp.delete("/zones/<int:zone_id>")
+@jwt_required()
+def delete_zone(zone_id: int):
+    zone = Zone.query.filter_by(id=zone_id, organization_id=_org_id()).first()
+    if not zone:
+        return jsonify({"error": "Zone not found"}), 404
+    db.session.delete(zone)
+    _audit("DELETE_ZONE", f"Deleted zone #{zone_id}")
+    db.session.commit()
+    return jsonify({"deleted": True})
+
+
+# --- Events & Storage ---
+@api_bp.get("/events")
+@jwt_required()
+def list_events():
+    org_id = _org_id()
+    query = Event.query.filter_by(organization_id=org_id)
+
+    if cam_id := request.args.get("camera_id", type=int):
+        query = query.filter_by(camera_id=cam_id)
+    if evt_type := request.args.get("type", type=str):
+        query = query.filter_by(type=evt_type)
+    if severity := request.args.get("severity", type=str):
+        query = query.filter_by(severity=severity)
+    if start_date := request.args.get("start_date", type=str):
+        try:
+            query = query.filter(Event.occurred_at >= datetime.fromisoformat(start_date))
+        except ValueError:
+            pass
+    if end_date := request.args.get("end_date", type=str):
+        try:
+            query = query.filter(Event.occurred_at <= datetime.fromisoformat(end_date) + timedelta(days=1))
+        except ValueError:
+            pass
+
+    events = query.order_by(Event.occurred_at.desc()).limit(100).all()
+    return jsonify({"events": [e.to_dict() for e in events]})
+
+
+@api_bp.get("/events/<int:event_id>")
+@jwt_required()
+def get_event(event_id: int):
+    evt = Event.query.filter_by(id=event_id, organization_id=_org_id()).first()
+    if not evt:
+        return jsonify({"error": "Event not found"}), 404
+    return jsonify(evt.to_dict())
+
+
+@api_bp.patch("/events/<int:event_id>/feedback")
+@jwt_required()
+def update_event_feedback(event_id: int):
+    evt = Event.query.filter_by(id=event_id, organization_id=_org_id()).first()
+    if not evt:
+        return jsonify({"error": "Event not found"}), 404
+    payload = request.get_json(silent=True) or {}
+    fb = payload.get("feedback")
+    if fb not in ("up", "down", None):
+        return jsonify({"error": "feedback must be 'up', 'down', or null"}), 400
+    evt.feedback = fb
+    db.session.commit()
+    return jsonify(evt.to_dict())
+
+
+@api_bp.get("/storage/<path:key>")
+def serve_storage(key: str):
+    """Serve stored snapshots and MP4 clips from local storage."""
+    storage = current_app.config["STORAGE"]
+    try:
+        if not storage.exists(key):
+            return jsonify({"error": "File not found"}), 404
+        path = storage.get_path(key)
+    except ValueError:
+        return jsonify({"error": "Invalid path"}), 400
+    return send_file(path, conditional=True)
+
+
+# --- Edge Agents & Settings ---
+@api_bp.get("/edge-agents")
+@jwt_required()
+def list_edge_agents():
+    agents = EdgeAgent.query.filter_by(organization_id=_org_id()).order_by(EdgeAgent.created_at.desc()).all()
+    return jsonify({"edge_agents": [a.to_dict() for a in agents]})
+
+
+@api_bp.post("/edge-agents")
+@jwt_required()
+def create_edge_agent():
+    org_id = _org_id()
+    payload = request.get_json(silent=True) or {}
+    name = (payload.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "name is required"}), 400
+
+    site_id = payload.get("site_id")
+    if site_id:
+        site = Site.query.filter_by(id=int(site_id), organization_id=org_id).first()
+        if not site:
+            return jsonify({"error": "Site not found"}), 404
+
+    raw_key = f"ct_{secrets.token_urlsafe(24)}"
+    agent = EdgeAgent(
+        organization_id=org_id,
+        site_id=int(site_id) if site_id else None,
+        name=name,
+        api_key_hash=hash_api_key(raw_key),
+    )
+    db.session.add(agent)
+    _audit("CREATE_EDGE_AGENT", f"Created edge agent '{name}'")
+    db.session.commit()
+
+    return jsonify({"edge_agent": agent.to_dict(), "api_key": raw_key}), 201
+
+
+@api_bp.delete("/edge-agents/<int:agent_id>")
+@jwt_required()
+def delete_edge_agent(agent_id: int):
+    agent = EdgeAgent.query.filter_by(id=agent_id, organization_id=_org_id()).first()
+    if not agent:
+        return jsonify({"error": "Edge agent not found"}), 404
+    db.session.delete(agent)
+    _audit("DELETE_EDGE_AGENT", f"Deleted edge agent #{agent_id}")
+    db.session.commit()
+    return jsonify({"deleted": True})
+
+
+@api_bp.get("/settings/alerts")
+@jwt_required()
+def get_alert_settings():
+    org_id = _org_id()
+    org = db.session.get(Organization, org_id)
+    channels = AlertChannel.query.filter_by(organization_id=org_id).all()
+    return jsonify(
+        {
+            "organization": org.to_dict() if org else None,
+            "alert_channels": [c.to_dict() for c in channels],
+        }
+    )
+
+
+@api_bp.put("/settings/alerts")
+@jwt_required()
+def save_alert_settings():
+    org_id = _org_id()
+    payload = request.get_json(silent=True) or {}
+    org = db.session.get(Organization, org_id)
+
+    if org:
+        if "quiet_hours_start" in payload:
+            org.quiet_hours_start = payload["quiet_hours_start"]
+        if "quiet_hours_end" in payload:
+            org.quiet_hours_end = payload["quiet_hours_end"]
+        if "privacy_blur_default" in payload:
+            org.privacy_blur_default = bool(payload["privacy_blur_default"])
+
+    ch = AlertChannel.query.filter_by(organization_id=org_id, type="telegram").first()
+    if not ch:
+        ch = AlertChannel(organization_id=org_id, type="telegram", config_json={})
+        db.session.add(ch)
+
+    cfg = dict(ch.config_json or {})
+    if "chat_id" in payload:
+        cfg["chat_id"] = (payload["chat_id"] or "").strip()
+    if payload.get("bot_token"):
+        cfg["bot_token_encrypted"] = encrypt_secret(payload["bot_token"].strip(), current_app.config["FERNET_KEY"])
+    ch.config_json = cfg
+    if "min_severity" in payload:
+        ch.min_severity = payload["min_severity"]
+    if "enabled" in payload:
+        ch.enabled = bool(payload["enabled"])
+
+    _audit("UPDATE_ALERT_SETTINGS", "Updated Telegram alert channel / quiet hours")
+    db.session.commit()
+    return jsonify({"organization": org.to_dict() if org else None, "channel": ch.to_dict()})
+
+
+@api_bp.get("/audit-logs")
+@jwt_required()
+def list_audit_logs():
+    logs = AuditLog.query.filter_by(organization_id=_org_id()).order_by(AuditLog.created_at.desc()).limit(50).all()
+    return jsonify({"audit_logs": [l.to_dict() for l in logs]})

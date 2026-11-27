@@ -1,0 +1,21 @@
+# Architecture & Implementation Decisions
+
+## 1. Detector Interface & Licensing (No Ultralytics/YOLO)
+- **Interface**: `detect(frame) -> list[{"label": str, "confidence": float, "bbox": [x1, y1, x2, y2]}]` in `edge-agent/detector.py`.
+- **Default for Dev/Testing**: `MockDetector` uses foreground contour blobs (from OpenCV motion masks or high-contrast regions) labeled as `person` so the full pipeline (motion filter -> tracker -> zone intrusion -> clip recording -> upload -> Telegram alert) runs end-to-end with zero external weight downloads.
+- **Production Adapter**: `OnnxDetector` loads a permissively licensed ONNX model (e.g., **YOLOX** Apache-2.0 or **RF-DETR** N/S/M/L Apache-2.0) via `onnxruntime`. Ultralytics AGPL-3.0 code is strictly excluded.
+
+## 2. Multi-Tenancy & Security
+- Every domain table (`users`, `sites`, `cameras`, `zones`, `events`, `alert_channels`, `edge_agents`, `audit_logs`) is scoped by `organization_id`.
+- All user-facing API routes extract `organization_id` from the verified JWT (`get_jwt()["org_id"]`) and filter every query by `organization_id`, returning `404` on cross-tenant IDs.
+- RTSP URLs and Telegram bot tokens are encrypted at rest with **Fernet** (`FERNET_KEY` from `.env`) and masked (`****`) in all API responses and logs.
+
+## 3. Storage Interface
+- `backend/app/storage.py` defines an abstract `StorageBackend` (`save_bytes`, `read_bytes`, `delete`) with `LocalStorageBackend` storing snapshots and 15s MP4 clips under `STORAGE_DIR` (default `./storage`). An S3/R2 backend can be swapped in without changing routes.
+
+## 4. Camera Offline Threshold (90s)
+- Edge agents send `POST /api/edge/heartbeat` every **30 seconds** with per-camera FPS and error counts.
+- An APScheduler background job checks every **30 seconds** and marks any camera `offline` if `last_seen_at` is older than **90 seconds** (or if no heartbeat arrived within 90s).
+
+## 5. Clip Encoding & Browser Playback
+- `edge-agent/buffer.py` maintains a rolling deque of frames (`5s` pre-event + `10s` post-event at ~5 fps). Clips are written with OpenCV/FFmpeg (`avc1`/`mp4v`) and served over `GET /api/storage/<path>` with HTTP Range support for browser `<video>` playback.

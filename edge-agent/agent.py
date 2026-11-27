@@ -1,0 +1,257 @@
+"""Standalone CamTrack Edge Agent: RTSP capture, motion filter, detector, zones, 15s clip & retry queue."""
+
+import argparse
+import json
+import logging
+import os
+import threading
+import time
+from typing import Any
+from urllib.parse import urlparse
+
+import cv2
+import requests
+import yaml
+
+from buffer import RollingClipBuffer
+from detector import MockDetector, OnnxDetector
+from queue_db import EventRetryQueue
+from tracker import CentroidTracker
+from zones import crossed_line, is_within_schedule, point_in_polygon
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("edge-agent")
+
+
+class CameraWorker(threading.Thread):
+    def __init__(
+        self,
+        cam_cfg: dict[str, Any],
+        detector: Any,
+        queue_db: EventRetryQueue,
+        sample_fps: float = 5.0,
+        cooldown_seconds: float = 30.0,
+    ) -> None:
+        super().__init__(daemon=True)
+        self.cam_cfg = cam_cfg
+        self.detector = detector
+        self.queue_db = queue_db
+        self.sample_fps = sample_fps
+        self.cooldown_seconds = cooldown_seconds
+
+        self.camera_id: int = int(cam_cfg["id"])
+        self.zones: list[dict[str, Any]] = cam_cfg.get("zones") or []
+        self.bg_sub = cv2.createBackgroundSubtractorMOG2(history=200, varThreshold=32, detectShadows=False)
+        self.tracker = CentroidTracker()
+        self.buffer = RollingClipBuffer(fps=sample_fps, pre_seconds=5.0)
+        self.last_alert_ts: dict[int, float] = {}
+
+        self.status = "offline"
+        self.measured_fps = 0.0
+        self.error_count = 0
+        self.resolution = ""
+        self._stop = threading.Event()
+
+    def _normalized_url(self) -> str:
+        url = self.cam_cfg["rtsp_url"]
+        parsed = urlparse(url)
+        if parsed.hostname and parsed.hostname.lower() == "localhost":
+            url = url.replace("://localhost", "://127.0.0.1", 1).replace("@localhost", "@127.0.0.1", 1)
+        return url
+
+    def run(self) -> None:
+        backoff = 1.0
+        interval = 1.0 / max(1.0, self.sample_fps)
+
+        while not self._stop.is_set():
+            os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|stimeout;8000000"
+            cap = cv2.VideoCapture(self._normalized_url(), cv2.CAP_FFMPEG)
+            if not cap.isOpened():
+                self.status = "offline"
+                self.error_count += 1
+                logger.warning("Cam %s unreachable; retrying in %.1fs", self.camera_id, backoff)
+                time.sleep(backoff)
+                backoff = min(30.0, backoff * 2)
+                continue
+
+            backoff = 1.0
+            self.status = "online"
+            logger.info("Cam %s connected", self.camera_id)
+
+            while not self._stop.is_set():
+                t0 = time.time()
+                ret, frame = cap.read()
+                if not ret or frame is None:
+                    self.status = "offline"
+                    self.error_count += 1
+                    break
+
+                h, w = frame.shape[:2]
+                self.resolution = f"{w}x{h}"
+                self.buffer.push(frame)
+
+                fg_mask = self.bg_sub.apply(frame)
+                motion_ratio = float(cv2.countNonZero(fg_mask)) / float(h * w)
+                if motion_ratio >= 0.005:
+                    detections = (
+                        self.detector.detect(frame, motion_mask=fg_mask)
+                        if isinstance(self.detector, MockDetector)
+                        else self.detector.detect(frame)
+                    )
+                    tracked = self.tracker.update(detections)
+                    self._check_zones(cap, frame, tracked)
+                else:
+                    self.tracker.update([])
+
+                elapsed = time.time() - t0
+                if elapsed < interval:
+                    time.sleep(interval - elapsed)
+                self.measured_fps = round(1.0 / max(0.01, time.time() - t0), 1)
+
+            cap.release()
+
+    def _check_zones(self, cap: cv2.VideoCapture, trigger_frame: Any, tracked: list[dict]) -> None:
+        now = time.time()
+        for zone in self.zones:
+            zid = int(zone["id"])
+            if now - self.last_alert_ts.get(zid, 0.0) < self.cooldown_seconds:
+                continue
+            if not is_within_schedule(zone.get("schedule_json") or {}):
+                continue
+
+            poly = zone.get("polygon_json") or []
+            ztype = zone.get("type", "intrusion")
+            triggered = False
+            for det in tracked:
+                if det["label"] not in ("person", "car", "truck"):
+                    continue
+                cx, cy = det["centroid"]
+                if ztype in ("intrusion", "count") and point_in_polygon(cx, cy, poly):
+                    triggered = True
+                    break
+                if ztype == "line" and crossed_line(det["prev_centroid"], (cx, cy), poly):
+                    triggered = True
+                    break
+
+            if not triggered:
+                continue
+
+            self.last_alert_ts[zid] = now
+            snap_bytes = self.buffer.snapshot_with_bboxes(trigger_frame, tracked)
+
+            # Capture up to 10s post-event frames (at sample_fps)
+            post_frames = []
+            post_count = int(self.sample_fps * 10)
+            for _ in range(post_count):
+                if self._stop.is_set():
+                    break
+                r, fr = cap.read()
+                if not r or fr is None:
+                    break
+                post_frames.append(fr)
+                time.sleep(1.0 / max(1.0, self.sample_fps))
+
+            clip_bytes = self.buffer.encode_mp4(post_frames)
+            payload = {
+                "camera_id": self.camera_id,
+                "type": ztype,
+                "severity": "high" if ztype == "intrusion" else "medium",
+                "meta_json": {
+                    "zone_id": zid,
+                    "zone_name": zone.get("name"),
+                    "detections": len(tracked),
+                },
+            }
+            self.queue_db.enqueue(payload, snap_bytes, clip_bytes)
+            logger.info("Cam %s queued %s event for zone '%s'", self.camera_id, ztype, zone.get("name"))
+
+
+def run_agent(config_path: str) -> None:
+    with open(config_path, "r", encoding="utf-8") as fh:
+        cfg = yaml.safe_load(fh)
+
+    backend_url = cfg["backend_url"].rstrip("/")
+    api_key = cfg["api_key"]
+    headers = {"X-API-Key": api_key}
+
+    det_cfg = cfg.get("detector") or {}
+    if det_cfg.get("type") == "onnx" and det_cfg.get("onnx_model_path"):
+        detector = OnnxDetector(
+            model_path=det_cfg["onnx_model_path"],
+            conf_threshold=float(det_cfg.get("confidence_threshold", 0.45)),
+        )
+    else:
+        detector = MockDetector()
+
+    queue_db = EventRetryQueue(cfg.get("queue_db_path", "edge_queue.db"))
+
+    resp = requests.get(f"{backend_url}/api/edge/config", headers=headers, timeout=10)
+    resp.raise_for_status()
+    cam_list = resp.json().get("cameras", [])
+
+    workers = [
+        CameraWorker(
+            cam_cfg=c,
+            detector=detector,
+            queue_db=queue_db,
+            sample_fps=float(cfg.get("sample_fps", 5.0)),
+            cooldown_seconds=float(cfg.get("cooldown_seconds", 30.0)),
+        )
+        for c in cam_list
+    ]
+    for w in workers:
+        w.start()
+
+    hb_interval = float(cfg.get("heartbeat_interval_seconds", 30))
+    last_hb = 0.0
+
+    while True:
+        # Flush retry queue
+        for row_id, payload, snap_bytes, clip_bytes in queue_db.peek_all():
+            try:
+                files = {}
+                if snap_bytes:
+                    files["snapshot"] = ("snapshot.jpg", snap_bytes, "image/jpeg")
+                if clip_bytes:
+                    files["clip"] = ("clip.mp4", clip_bytes, "video/mp4")
+                r = requests.post(
+                    f"{backend_url}/api/edge/events",
+                    headers=headers,
+                    data={"payload": json.dumps(payload)},
+                    files=files,
+                    timeout=15,
+                )
+                if r.status_code in (200, 201):
+                    queue_db.delete(row_id)
+            except Exception as exc:
+                logger.warning("Upload retry pending (row=%s): %s", row_id, exc)
+                break
+
+        # Send 30s heartbeat
+        if time.time() - last_hb >= hb_interval:
+            try:
+                hb_payload = {
+                    "cameras": [
+                        {
+                            "camera_id": w.camera_id,
+                            "status": w.status,
+                            "fps": w.measured_fps,
+                            "error_count": w.error_count,
+                            "resolution": w.resolution,
+                        }
+                        for w in workers
+                    ]
+                }
+                requests.post(f"{backend_url}/api/edge/heartbeat", headers=headers, json=hb_payload, timeout=5)
+                last_hb = time.time()
+            except Exception as exc:
+                logger.warning("Heartbeat failed: %s", exc)
+
+        time.sleep(2.0)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="CamTrack Edge Agent")
+    parser.add_argument("--config", default="config.yaml", help="Path to config.yaml")
+    args = parser.parse_args()
+    run_agent(args.config)

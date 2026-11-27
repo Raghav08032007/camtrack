@@ -1,0 +1,10 @@
+backend_url: "http://localhost:5050"
+api_key: "REPLACE_WITH_EDGE_AGENT_API_KEY"
+detector:
+  type: "mock" # "mock" or "onnx"
+  onnx_model_path: ""
+  confidence_threshold: 0.45
+sample_fps: 5.0
+heartbeat_interval_seconds: 30
+cooldown_seconds: 30
+queue_db_path: "edge_queue.db"

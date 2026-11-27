@@ -1,0 +1,46 @@
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-camtrack}
+      MYSQL_USER: ${MYSQL_USER:-camtrack}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-camtrack}
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8554:8554"
+      - "127.0.0.1:5050:5000"
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    network_mode: "service:mediamtx"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: mysql+pymysql://${MYSQL_USER:-camtrack}:${MYSQL_PASSWORD:-camtrack}@mysql:3306/${MYSQL_DATABASE:-camtrack}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mediamtx:
+        condition: service_started
+
+volumes:
+  mysql_data:

@@ -1,0 +1,10 @@
+{
+  "name": "CamTrack — AI CCTV CRM",
+  "short_name": "CamTrack",
+  "description": "Turn existing CCTV cameras into daily business answers, money-leakage scores, and WhatsApp/Telegram alerts.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#4f46e5",
+  "orientation": "portrait-primary"
+}
