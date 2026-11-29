@@ -12,6 +12,8 @@ from backend.app.config import Config
 from backend.app.edge_routes import edge_bp
 from backend.app.enterprise_routes import enterprise_bp
 from backend.app.extensions import db, jwt, migrate, scheduler as bg_scheduler
+from backend.app.farming40_routes import farming40_bp
+from backend.app.farming40_routes import farming40_bp
 from backend.app.industrial30_routes import industrial30_bp
 from backend.app.industrial_routes import industrial_bp
 from backend.app.mfa_routes import mfa_bp
@@ -23,6 +25,7 @@ from backend.app.report_routes import reports_bp
 from backend.app.retail30_routes import retail30_bp
 from backend.app.routes import api_bp
 from backend.app.scheduler import mark_stale_cameras_offline
+from backend.app.farming40_routes import farming40_bp
 from backend.app.services30_routes import services30_bp
 from backend.app.services_routes import services_bp
 from backend.app.storage import LocalStorageBackend
@@ -64,6 +67,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(industrial30_bp)
     app.register_blueprint(services_bp)
     app.register_blueprint(services30_bp)
+    app.register_blueprint(farming40_bp)
 
     @app.after_request
     def _add_security_headers(response):

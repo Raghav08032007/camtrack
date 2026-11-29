@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api.js";
+import LanguageSelector from "../components/LanguageSelector.jsx";
 import MarqueeTicker from "../components/MarqueeTicker.jsx";
 
 const SECTORS = [
@@ -34,25 +35,17 @@ export default function ServicesCockpitPage() {
             <p className="text-sm text-slate-500">
               Dedicated AI checks for Clinics, Schools, Societies, Petrol Pumps, Salons/Gyms &amp; Hotels.
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 value={sector}
                 onChange={(e) => setSector(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700"
+                className="rounded-xl border border-violet-200 bg-white px-3.5 py-2 text-xs font-extrabold text-slate-800 shadow-sm"
               >
                 {SECTORS.map((s) => (
                   <option key={s.id} value={s.id}>{s.label}</option>
                 ))}
               </select>
-              <select
-                value={lang}
-                onChange={(e) => setLang(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700"
-              >
-                <option value="en">EN</option>
-                <option value="ta">TA</option>
-                <option value="hi">HI</option>
-              </select>
+              <LanguageSelector value={lang} onChange={setLang} />
             </div>
           </div>
           <div className="lg:col-span-5">

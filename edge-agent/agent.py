@@ -4,10 +4,15 @@ import argparse
 import json
 import logging
 import os
+import sys
 import threading
 import time
 from typing import Any
 from urllib.parse import urlparse
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 import cv2
 import requests

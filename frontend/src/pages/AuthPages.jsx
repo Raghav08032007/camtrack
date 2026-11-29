@@ -36,6 +36,14 @@ const LANDING_VERTICALS = [
     accent: "from-violet-600 to-fuchsia-600",
     border: "border-fuchsia-200/80 hover:border-fuchsia-400",
   },
+  {
+    badge: "Business 5 · Smart Farming & Agri",
+    title: "Protect Crops, Livestock & Cold-Rooms",
+    desc: "40 Agri AI checks: wild-animal deterrence, cattle calving & headcount, borewell pump watch, cold-storage door & mandi dispatch proof.",
+    image: "/images/farming-3d.jpg",
+    accent: "from-emerald-500 to-teal-600",
+    border: "border-emerald-200/80 hover:border-emerald-400",
+  },
 ];
 
 export function LoginPage({ onAuth }) {
@@ -168,7 +176,7 @@ export function LoginPage({ onAuth }) {
             <button
               type="submit"
               disabled={loading}
-              className="btn-3d gradient-animate w-full rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-indigo-500/30"
+              className="btn-3d shimmer-btn gradient-animate w-full rounded-xl bg-gradient-to-r from-indigo-600 via-fuchsia-600 to-cyan-500 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-fuchsia-500/30"
             >
               {loading ? "Signing in..." : "Sign In to Command Center →"}
             </button>
@@ -226,7 +234,7 @@ export function LoginPage({ onAuth }) {
           </p>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
           {LANDING_VERTICALS.map((v) => (
             <div
               key={v.title}

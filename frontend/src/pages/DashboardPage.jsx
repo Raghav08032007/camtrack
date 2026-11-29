@@ -41,6 +41,15 @@ const BUSINESS_VERTICALS = [
     accent: "from-violet-500 to-fuchsia-600",
     border: "hover:border-fuchsia-400",
   },
+  {
+    to: "/farming",
+    badge: "Business 5 · Smart Farming",
+    title: "Smart Farming & Agri-Ops",
+    desc: "Wild-animal deterrence, dairy/livestock, cold-room & irrigation AI.",
+    image: "/images/farming-3d.jpg",
+    accent: "from-emerald-500 to-teal-600",
+    border: "hover:border-emerald-400",
+  },
 ];
 
 export default function DashboardPage() {
@@ -59,7 +68,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Vibrant Animated Gradient Hero */}
-      <div className="gradient-animate relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-600 via-violet-600 to-cyan-500 p-7 text-white shadow-2xl shadow-indigo-500/25">
+      <div className="gradient-animate border-beam relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-600 via-fuchsia-600 to-cyan-500 p-7 text-white shadow-2xl shadow-indigo-500/30">
         <div className="grid items-center gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/20 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider backdrop-blur">
@@ -75,7 +84,7 @@ export default function DashboardPage() {
             <div className="flex flex-wrap gap-3 pt-1">
               <Link
                 to="/cameras/new"
-                className="btn-3d rounded-xl bg-white px-5 py-2.5 text-sm font-extrabold text-indigo-700 shadow-lg"
+                className="btn-3d shimmer-btn rounded-xl bg-white px-5 py-2.5 text-sm font-extrabold text-indigo-700 shadow-lg"
               >
                 + Add Camera
               </Link>
@@ -154,7 +163,7 @@ export default function DashboardPage() {
           </Link>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
           {BUSINESS_VERTICALS.map((v) => (
             <Link
               key={v.to}

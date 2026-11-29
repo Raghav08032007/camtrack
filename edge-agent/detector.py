@@ -60,12 +60,23 @@ class OnnxDetector(BaseDetector):
 
     LABELS = {0: "person", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
 
-    def __init__(self, model_path: str, input_size: tuple[int, int] = (640, 640), conf_threshold: float = 0.45) -> None:
+    def __init__(self, model_path: str, input_size: tuple[int, int] | None = None, conf_threshold: float = 0.45) -> None:
         import onnxruntime as ort
 
-        self.session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
-        self.input_name = self.session.get_inputs()[0].name
-        self.input_size = input_size
+        avail = set(ort.get_available_providers())
+        providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in avail] or ["CPUExecutionProvider"]
+        self.session = ort.InferenceSession(model_path, providers=providers)
+        self.active_providers = self.session.get_providers()
+        inp = self.session.get_inputs()[0]
+        self.input_name = inp.name
+        if input_size is not None:
+            self.input_size = input_size
+        else:
+            shape = inp.shape
+            if len(shape) == 4 and isinstance(shape[2], int) and isinstance(shape[3], int):
+                self.input_size = (int(shape[3]), int(shape[2]))
+            else:
+                self.input_size = (416, 416)
         self.conf_threshold = conf_threshold
 
     def detect(self, frame: np.ndarray) -> list[dict[str, Any]]:
@@ -81,9 +92,16 @@ class OnnxDetector(BaseDetector):
 
         detections: list[dict[str, Any]] = []
         for row in preds:
-            if len(row) < 6:
+            if len(row) >= 85:
+                cx, cy, bw, bh, obj_conf = row[:5]
+                cls_scores = row[5:85]
+                cls_id = int(np.argmax(cls_scores))
+                conf = float(obj_conf) * float(cls_scores[cls_id])
+                x1, y1, x2, y2 = cx - bw / 2.0, cy - bh / 2.0, cx + bw / 2.0, cy + bh / 2.0
+            elif len(row) >= 6:
+                x1, y1, x2, y2, conf, cls_id = row[:6]
+            else:
                 continue
-            x1, y1, x2, y2, conf, cls_id = row[:6]
             if float(conf) < self.conf_threshold:
                 continue
             label = self.LABELS.get(int(cls_id), "object")

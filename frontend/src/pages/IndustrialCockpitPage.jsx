@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api.js";
+import LanguageSelector from "../components/LanguageSelector.jsx";
 import MarqueeTicker from "../components/MarqueeTicker.jsx";
 
 export default function IndustrialCockpitPage() {
@@ -28,15 +29,7 @@ export default function IndustrialCockpitPage() {
             <p className="text-sm text-slate-500">
               PPE compliance, machine idle downtime, forklift near-miss, dock detention &amp; fire-exit safety.
             </p>
-            <select
-              value={lang}
-              onChange={(e) => setLang(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700"
-            >
-              <option value="en">English Summary</option>
-              <option value="ta">தமிழ் (Tamil)</option>
-              <option value="hi">हिन्दी (Hindi)</option>
-            </select>
+            <LanguageSelector value={lang} onChange={setLang} />
           </div>
           <div className="lg:col-span-5">
             <div className="overflow-hidden rounded-2xl border border-cyan-100 shadow-lg">

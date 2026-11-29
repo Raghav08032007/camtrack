@@ -177,6 +177,18 @@ export const api = {
     request("/services/salon/empty-hour-map", { method: "POST", body: JSON.stringify(payload) }),
   servicesHotelCheck: (payload = {}) =>
     request("/services/hotel/lobby-check", { method: "POST", body: JSON.stringify(payload) }),
+  farmingCommandCenter: (lang = "en") => request(`/farming40/command-center?lang=${lang}`),
+  farmingAction: (path, payload = {}) =>
+    request(`/farming40/${path}`, { method: "POST", body: JSON.stringify(payload) }),
+  farmingHighlights: () => request("/farming40/summary/highlights"),
+  farmingCall: (path, payload = null) =>
+    payload === null
+      ? request(`/farming40/${path}`)
+      : request(`/farming40/${path}`, { method: "POST", body: JSON.stringify(payload) }),
+  geminiAnalyzeCamera: (camera_id, question = "Analyze this live CCTV frame for people, safety, and operations.") =>
+    request("/vision/gemini-analyze", { method: "POST", body: JSON.stringify({ camera_id, question }) }),
+  geminiCopilot: (question, language = "en") =>
+    request("/vision/gemini-copilot", { method: "POST", body: JSON.stringify({ question, language }) }),
   listUsers: () => request("/users"),
   inviteUser: (payload) => request("/users/invite", { method: "POST", body: JSON.stringify(payload) }),
   listCases: (status = "") => request(`/cases${status ? `?status=${status}` : ""}`),

@@ -91,7 +91,8 @@ def test_offline_camera():
 def test_url_validation_and_masking():
     assert validate_rtsp_url("rtsp://admin:secret@192.168.1.10:554/stream1")[0] is True
     assert validate_rtsp_url("rtsps://localhost:8554/test")[0] is True
-    assert validate_rtsp_url("http://192.168.1.10/video")[0] is False
+    assert validate_rtsp_url("http://192.168.1.10/video")[0] is True
+    assert validate_rtsp_url("ftp://192.168.1.10/video")[0] is False
 
     masked = mask_rtsp_url("rtsp://admin:supersecret@192.168.1.10:554/stream1")
     assert "supersecret" not in masked

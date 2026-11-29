@@ -2,16 +2,15 @@ import React, { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 
 /**
- * Live HLS video player powered by hls.js (Apache-2.0),
- * with automatic fallback to periodic snapshot preview if HLS is not active.
+ * Live camera player: uses MJPEG direct stream when HLS (MediaMTX) is offline
+ * so any RTSP or Android IP Webcam stream plays live in-browser without Docker.
  */
-export default function HlsPlayer({ hlsUrl, snapshotUrl, token, cameraName }) {
+export default function HlsPlayer({ hlsUrl, mjpegUrl, snapshotUrl, token, cameraName }) {
   const videoRef = useRef(null);
-  const [fallbackMode, setFallbackMode] = useState(!hlsUrl);
+  const [useMjpeg, setUseMjpeg] = useState(Boolean(mjpegUrl) || !hlsUrl);
 
   useEffect(() => {
-    if (!hlsUrl || !videoRef.current) {
-      setFallbackMode(true);
+    if (useMjpeg || !hlsUrl || !videoRef.current) {
       return;
     }
 
@@ -21,30 +20,47 @@ export default function HlsPlayer({ hlsUrl, snapshotUrl, token, cameraName }) {
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = hlsUrl;
     } else if (Hls.isSupported()) {
-      hls = new Hls({ lowLatencyMode: true, maxBufferLength: 6 });
+      hls = new Hls({ lowLatencyMode: true, maxBufferLength: 6, manifestLoadingMaxRetry: 0 });
       hls.loadSource(hlsUrl);
       hls.attachMedia(video);
       hls.on(Hls.Events.ERROR, (_evt, data) => {
         if (data.fatal) {
-          setFallbackMode(true);
+          setUseMjpeg(true);
         }
       });
     } else {
-      setFallbackMode(true);
+      setUseMjpeg(true);
     }
 
     return () => {
       if (hls) hls.destroy();
     };
-  }, [hlsUrl]);
+  }, [hlsUrl, useMjpeg]);
 
-  if (fallbackMode && snapshotUrl) {
+  if (useMjpeg && mjpegUrl && token) {
+    const streamSrc = `/api${mjpegUrl.replace(/^\/api/, "")}?token=${encodeURIComponent(token)}`;
+    return (
+      <div className="relative overflow-hidden rounded-2xl border border-emerald-200 bg-slate-950">
+        <img
+          src={streamSrc}
+          alt={cameraName || "Live camera stream"}
+          className="max-h-[420px] w-full object-contain bg-black"
+        />
+        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-600/90 px-3 py-1 text-[11px] font-extrabold text-white shadow">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
+          LIVE VIDEO (DIRECT STREAM)
+        </span>
+      </div>
+    );
+  }
+
+  if (useMjpeg && snapshotUrl) {
     return (
       <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-950">
         <img
           src={`${snapshotUrl}?t=${Date.now()}`}
           alt={cameraName || "Camera snapshot"}
-          className="h-56 w-full object-cover"
+          className="h-64 w-full object-cover"
           onError={(e) => {
             e.currentTarget.style.display = "none";
           }}
@@ -58,9 +74,9 @@ export default function HlsPlayer({ hlsUrl, snapshotUrl, token, cameraName }) {
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-black">
-      <video ref={videoRef} autoPlay muted playsInline controls className="h-56 w-full object-cover" />
-      <span className="absolute top-2 left-2 rounded-full bg-emerald-600/90 px-2.5 py-0.5 text-[10px] font-bold text-white">
-        LIVE HLS
+      <video ref={videoRef} controls autoPlay muted playsInline className="h-64 w-full object-contain" />
+      <span className="absolute left-2 top-2 rounded-full bg-emerald-600/90 px-2.5 py-0.5 text-[10px] font-bold text-white">
+        LIVE HLS · {cameraName}
       </span>
     </div>
   );

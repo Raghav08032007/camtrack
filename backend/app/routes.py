@@ -2,10 +2,12 @@
 
 from datetime import datetime, timedelta, timezone
 import secrets
+import time
 from typing import Any
 
+import cv2
 from flask import Blueprint, Response, current_app, jsonify, request, send_file
-from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
+from flask_jwt_extended import decode_token, get_jwt, get_jwt_identity, jwt_required, verify_jwt_in_request
 
 from backend.app.edge_routes import hash_api_key
 from backend.app.extensions import db
@@ -20,9 +22,12 @@ from backend.app.models import (
     Zone,
 )
 from edge_core.catalog import OPEN_SOURCE_MODULES
+from edge_core.colibri_client import ask_colibri_copilot, verify_snapshot_with_colibri
 from edge_core.crypto import decrypt_secret, encrypt_secret, mask_rtsp_url
+from edge_core.gemini_vision import analyze_cctv_frame_with_gemini, ask_gemini_copilot
 from edge_core.paths import list_brands
 from edge_core.privacy import blur_faces
+from edge_core.repo_integrations import get_repo_feature_map
 from edge_core.stream import RTSP_PRESETS, build_rtsp_url, encode_jpeg, grab_snapshot, test_connection, validate_rtsp_url
 
 api_bp = Blueprint("api", __name__, url_prefix="/api")
@@ -174,6 +179,7 @@ def get_camera_stream_url(camera_id: int):
         "camera_name": cam.name,
         "status": cam.status,
         "hls_url": hls_url,
+        "mjpeg_url": f"/api/cameras/{cam.id}/mjpeg",
         "snapshot_url": f"/api/cameras/{cam.id}/snapshot",
     })
 
@@ -367,6 +373,55 @@ def camera_snapshot(camera_id: int):
     if org and org.privacy_blur_default:
         frame, _ = blur_faces(frame)
     return Response(encode_jpeg(frame), mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@api_bp.get("/cameras/<int:camera_id>/mjpeg")
+def camera_mjpeg(camera_id: int):
+    """Stream live MJPEG video directly to the browser without MediaMTX/Docker."""
+    token_param = request.args.get("token", "").strip()
+    if token_param:
+        try:
+            claims = decode_token(token_param)
+            org_id = int(claims["org_id"])
+        except Exception:
+            return jsonify({"error": "Invalid token"}), 401
+    else:
+        verify_jwt_in_request()
+        org_id = _org_id()
+
+    cam = Camera.query.filter_by(id=camera_id, organization_id=org_id).first()
+    if not cam:
+        return jsonify({"error": "Camera not found"}), 404
+
+    rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
+    org = db.session.get(Organization, org_id)
+    blur_enabled = bool(org and org.privacy_blur_default)
+
+    def _generate():
+        cap = cv2.VideoCapture(rtsp_url)
+        try:
+            if not cap.isOpened():
+                return
+            while True:
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    break
+                if blur_enabled:
+                    frame, _ = blur_faces(frame)
+                jpg = encode_jpeg(frame)
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n\r\n" + jpg + b"\r\n"
+                )
+                time.sleep(0.08)
+        finally:
+            cap.release()
+
+    return Response(
+        _generate(),
+        mimetype="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-store, no-cache"},
+    )
 
 
 # --- Zones ---
@@ -595,3 +650,93 @@ def save_alert_settings():
 def list_audit_logs():
     logs = AuditLog.query.filter_by(organization_id=_org_id()).order_by(AuditLog.created_at.desc()).limit(50).all()
     return jsonify({"audit_logs": [l.to_dict() for l in logs]})
+
+
+@api_bp.get("/vision/repo-map")
+@jwt_required()
+def vision_repo_map():
+    return jsonify(get_repo_feature_map())
+
+
+@api_bp.post("/vision/colibri-verify")
+@jwt_required()
+def vision_colibri_verify():
+    """Verify an alert snapshot or live camera frame using optional local Colibri VLM (`coli serve`)."""
+    import base64
+
+    p = request.get_json(silent=True) or {}
+    question = str(p.get("question") or "Check this CCTV frame for safety, PPE, fire, or theft issues.")
+    image_b64 = p.get("image_base64")
+    if image_b64:
+        try:
+            img_bytes = base64.b64decode(image_b64)
+        except Exception:
+            return jsonify({"error": "Invalid base64 image"}), 400
+    elif p.get("camera_id"):
+        cam = Camera.query.filter_by(id=int(p["camera_id"]), organization_id=_org_id()).first()
+        if not cam:
+            return jsonify({"error": "Camera not found"}), 404
+        rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
+        frame, res = grab_snapshot(rtsp_url, timeout_seconds=6.0)
+        if not res.success or frame is None:
+            return jsonify({"error": "Could not capture camera snapshot"}), 502
+        img_bytes = encode_jpeg(frame)
+    else:
+        return jsonify({"error": "Provide image_base64 or camera_id"}), 400
+
+    return jsonify(verify_snapshot_with_colibri(img_bytes, question=question))
+
+
+@api_bp.post("/vision/colibri-copilot")
+@jwt_required()
+def vision_colibri_copilot():
+    p = request.get_json(silent=True) or {}
+    question = str(p.get("question") or "Summarize today's alerts.")
+    language = str(p.get("language") or "en")
+    events_count = Event.query.filter_by(organization_id=_org_id()).count()
+    cams_total = Camera.query.filter_by(organization_id=_org_id()).count()
+    context_summary = f"Cameras: {cams_total}, Total Events: {events_count}."
+    return jsonify(ask_colibri_copilot(question, context_summary, language=language))
+
+
+@api_bp.post("/vision/gemini-analyze")
+@jwt_required()
+def vision_gemini_analyze():
+    """Analyze a live camera frame or uploaded base64 JPEG with Gemini AI."""
+    import base64
+
+    p = request.get_json(silent=True) or {}
+    question = str(p.get("question") or "Describe people, objects, safety hazards, or issues in this CCTV frame.")
+    vertical = str(p.get("vertical") or "general")
+    image_b64 = p.get("image_base64")
+    if image_b64:
+        try:
+            img_bytes = base64.b64decode(image_b64)
+        except Exception:
+            return jsonify({"error": "Invalid base64 image"}), 400
+    elif p.get("camera_id"):
+        cam = Camera.query.filter_by(id=int(p["camera_id"]), organization_id=_org_id()).first()
+        if not cam:
+            return jsonify({"error": "Camera not found"}), 404
+        rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
+        frame, res = grab_snapshot(rtsp_url, timeout_seconds=6.0)
+        if not res.success or frame is None:
+            return jsonify({"error": "Could not capture camera snapshot"}), 502
+        img_bytes = encode_jpeg(frame)
+    else:
+        return jsonify({"error": "Provide image_base64 or camera_id"}), 400
+
+    return jsonify(analyze_cctv_frame_with_gemini(img_bytes, question=question, vertical=vertical))
+
+
+@api_bp.post("/vision/gemini-copilot")
+@jwt_required()
+def vision_gemini_copilot():
+    p = request.get_json(silent=True) or {}
+    question = str(p.get("question") or "Summarize today's camera status and alerts.")
+    language = str(p.get("language") or "en")
+    events_count = Event.query.filter_by(organization_id=_org_id()).count()
+    cams_total = Camera.query.filter_by(organization_id=_org_id()).count()
+    cams_online = Camera.query.filter_by(organization_id=_org_id(), status="online").count()
+    summary = f"Cameras Online: {cams_online}/{cams_total}, Total Events Logged: {events_count}."
+    return jsonify(ask_gemini_copilot(question, summary, language=language))

@@ -6,6 +6,7 @@
   body {
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     letter-spacing: -0.01em;
+    background: #eef2ff;
   }
 
   h1, h2, h3, h4 {
@@ -14,35 +15,28 @@
   }
 }
 
-@keyframes floatSlow {
+/* --- Magic UI / Aceternity / Motion Animations --- */
+@keyframes auroraDrift {
   0%, 100% {
-    transform: translateY(0px) translateX(0px) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
-  50% {
-    transform: translateY(-16px) translateX(10px) scale(1.04);
+  33% {
+    transform: translate3d(28px, -22px, 0) scale(1.06);
   }
-}
-
-@keyframes slideUpFade {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.99);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+  66% {
+    transform: translate3d(-20px, 18px, 0) scale(0.97);
   }
 }
 
-@keyframes pageEnter {
+@keyframes pageEnter3D {
   0% {
     opacity: 0;
-    transform: translateY(12px) scale(0.992);
-    filter: blur(4px);
+    transform: perspective(1200px) translateY(18px) scale(0.982);
+    filter: blur(6px);
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: perspective(1200px) translateY(0) scale(1);
     filter: blur(0);
   }
 }
@@ -68,23 +62,43 @@
   }
 }
 
-.animate-float-slow {
-  animation: floatSlow 9s ease-in-out infinite;
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
 }
 
-.animate-slide-up {
-  animation: slideUpFade 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+@keyframes pulseRing {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(99, 102, 241, 0);
+  }
+}
+
+.animate-float-slow {
+  animation: auroraDrift 11s ease-in-out infinite;
 }
 
 .page-transition {
-  animation: pageEnter 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: pageEnter3D 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .gradient-animate {
-  background-size: 220% 220%;
-  animation: gradientFlow 8s ease infinite;
+  background-size: 240% 240%;
+  animation: gradientFlow 7s ease infinite;
 }
 
+.bg-grid-pattern {
+  background-image: radial-gradient(rgba(99, 102, 241, 0.16) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Magic UI Marquee */
 .marquee-wrapper {
   overflow: hidden;
   position: relative;
@@ -93,61 +107,78 @@
 .marquee-track {
   display: flex;
   width: max-content;
-  animation: marqueeScroll 28s linear infinite;
+  animation: marqueeScroll 24s linear infinite;
 }
 
 .marquee-wrapper:hover .marquee-track {
   animation-play-state: paused;
 }
 
-/* Upright, crisp elevated cards with smooth color transitions & click bounce (no slant) */
+/* Upright 3D Spotlight Card (Magic UI + Aceternity + SLDS clarity, zero slant) */
 .card-3d {
+  position: relative;
   transition:
-    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1),
     border-color 0.25s ease,
     background-color 0.28s ease;
   box-shadow:
-    0 10px 28px -12px rgba(79, 70, 229, 0.14),
-    0 4px 12px -4px rgba(15, 23, 42, 0.06);
+    0 12px 32px -12px rgba(79, 70, 229, 0.18),
+    0 4px 14px -4px rgba(15, 23, 42, 0.07);
 }
 
 .card-3d:hover {
-  transform: translateY(-5px);
+  transform: translateY(-6px) scale(1.012);
   box-shadow:
-    0 22px 42px -14px rgba(79, 70, 229, 0.26),
-    0 10px 22px -8px rgba(6, 182, 212, 0.18);
+    0 24px 48px -12px rgba(99, 102, 241, 0.34),
+    0 12px 26px -8px rgba(6, 182, 212, 0.24),
+    0 0 0 1px rgba(99, 102, 241, 0.25);
 }
 
 .card-3d:active {
-  transform: translateY(1px) scale(0.985);
-  box-shadow:
-    0 8px 18px -8px rgba(79, 70, 229, 0.22);
+  transform: translateY(1px) scale(0.978);
+  box-shadow: 0 8px 18px -6px rgba(79, 70, 229, 0.28);
 }
 
 .glass-panel {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(248, 250, 255, 0.86) 100%);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(245, 247, 255, 0.88) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
 }
 
+/* Magic UI Shimmer Button */
 .btn-3d {
+  position: relative;
+  overflow: hidden;
   transition:
-    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.2s ease,
-    filter 0.2s ease;
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s ease,
+    filter 0.22s ease;
+}
+
+.btn-3d::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+  transform: translateX(-140%) skewX(-18deg);
+}
+
+.btn-3d:hover::after {
+  animation: shimmerSweep 0.75s ease forwards;
 }
 
 .btn-3d:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.04);
+  transform: translateY(-2.5px) scale(1.015);
+  filter: brightness(1.06);
 }
 
 .btn-3d:active {
-  transform: translateY(1px) scale(0.97);
+  transform: translateY(1px) scale(0.965);
 }
 
-/* Clean upright command twin boards (zero slant) */
+/* Upright Command Twin Boards (no slant, luminous 3D depth) */
 .iso-stage {
   perspective: none;
 }
@@ -157,27 +188,27 @@
   transition:
     transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.32s ease;
-  box-shadow: 0 22px 48px -16px rgba(15, 23, 42, 0.34);
+  box-shadow: 0 24px 54px -14px rgba(30, 27, 75, 0.42);
 }
 
 .iso-board:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 28px 60px -15px rgba(79, 70, 229, 0.34);
+  transform: translateY(-4px);
+  box-shadow: 0 32px 68px -12px rgba(99, 102, 241, 0.42);
 }
 
 .iso-tile {
   transform: none;
   transition:
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.25s ease,
     border-color 0.25s ease,
     box-shadow 0.25s ease;
 }
 
 .iso-tile:hover {
-  transform: translateY(-3px) scale(1.015);
-  border-color: rgba(255, 255, 255, 0.35);
-  box-shadow: 0 12px 24px -10px rgba(99, 102, 241, 0.4);
+  transform: translateY(-4px) scale(1.02);
+  border-color: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 14px 28px -10px rgba(34, 211, 238, 0.45);
 }
 
 .iso-tile:active {

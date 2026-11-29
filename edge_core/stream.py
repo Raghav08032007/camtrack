@@ -14,7 +14,7 @@ import numpy as np
 from edge_core.crypto import mask_rtsp_url
 
 REASON_FIXES: dict[str, str] = {
-    "URL_INVALID": "Check the RTSP URL format. It must start with rtsp:// or rtsps:// and include a valid host.",
+    "URL_INVALID": "Check the stream URL format. It must start with rtsp://, rtsps://, http://, or https:// and include a valid host.",
     "AUTH_FAILED": "Camera rejected the username or password. Verify credentials in the camera or NVR settings.",
     "TIMEOUT": "Could not reach the camera within 8 seconds. Check camera power, IP address, port 554, and LAN/firewall.",
     "NO_FRAMES": "Connected to the stream, but no video frames arrived. Check the RTSP channel/sub-stream path.",
@@ -59,7 +59,7 @@ def validate_rtsp_url(rtsp_url: str, allow_private_ips: bool = True) -> tuple[bo
     except Exception:
         return False, REASON_FIXES["URL_INVALID"]
 
-    if parsed.scheme.lower() not in {"rtsp", "rtsps"}:
+    if parsed.scheme.lower() not in {"rtsp", "rtsps", "http", "https"}:
         return False, REASON_FIXES["URL_INVALID"]
 
     if not parsed.hostname:

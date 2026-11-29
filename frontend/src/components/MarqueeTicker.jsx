@@ -1,10 +1,16 @@
 import React from "react";
 
 const TONE_STYLES = {
-  indigo: "from-indigo-600/10 via-violet-600/10 to-cyan-500/10 border-indigo-200/70 text-indigo-800",
-  amber: "from-amber-500/12 via-orange-500/10 to-rose-500/10 border-amber-200/80 text-amber-900",
-  cyan: "from-cyan-500/12 via-sky-500/10 to-indigo-500/10 border-cyan-200/80 text-cyan-900",
-  violet: "from-violet-500/12 via-fuchsia-500/10 to-teal-500/10 border-violet-200/80 text-violet-900",
+  indigo:
+    "from-indigo-600 via-violet-600 to-cyan-500 border-indigo-400/50 text-white shadow-md shadow-indigo-500/20",
+  amber:
+    "from-amber-500 via-orange-500 to-rose-500 border-amber-400/50 text-white shadow-md shadow-amber-500/20",
+  cyan:
+    "from-cyan-500 via-sky-500 to-indigo-600 border-cyan-400/50 text-white shadow-md shadow-cyan-500/20",
+  violet:
+    "from-violet-600 via-fuchsia-600 to-pink-500 border-fuchsia-400/50 text-white shadow-md shadow-fuchsia-500/20",
+  emerald:
+    "from-emerald-500 via-teal-500 to-cyan-500 border-emerald-400/50 text-white shadow-md shadow-emerald-500/20",
 };
 
 export default function MarqueeTicker({ items = [], tone = "indigo" }) {
@@ -12,11 +18,11 @@ export default function MarqueeTicker({ items = [], tone = "indigo" }) {
   const doubled = [...items, ...items];
 
   return (
-    <div className={`marquee-wrapper rounded-2xl border bg-gradient-to-r px-3 py-2.5 shadow-sm ${cls}`}>
-      <div className="marquee-track items-center gap-6">
+    <div className={`marquee-wrapper gradient-animate rounded-2xl border bg-gradient-to-r px-3.5 py-2.5 ${cls}`}>
+      <div className="marquee-track items-center gap-7">
         {doubled.map((item, idx) => (
-          <span key={idx} className="inline-flex items-center gap-2 whitespace-nowrap text-xs font-bold tracking-wide">
-            <span className="h-2 w-2 rounded-full bg-current opacity-70" />
+          <span key={idx} className="inline-flex items-center gap-2 whitespace-nowrap text-xs font-extrabold tracking-wide">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-white/90" />
             {item}
           </span>
         ))}

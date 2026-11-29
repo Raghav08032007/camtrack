@@ -6,6 +6,7 @@ import AddCameraWizardPage from "./pages/AddCameraWizardPage.jsx";
 import { LoginPage, RegisterPage } from "./pages/AuthPages.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
 import EventsPage from "./pages/EventsPage.jsx";
+import FarmingCockpitPage from "./pages/FarmingCockpitPage.jsx";
 import IndustrialCockpitPage from "./pages/IndustrialCockpitPage.jsx";
 import OperationsPage from "./pages/OperationsPage.jsx";
 import OwnerReportPage from "./pages/OwnerReportPage.jsx";
@@ -31,6 +32,7 @@ const NAV = [
   { to: "/restaurant", label: "Kitchen Cockpit" },
   { to: "/industrial", label: "Factory & Dock" },
   { to: "/services", label: "Services & Campus" },
+  { to: "/farming", label: "Farming & Agri" },
   { to: "/sites", label: "Sites & Cameras" },
   { to: "/events", label: "Events" },
   { to: "/reports", label: "Owner Report" },
@@ -52,14 +54,16 @@ export default function App() {
   });
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#F6F8FF] text-slate-900">
+    <div className="bg-grid-pattern relative min-h-screen overflow-x-hidden bg-gradient-to-br from-indigo-50/90 via-fuchsia-50/70 to-cyan-50/90 text-slate-900">
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="animate-float-slow absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-300/30 blur-3xl" />
-        <div className="animate-float-slow absolute right-0 top-1/4 h-80 w-80 rounded-full bg-fuchsia-300/25 blur-3xl" />
-        <div className="animate-float-slow absolute bottom-0 left-1/3 h-96 w-96 rounded-full bg-cyan-300/25 blur-3xl" />
+        <div className="animate-float-slow absolute -left-24 -top-24 h-[28rem] w-[28rem] rounded-full bg-indigo-400/30 blur-3xl" />
+        <div className="animate-float-slow absolute right-0 top-1/4 h-96 w-96 rounded-full bg-fuchsia-400/25 blur-3xl" />
+        <div className="animate-float-slow absolute bottom-0 left-1/4 h-[26rem] w-[26rem] rounded-full bg-cyan-400/25 blur-3xl" />
+        <div className="animate-float-slow absolute bottom-10 right-1/4 h-72 w-72 rounded-full bg-emerald-300/20 blur-3xl" />
       </div>
 
-      <header className="sticky top-0 z-40 border-b border-indigo-100/80 bg-white/80 backdrop-blur-xl shadow-sm shadow-indigo-500/5">
+      <header className="sticky top-0 z-40 border-b border-indigo-100/80 bg-white/80 backdrop-blur-xl shadow-sm shadow-indigo-500/10">
+        <div className="gradient-animate h-[3px] w-full bg-gradient-to-r from-indigo-500 via-fuchsia-500 via-cyan-500 to-emerald-500" />
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3.5">
           <Link to="/" className="group flex items-center gap-3">
             <div className="gradient-animate flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-500 text-lg font-extrabold text-white shadow-lg shadow-indigo-500/30 transition duration-300 group-hover:scale-105">
@@ -162,10 +166,26 @@ export default function App() {
             }
           />
           <Route
+            path="/farming"
+            element={
+              <RequireAuth>
+                <FarmingCockpitPage />
+              </RequireAuth>
+            }
+          />
+          <Route
             path="/services"
             element={
               <RequireAuth>
                 <ServicesCockpitPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/farming"
+            element={
+              <RequireAuth>
+                <FarmingCockpitPage />
               </RequireAuth>
             }
           />

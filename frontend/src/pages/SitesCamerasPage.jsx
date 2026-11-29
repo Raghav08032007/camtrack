@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api } from "../api.js";
+import { api, getToken } from "../api.js";
 import HlsPlayer from "../components/HlsPlayer.jsx";
 
 export default function SitesCamerasPage() {
@@ -122,18 +122,36 @@ export default function SitesCamerasPage() {
       {/* Cameras */}
       {liveStream && (
         <div className="glass-panel rounded-2xl border border-indigo-200 p-4 space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-extrabold text-slate-900">Live Preview — {liveStream.camera_name}</h3>
-            <button
-              onClick={() => setLiveStream(null)}
-              className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600"
-            >
-              Close
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={async () => {
+                  try {
+                    setActionMsg("Analyzing live camera frame with Gemini AI...");
+                    const res = await api.geminiAnalyzeCamera(liveStream.camera_id);
+                    setActionMsg(`Gemini Vision (${res.model || res.provider}): ${res.answer}`);
+                  } catch (err) {
+                    setActionMsg(`Gemini Vision: ${err.message}`);
+                  }
+                }}
+                className="btn-3d rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-1 text-xs font-extrabold text-white shadow"
+              >
+                Analyze with Gemini AI
+              </button>
+              <button
+                onClick={() => setLiveStream(null)}
+                className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600"
+              >
+                Close
+              </button>
+            </div>
           </div>
           <HlsPlayer
             hlsUrl={liveStream.hls_url}
+            mjpegUrl={liveStream.mjpeg_url}
             snapshotUrl={liveStream.snapshot_url}
+            token={getToken()}
             cameraName={liveStream.camera_name}
           />
         </div>

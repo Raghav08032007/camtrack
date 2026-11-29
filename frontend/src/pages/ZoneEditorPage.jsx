@@ -130,7 +130,13 @@ export default function ZoneEditorPage() {
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 glass-panel card-3d rounded-3xl border border-slate-200 p-4 space-y-3">
           <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-slate-900">
-            {snapUrl && <img src={snapUrl} alt="Snapshot" className="h-full w-full object-contain" />}
+            {snapUrl ? (
+              <img src={snapUrl} alt="Snapshot" className="h-full w-full object-contain" />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center text-xs font-semibold text-slate-400">
+                Snapshot unavailable — click here to draw points or click &ldquo;Full Frame&rdquo; below
+              </div>
+            )}
             <canvas
               ref={canvasRef}
               width={640}
@@ -158,6 +164,28 @@ export default function ZoneEditorPage() {
               <option value="count">Occupancy Count (Polygon)</option>
             </select>
             <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setErr("");
+                  if (zoneType === "line") {
+                    setPoints([
+                      { x: 0.1, y: 0.5 },
+                      { x: 0.9, y: 0.5 },
+                    ]);
+                  } else {
+                    setPoints([
+                      { x: 0.05, y: 0.05 },
+                      { x: 0.95, y: 0.05 },
+                      { x: 0.95, y: 0.95 },
+                      { x: 0.05, y: 0.95 },
+                    ]);
+                  }
+                }}
+                className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+              >
+                Full Frame
+              </button>
               <button
                 type="button"
                 onClick={() =>
