@@ -8,6 +8,7 @@ from flask_cors import CORS
 
 from backend.app.auth_routes import auth_bp
 from backend.app.billing_routes import billing_bp
+from backend.app.clearcam_routes import clearcam_bp
 from backend.app.config import Config
 from backend.app.edge_routes import edge_bp
 from backend.app.enterprise_routes import enterprise_bp
@@ -68,6 +69,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(services_bp)
     app.register_blueprint(services30_bp)
     app.register_blueprint(farming40_bp)
+    app.register_blueprint(clearcam_bp)
 
     @app.after_request
     def _add_security_headers(response):

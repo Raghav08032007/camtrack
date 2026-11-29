@@ -93,3 +93,37 @@ def semantic_rank_events(
 
     scored.sort(key=lambda item: -item[0])
     return [item[1] for item in scored[:top_k]]
+
+
+def visual_search_events(
+    query_text: str = "",
+    reference_image_b64: str | None = None,
+    events: list[dict[str, Any]] | None = None,
+    top_k: int = 10,
+) -> dict[str, Any]:
+    """Phase 2: Sonata-style visual + natural-language search across events (Gemini-assisted or TF-IDF)."""
+    ev_list = list(events or [])
+    effective_query = query_text.strip()
+    mode = "tfidf"
+
+    if reference_image_b64:
+        import base64
+        from edge_core.gemini_vision import analyze_cctv_frame_with_gemini
+
+        try:
+            img_bytes = base64.b64decode(reference_image_b64)
+            vis = analyze_cctv_frame_with_gemini(
+                img_bytes,
+                question="Extract 5 concise keywords describing the main person, clothing color, object, or vehicle in this image.",
+            )
+            if vis.get("online"):
+                effective_query = f"{effective_query} {vis['answer']}".strip()
+                mode = "gemini_visual"
+        except Exception:
+            pass
+
+    if not effective_query:
+        return {"mode": mode, "query": "", "results": ev_list[:top_k]}
+
+    ranked = semantic_rank_events(effective_query, ev_list, top_k=top_k, min_score=0.01)
+    return {"mode": mode, "query": effective_query, "results": ranked}

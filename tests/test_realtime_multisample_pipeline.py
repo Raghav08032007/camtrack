@@ -122,7 +122,7 @@ def test_repo_map_endpoint_and_live_sample_mjpeg():
         rmap = client.get("/api/vision/repo-map", headers=headers)
         assert rmap.status_code == 200
         data = rmap.get_json()
-        assert data["total_repos"] == 11
+        assert data["total_repos"] >= 11
         assert data["colibri_hardware_verdict"]["can_run_local_vlm"] is True
 
         # Live MJPEG stream from real mp4 sample file

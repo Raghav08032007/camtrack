@@ -189,6 +189,26 @@ export const api = {
     request("/vision/gemini-analyze", { method: "POST", body: JSON.stringify({ camera_id, question }) }),
   geminiCopilot: (question, language = "en") =>
     request("/vision/gemini-copilot", { method: "POST", body: JSON.stringify({ question, language }) }),
+  clearcamTimeline: (hours = 24) => request(`/clearcam/nvr-timeline?hours=${hours}`),
+  clearcamVisualSearch: (query, image_base64 = null) =>
+    request("/clearcam/visual-search", { method: "POST", body: JSON.stringify({ query, image_base64 }) }),
+  clearcamE2eeTest: () => request("/clearcam/e2ee-clip-roundtrip", { method: "POST", body: JSON.stringify({}) }),
+  clearcamVlmSummarize: (event_type = "intrusion", camera_name = "Main Cam") =>
+    request("/clearcam/vlm-summarize", { method: "POST", body: JSON.stringify({ event_type, camera_name }) }),
+  clearcamPushTest: (title = "CamTrack AI Alert", body = "Motion detected in zone") =>
+    request("/clearcam/push/test", { method: "POST", body: JSON.stringify({ title, body }) }),
+  clearcamUnmannedDesk: (person_count = 0, absent_minutes = 12) =>
+    request("/clearcam/unmanned-desk", { method: "POST", body: JSON.stringify({ person_count, absent_minutes }) }),
+  clearcamStaffFilter: () => request("/clearcam/staff-filter", { method: "POST", body: JSON.stringify({}) }),
+  clearcamFloorplan: () => request("/clearcam/floorplan"),
+  clearcamSaveFloorplan: (payload) =>
+    request("/clearcam/floorplan", { method: "POST", body: JSON.stringify(payload) }),
+  clearcamCrossPath: () => request("/clearcam/cross-cam-path"),
+  clearcamEmergencyShare: (camera_id = 1, ttl_minutes = 30) =>
+    request("/clearcam/emergency-share", { method: "POST", body: JSON.stringify({ camera_id, ttl_minutes }) }),
+  ptaAnalyze: (payload) =>
+    request("/vision/pta-analyze", { method: "POST", body: JSON.stringify(payload) }),
+  repoMap: () => request("/vision/repo-map"),
   listUsers: () => request("/users"),
   inviteUser: (payload) => request("/users/invite", { method: "POST", body: JSON.stringify(payload) }),
   listCases: (status = "") => request(`/cases${status ? `?status=${status}` : ""}`),

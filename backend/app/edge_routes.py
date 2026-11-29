@@ -217,3 +217,76 @@ def ingest_edge_event():
 
     _send_telegram_alert(agent.organization_id, evt, snap_bytes)
     return jsonify({"event": evt.to_dict()}), 201
+
+
+@edge_bp.post("/clearcam-ingest")
+def ingest_clearcam_event():
+    """Phase 1: Bridge endpoint for standalone ClearCam / Frigate / Viseron edge nodes with optional E2EE."""
+    import base64
+    from edge_core.crypto import encrypt_secret, mask_rtsp_url
+
+    agent = _authenticate_agent()
+    if not agent:
+        return jsonify({"error": "Invalid edge API key"}), 401
+
+    p = request.get_json(silent=True) or {}
+    source = str(p.get("source") or "clearcam")
+    cam_name = str(p.get("camera_name") or "ClearCam Node").strip()
+    cam = Camera.query.filter_by(organization_id=agent.organization_id, name=cam_name).first()
+    if not cam:
+        dummy_url = f"rtsp://edge.local/{cam_name.lower().replace(' ', '_')}"
+        cam = Camera(
+            organization_id=agent.organization_id,
+            site_id=agent.site_id,
+            edge_agent_id=agent.id,
+            name=cam_name,
+            rtsp_url_encrypted=encrypt_secret(dummy_url, current_app.config["FERNET_KEY"]),
+            rtsp_url_masked=mask_rtsp_url(dummy_url),
+            status="online",
+        )
+        db.session.add(cam)
+        db.session.flush()
+
+    storage = current_app.config["STORAGE"]
+    event_uid = uuid.uuid4().hex
+    encrypt_media = bool(p.get("encrypt", True))
+    fernet_key = current_app.config["FERNET_KEY"]
+
+    snapshot_path = None
+    if p.get("snapshot_base64"):
+        raw_snap = base64.b64decode(p["snapshot_base64"])
+        if encrypt_media:
+            snapshot_path = storage.save_encrypted_bytes(f"org_{agent.organization_id}/e2ee/{event_uid}.jpg.enc", raw_snap, fernet_key)
+        else:
+            snapshot_path = storage.save_bytes(f"org_{agent.organization_id}/snapshots/{event_uid}.jpg", raw_snap)
+
+    clip_path = None
+    if p.get("clip_base64"):
+        raw_clip = base64.b64decode(p["clip_base64"])
+        if encrypt_media:
+            clip_path = storage.save_encrypted_bytes(f"org_{agent.organization_id}/e2ee/{event_uid}.mp4.enc", raw_clip, fernet_key)
+        else:
+            clip_path = storage.save_bytes(f"org_{agent.organization_id}/clips/{event_uid}.mp4", raw_clip)
+
+    cam.status = "online"
+    cam.last_seen_at = _utcnow()
+
+    meta = dict(p.get("meta_json") or {})
+    meta["bridge_source"] = source
+    meta["e2ee_encrypted"] = encrypt_media
+    if p.get("vlm_summary"):
+        meta["vlm_summary"] = str(p["vlm_summary"])
+
+    evt = Event(
+        organization_id=agent.organization_id,
+        camera_id=cam.id,
+        type=str(p.get("label") or p.get("type") or "person"),
+        severity=str(p.get("severity") or "medium"),
+        occurred_at=_utcnow(),
+        snapshot_path=snapshot_path,
+        clip_path=clip_path,
+        meta_json=meta,
+    )
+    db.session.add(evt)
+    db.session.commit()
+    return jsonify({"event": evt.to_dict(), "bridge_source": source, "e2ee": encrypt_media}), 201

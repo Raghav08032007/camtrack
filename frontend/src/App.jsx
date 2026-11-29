@@ -1,23 +1,25 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, clearTokens, getToken } from "./api.js";
-import AddCameraWizardPage from "./pages/AddCameraWizardPage.jsx";
 import { LoginPage, RegisterPage } from "./pages/AuthPages.jsx";
-import DashboardPage from "./pages/DashboardPage.jsx";
-import EventsPage from "./pages/EventsPage.jsx";
-import FarmingCockpitPage from "./pages/FarmingCockpitPage.jsx";
-import IndustrialCockpitPage from "./pages/IndustrialCockpitPage.jsx";
-import OperationsPage from "./pages/OperationsPage.jsx";
-import OwnerReportPage from "./pages/OwnerReportPage.jsx";
-import PricingPage from "./pages/PricingPage.jsx";
-import RestaurantCockpitPage from "./pages/RestaurantCockpitPage.jsx";
-import RetailCockpitPage from "./pages/RetailCockpitPage.jsx";
-import ServicesCockpitPage from "./pages/ServicesCockpitPage.jsx";
-import SettingsPage from "./pages/SettingsPage.jsx";
-import SitesCamerasPage from "./pages/SitesCamerasPage.jsx";
-import VisionToolsPage from "./pages/VisionToolsPage.jsx";
-import ZoneEditorPage from "./pages/ZoneEditorPage.jsx";
+
+const AddCameraWizardPage = lazy(() => import("./pages/AddCameraWizardPage.jsx"));
+const ClearCamHubPage = lazy(() => import("./pages/ClearCamHubPage.jsx"));
+const DashboardPage = lazy(() => import("./pages/DashboardPage.jsx"));
+const EventsPage = lazy(() => import("./pages/EventsPage.jsx"));
+const FarmingCockpitPage = lazy(() => import("./pages/FarmingCockpitPage.jsx"));
+const IndustrialCockpitPage = lazy(() => import("./pages/IndustrialCockpitPage.jsx"));
+const OperationsPage = lazy(() => import("./pages/OperationsPage.jsx"));
+const OwnerReportPage = lazy(() => import("./pages/OwnerReportPage.jsx"));
+const PricingPage = lazy(() => import("./pages/PricingPage.jsx"));
+const RestaurantCockpitPage = lazy(() => import("./pages/RestaurantCockpitPage.jsx"));
+const RetailCockpitPage = lazy(() => import("./pages/RetailCockpitPage.jsx"));
+const ServicesCockpitPage = lazy(() => import("./pages/ServicesCockpitPage.jsx"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage.jsx"));
+const SitesCamerasPage = lazy(() => import("./pages/SitesCamerasPage.jsx"));
+const VisionToolsPage = lazy(() => import("./pages/VisionToolsPage.jsx"));
+const ZoneEditorPage = lazy(() => import("./pages/ZoneEditorPage.jsx"));
 
 function RequireAuth({ children }) {
   if (!getToken()) {
@@ -33,6 +35,7 @@ const NAV = [
   { to: "/industrial", label: "Factory & Dock" },
   { to: "/services", label: "Services & Campus" },
   { to: "/farming", label: "Farming & Agri" },
+  { to: "/clearcam", label: "ClearCam NVR" },
   { to: "/sites", label: "Sites & Cameras" },
   { to: "/events", label: "Events" },
   { to: "/reports", label: "Owner Report" },
@@ -129,7 +132,8 @@ export default function App() {
 
       <main className="mx-auto max-w-7xl px-5 py-7">
         <div key={loc.pathname} className="page-transition">
-          <Routes>
+          <Suspense fallback={<div className="p-10 text-center text-sm font-bold text-indigo-600">Loading workspace...</div>}>
+            <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/pricing" element={<PricingPage />} />
@@ -174,6 +178,14 @@ export default function App() {
             }
           />
           <Route
+            path="/clearcam"
+            element={
+              <RequireAuth>
+                <ClearCamHubPage />
+              </RequireAuth>
+            }
+          />
+          <Route
             path="/services"
             element={
               <RequireAuth>
@@ -186,6 +198,14 @@ export default function App() {
             element={
               <RequireAuth>
                 <FarmingCockpitPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/clearcam"
+            element={
+              <RequireAuth>
+                <ClearCamHubPage />
               </RequireAuth>
             }
           />
@@ -253,7 +273,8 @@ export default function App() {
               </RequireAuth>
             }
           />
-          </Routes>
+            </Routes>
+          </Suspense>
         </div>
       </main>
     </div>

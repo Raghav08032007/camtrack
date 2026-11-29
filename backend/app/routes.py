@@ -26,6 +26,7 @@ from edge_core.colibri_client import ask_colibri_copilot, verify_snapshot_with_c
 from edge_core.crypto import decrypt_secret, encrypt_secret, mask_rtsp_url
 from edge_core.gemini_vision import analyze_cctv_frame_with_gemini, ask_gemini_copilot
 from edge_core.paths import list_brands
+from edge_core.pta_analyzer import analyze_people_things_actions, build_owner_requirement_report
 from edge_core.privacy import blur_faces
 from edge_core.repo_integrations import get_repo_feature_map
 from edge_core.stream import RTSP_PRESETS, build_rtsp_url, encode_jpeg, grab_snapshot, test_connection, validate_rtsp_url
@@ -740,3 +741,21 @@ def vision_gemini_copilot():
     cams_online = Camera.query.filter_by(organization_id=_org_id(), status="online").count()
     summary = f"Cameras Online: {cams_online}/{cams_total}, Total Events Logged: {events_count}."
     return jsonify(ask_gemini_copilot(question, summary, language=language))
+
+
+@api_bp.post("/vision/pta-analyze")
+@jwt_required()
+def vision_pta_analyze():
+    """Analyze People + Things + Actions and generate a requirement-matched Business Owner Report."""
+    p = request.get_json(silent=True) or {}
+    detections = list(p.get("detections") or [])
+    actions = list(p.get("actions") or [])
+    ocr_text = str(p.get("ocr_text") or "")
+    business_type = str(p.get("business_type") or "retail")
+    requirement = str(p.get("owner_requirement") or "Monitor staff, customers, objects, and safety risks")
+    language = str(p.get("language") or "en")
+    use_gemini = bool(p.get("use_gemini", False))
+
+    pta = analyze_people_things_actions(None, detections, actions_observed=actions, ocr_text=ocr_text)
+    report = build_owner_requirement_report(business_type, requirement, pta, language=language, use_gemini=use_gemini)
+    return jsonify(report)

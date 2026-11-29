@@ -47,3 +47,15 @@ class LocalStorageBackend(StorageBackend):
 
     def exists(self, key: str) -> bool:
         return self._safe_path(key).is_file()
+
+    def save_encrypted_bytes(self, key: str, data: bytes, fernet_key: str) -> str:
+        from cryptography.fernet import Fernet
+
+        token = Fernet(fernet_key.encode("utf-8") if isinstance(fernet_key, str) else fernet_key).encrypt(data)
+        return self.save_bytes(key, token)
+
+    def read_decrypted_bytes(self, key: str, fernet_key: str) -> bytes:
+        from cryptography.fernet import Fernet
+
+        raw = self._safe_path(key).read_bytes()
+        return Fernet(fernet_key.encode("utf-8") if isinstance(fernet_key, str) else fernet_key).decrypt(raw)
