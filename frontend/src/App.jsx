@@ -19,6 +19,7 @@ const ServicesCockpitPage = lazy(() => import("./pages/ServicesCockpitPage.jsx")
 const SettingsPage = lazy(() => import("./pages/SettingsPage.jsx"));
 const SitesCamerasPage = lazy(() => import("./pages/SitesCamerasPage.jsx"));
 const VisionToolsPage = lazy(() => import("./pages/VisionToolsPage.jsx"));
+const PainPointsPage = lazy(() => import("./pages/PainPointsPage.jsx"));
 const VerticalAIPage = lazy(() => import("./pages/VerticalAIPage.jsx"));
 const ZoneEditorPage = lazy(() => import("./pages/ZoneEditorPage.jsx"));
 
@@ -45,6 +46,7 @@ const NAV = [
   { to: "/settings", label: "Settings" },
   { to: "/pricing", label: "Pricing" },
   { to: "/vertical-ai", label: "🧠 Vertical AI" },
+  { to: "/pain-points", label: "🩺 Pain Points" },
 ];
 
 export default function App() {
@@ -280,6 +282,14 @@ export default function App() {
             element={
               <RequireAuth>
                 <VerticalAIPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/pain-points"
+            element={
+              <RequireAuth>
+                <PainPointsPage />
               </RequireAuth>
             }
           />

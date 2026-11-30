@@ -231,6 +231,16 @@ export const api = {
   marketPlan:        () => request("/verticals/market/plan"),
   generateDataset:   (v, n) => request(`/verticals/dataset/generate/${v}`, { method: "POST", body: JSON.stringify({ n_samples: n }) }),
 
+  // Pain Points Intelligence
+  painPointsDashboard:  () => request("/pain-points/dashboard"),
+  painPointsSummary:    () => request("/pain-points/summary"),
+  painPointsByVertical: (v) => request(`/pain-points/vertical/${v}`),
+  painPointDetail:      (id) => request(`/pain-points/detail/${id}`),
+  painRoi:              (v, cameras, revenue) => request(`/pain-points/roi/${v}?cameras=${cameras}&revenue=${revenue}`),
+  painRoiAll:           () => request("/pain-points/roi/all"),
+  painCrossVertical:    () => request("/pain-points/cross-vertical"),
+  painCritical:         () => request("/pain-points/critical"),
+
   downloadBlob: async (path, filename) => {
     const res = await fetch(`${API_BASE}${path}`, {
       headers: { Authorization: `Bearer ${getToken()}` },

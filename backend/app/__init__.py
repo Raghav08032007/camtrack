@@ -30,6 +30,7 @@ from backend.app.farming40_routes import farming40_bp
 from backend.app.services30_routes import services30_bp
 from backend.app.services_routes import services_bp
 from backend.app.storage import LocalStorageBackend
+from backend.app.pain_routes import pain_bp
 from backend.app.vertical_routes import vertical_bp
 from backend.app.verticals_routes import verticals_bp
 
@@ -57,6 +58,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(edge_bp)
     app.register_blueprint(api_bp)
     app.register_blueprint(reports_bp)
+    app.register_blueprint(pain_bp)
     app.register_blueprint(vertical_bp)
     app.register_blueprint(verticals_bp)
     app.register_blueprint(ops_bp)
