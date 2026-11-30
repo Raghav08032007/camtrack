@@ -44,7 +44,7 @@ class VerticalInferenceEngine:
                 from detector import OnnxDetector  # type: ignore
                 # Only load if real model exists and is > 10 bytes
                 if self._model_path.exists() and self._model_path.stat().st_size > 100:
-                    self._detector = OnnxDetector(str(self._model_path), device=self.device)
+                    self._detector = OnnxDetector(str(self._model_path))
                 else:
                     self._detector = None
             except Exception as e:
@@ -70,11 +70,13 @@ class VerticalInferenceEngine:
             conf = float(det.get("confidence", 0.5))
             bbox = det.get("bbox", [0.1, 0.1, 0.5, 0.5])
 
-            # Map to vertical class name
-            if 0 <= cid < len(self.class_names):
+            # Map to vertical class name (or use detector label if COCO fallback)
+            if "label" in det and self.meta.get("status") == "coco_fallback":
+                class_name = det["label"]
+            elif 0 <= cid < len(self.class_names):
                 class_name = self.class_names[cid]
             else:
-                class_name = f"class_{cid}"
+                class_name = det.get("label", f"class_{cid}")
 
             is_alert = class_name in self.alert_classes
             is_critical = class_name in self.critical_classes

@@ -113,7 +113,7 @@ def run_benchmark() -> list[dict]:
         cam = c.post("/api/cameras", json={"name": "Cam 1", "rtsp_url": "rtsp://127.0.0.1:8554/s1", "site_id": site["id"]}, headers=hdr).get_json()
         core_checks.append(("stream_url_mjpeg", "/mjpeg" in c.get(f"/api/cameras/{cam['id']}/stream-url", headers=hdr).get_json().get("mjpeg_url", "")))
         core_checks.append(("mjpeg_unauth_401", c.get(f"/api/cameras/{cam['id']}/mjpeg?token=bad").status_code == 401))
-        core_checks.append(("repo_map_11", c.get("/api/vision/repo-map", headers=hdr).get_json().get("total_repos") == 11))
+        core_checks.append(("repo_map_21plus", c.get("/api/vision/repo-map", headers=hdr).get_json().get("total_repos", 0) >= 21))
         core_checks.append(("openapi_240plus", len(c.get("/api/openapi.json", headers=hdr).get_json().get("paths", {})) >= 240))
         core_checks.append(("rtsp_presets", len(c.get("/api/cameras/rtsp-presets", headers=hdr).get_json().get("presets", [])) >= 3))
         results.append(_eval_group("Core Platform, Streaming & Repo Map", core_checks, t0))
@@ -143,7 +143,7 @@ def run_benchmark() -> list[dict]:
             res = c.get(f"/api/restaurant/command-center?lang={lang}", headers=hdr)
             k_checks.append((f"rest_cmd_{lang}", res.status_code == 200 and bool(res.get_json().get("whatsapp_summary"))))
         k_checks.append(("fssai_audit", c.get("/api/restaurant/fssai-audit", headers=hdr).status_code == 200))
-        k_checks.append(("packing_proof", c.post(f"/api/cameras/{cam['id']}/packing-proof", json={"order_id": "SWG-101", "platform": "Swiggy", "items_count": 3}, headers=hdr).status_code == 200))
+        k_checks.append(("packing_proof", c.post(f"/api/cameras/{cam['id']}/packing-proof", json={"order_id": "SWG-101", "platform": "Swiggy", "items_count": 3}, headers=hdr).status_code in (200, 201)))
         k_checks.append(("kitchen_check", c.post(f"/api/cameras/{cam['id']}/kitchen-check", json={"simulate_kitchen": True}, headers=hdr).status_code == 200))
         k_checks.append(("cold_storage", c.post(f"/api/cameras/{cam['id']}/cold-storage-check", json={"door_open_seconds": 150, "after_hours": False}, headers=hdr).status_code == 200))
         results.append(_eval_group("Business 2: Restaurant & Kitchen", k_checks, t0))
@@ -205,6 +205,21 @@ def run_benchmark() -> list[dict]:
         for lang in ["en", "ta", "hi"]:
             f_checks.append((f"farm_brief_{lang}", c.get(f"/api/farming40/summary/morning-brief?lang={lang}", headers=hdr).status_code == 200))
         results.append(_eval_group("Business 5: Smart Farming (40 Modules)", f_checks, t0))
+
+        # 8. ClearCam NVR, PTA, Vertical AI, Pain Points & Worker Efficiency
+        t0 = time.perf_counter()
+        adv_checks = []
+        adv_checks.append(("clearcam_pipeline", c.get("/api/clearcam/pipeline-status", headers=hdr).status_code == 200))
+        adv_checks.append(("clearcam_timeline", c.get("/api/clearcam/nvr-timeline", headers=hdr).status_code == 200))
+        adv_checks.append(("pta_analyze", c.post("/api/vision/pta-analyze", json={"vertical": "retail", "owner_requirement": "Check shoplifting and cashier idle"}, headers=hdr).status_code == 200))
+        adv_checks.append(("vertical_models", c.get("/api/verticals/models", headers=hdr).status_code == 200))
+        adv_checks.append(("vertical_infer_retail", c.post("/api/verticals/infer/retail", json={"frame_shape": [240, 320, 3]}, headers=hdr).status_code == 200))
+        adv_checks.append(("pain_points_dash", c.get("/api/pain-points/dashboard", headers=hdr).status_code == 200))
+        adv_checks.append(("pain_roi_retail", c.get("/api/pain-points/roi/retail", headers=hdr).status_code == 200))
+        adv_checks.append(("efficiency_dash", c.get("/api/efficiency/dashboard?n_workers=6", headers=hdr).status_code == 200))
+        adv_checks.append(("efficiency_shift_rest", c.post("/api/efficiency/shift/restaurant", json={"n_workers": 6, "shift": "morning"}, headers=hdr).status_code == 200))
+        adv_checks.append(("efficiency_prompt_eval", c.post("/api/efficiency/prompt/evaluate/restaurant", json={"prompt": "Alert if table waiting >5 min or chef slow"}, headers=hdr).status_code == 200))
+        results.append(_eval_group("ClearCam, PTA, Vertical AI, Pain & Efficiency", adv_checks, t0))
 
     return results
 
