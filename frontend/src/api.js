@@ -214,6 +214,23 @@ export const api = {
   listCases: (status = "") => request(`/cases${status ? `?status=${status}` : ""}`),
   createCase: (payload) => request("/cases", { method: "POST", body: JSON.stringify(payload) }),
   updateCase: (id, payload) => request(`/cases/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+
+  // Vertical AI
+  get: (path) => fetch(`${API_BASE.replace(/\/api$/, "")}${path}`, { headers: { Authorization: `Bearer ${getToken()}`, "Content-Type": "application/json" } }),
+  post: (path, body) => fetch(`${API_BASE.replace(/\/api$/, "")}${path}`, { method: "POST", headers: { Authorization: `Bearer ${getToken()}`, "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  verticalModels:    () => request("/verticals/models"),
+  verticalDashboard: () => request("/verticals/dashboard"),
+  verticalSchemas:   () => request("/verticals/schema"),
+  trainVertical:     (v, body) => request(`/verticals/train/${v}`, { method: "POST", body: JSON.stringify(body) }),
+  trainAllVerticals: (body) => request("/verticals/train-all", { method: "POST", body: JSON.stringify(body) }),
+  inferVertical:     (v, body) => request(`/verticals/infer/${v}`, { method: "POST", body: JSON.stringify(body) }),
+  inferAllVerticals: (body) => request("/verticals/infer-all", { method: "POST", body: JSON.stringify(body) }),
+  marketTiers:       () => request("/verticals/market/tiers"),
+  marketGtm:         (v) => request(`/verticals/market/gtm/${v}`),
+  marketGtmAll:      () => request("/verticals/market/gtm-all"),
+  marketPlan:        () => request("/verticals/market/plan"),
+  generateDataset:   (v, n) => request(`/verticals/dataset/generate/${v}`, { method: "POST", body: JSON.stringify({ n_samples: n }) }),
+
   downloadBlob: async (path, filename) => {
     const res = await fetch(`${API_BASE}${path}`, {
       headers: { Authorization: `Bearer ${getToken()}` },

@@ -19,6 +19,7 @@ const ServicesCockpitPage = lazy(() => import("./pages/ServicesCockpitPage.jsx")
 const SettingsPage = lazy(() => import("./pages/SettingsPage.jsx"));
 const SitesCamerasPage = lazy(() => import("./pages/SitesCamerasPage.jsx"));
 const VisionToolsPage = lazy(() => import("./pages/VisionToolsPage.jsx"));
+const VerticalAIPage = lazy(() => import("./pages/VerticalAIPage.jsx"));
 const ZoneEditorPage = lazy(() => import("./pages/ZoneEditorPage.jsx"));
 
 function RequireAuth({ children }) {
@@ -43,6 +44,7 @@ const NAV = [
   { to: "/tools", label: "Vision Tools" },
   { to: "/settings", label: "Settings" },
   { to: "/pricing", label: "Pricing" },
+  { to: "/vertical-ai", label: "🧠 Vertical AI" },
 ];
 
 export default function App() {
@@ -270,6 +272,14 @@ export default function App() {
             element={
               <RequireAuth>
                 <SettingsPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/vertical-ai"
+            element={
+              <RequireAuth>
+                <VerticalAIPage />
               </RequireAuth>
             }
           />
