@@ -21,6 +21,7 @@ const SitesCamerasPage = lazy(() => import("./pages/SitesCamerasPage.jsx"));
 const VisionToolsPage = lazy(() => import("./pages/VisionToolsPage.jsx"));
 const PainPointsPage = lazy(() => import("./pages/PainPointsPage.jsx"));
 const VerticalAIPage = lazy(() => import("./pages/VerticalAIPage.jsx"));
+const WorkerEfficiencyPage = lazy(() => import("./pages/WorkerEfficiencyPage.jsx"));
 const ZoneEditorPage = lazy(() => import("./pages/ZoneEditorPage.jsx"));
 
 function RequireAuth({ children }) {
@@ -47,6 +48,7 @@ const NAV = [
   { to: "/pricing", label: "Pricing" },
   { to: "/vertical-ai", label: "🧠 Vertical AI" },
   { to: "/pain-points", label: "🩺 Pain Points" },
+  { to: "/efficiency", label: "👷 Efficiency AI" },
 ];
 
 export default function App() {
@@ -290,6 +292,14 @@ export default function App() {
             element={
               <RequireAuth>
                 <PainPointsPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/efficiency"
+            element={
+              <RequireAuth>
+                <WorkerEfficiencyPage />
               </RequireAuth>
             }
           />

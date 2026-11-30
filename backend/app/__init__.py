@@ -11,6 +11,7 @@ from backend.app.billing_routes import billing_bp
 from backend.app.clearcam_routes import clearcam_bp
 from backend.app.config import Config
 from backend.app.edge_routes import edge_bp
+from backend.app.efficiency_routes import efficiency_bp
 from backend.app.enterprise_routes import enterprise_bp
 from backend.app.extensions import db, jwt, migrate, scheduler as bg_scheduler
 from backend.app.farming40_routes import farming40_bp
@@ -56,6 +57,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(auth_bp)
     app.register_blueprint(mfa_bp)
     app.register_blueprint(edge_bp)
+    app.register_blueprint(efficiency_bp)
     app.register_blueprint(api_bp)
     app.register_blueprint(reports_bp)
     app.register_blueprint(pain_bp)

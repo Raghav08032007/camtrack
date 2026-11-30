@@ -241,6 +241,13 @@ export const api = {
   painCrossVertical:    () => request("/pain-points/cross-vertical"),
   painCritical:         () => request("/pain-points/critical"),
 
+  // Worker Efficiency & Prompt Monitor
+  efficiencyDashboard:       (n = 10) => request(`/efficiency/dashboard?n_workers=${n}`),
+  efficiencyShiftReport:     (v, body) => request(`/efficiency/shift/${v}`, { method: "POST", body: JSON.stringify(body) }),
+  efficiencyEvaluatePrompt:  (v, body) => request(`/efficiency/prompt/evaluate/${v}`, { method: "POST", body: JSON.stringify(body) }),
+  efficiencyAddPrompt:       (body) => request("/efficiency/prompt/add", { method: "POST", body: JSON.stringify(body) }),
+  efficiencyRemovePrompt:    (id) => request(`/efficiency/prompt/${id}`, { method: "DELETE" }),
+
   downloadBlob: async (path, filename) => {
     const res = await fetch(`${API_BASE}${path}`, {
       headers: { Authorization: `Bearer ${getToken()}` },
