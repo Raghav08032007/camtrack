@@ -21,6 +21,7 @@ from backend.app.industrial_routes import industrial_bp
 from backend.app.mfa_routes import mfa_bp
 from backend.app.openapi_routes import openapi_bp
 from backend.app.ops_routes import ops_bp
+from backend.app.owner_watch_routes import owner_watch_bp
 from backend.app.pack20_routes import pack20_bp
 from backend.app.partner_routes import partner_bp
 from backend.app.report_routes import reports_bp
@@ -64,6 +65,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(vertical_bp)
     app.register_blueprint(verticals_bp)
     app.register_blueprint(ops_bp)
+    app.register_blueprint(owner_watch_bp)
     app.register_blueprint(partner_bp)
     app.register_blueprint(billing_bp)
     app.register_blueprint(enterprise_bp)

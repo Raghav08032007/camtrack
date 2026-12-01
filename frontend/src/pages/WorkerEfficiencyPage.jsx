@@ -84,6 +84,39 @@ export default function WorkerEfficiencyPage() {
     onSuccess: () => refetchDash(),
   });
 
+  const { data: ownerNotesData, refetch: refetchNotes } = useQuery({
+    queryKey: ["owner-watch-notes", selectedVertical],
+    queryFn: () => api.ownerWatchNotes(selectedVertical),
+  });
+
+  const ownerAnalyzeMut = useMutation({
+    mutationFn: (prompt) =>
+      api.ownerWatchAnalyze({
+        vertical: selectedVertical,
+        owner_prompt: prompt,
+        n_frames: 3,
+        labor_present: workerCount,
+        actions_observed: [
+          selectedVertical === "restaurant" ? "table_unattended_5min" :
+          selectedVertical === "retail" ? "concealment_or_queue_surge" :
+          selectedVertical === "industrial" ? "hardhat_missing_in_zone" :
+          selectedVertical === "services" ? "visitor_unattended" :
+          "sprayer_ppe_missing",
+        ],
+        detections_per_frame: [
+          [{ label: "person", confidence: 0.91, bbox: [0.2, 0.2, 0.4, 0.7] }],
+          [{ label: "person", confidence: 0.92, bbox: [0.21, 0.2, 0.41, 0.7] }],
+          [{ label: "person", confidence: 0.9, bbox: [0.22, 0.2, 0.42, 0.7] }],
+        ],
+      }),
+    onSuccess: () => refetchNotes(),
+  });
+
+  const ownerAckMut = useMutation({
+    mutationFn: (noteId) => api.ownerWatchAck(noteId),
+    onSuccess: () => refetchNotes(),
+  });
+
   const handleVerticalChange = (v) => {
     setSelectedVertical(v);
     setCustomPrompt(PROMPT_PRESETS[v]?.[0] || "");
@@ -414,6 +447,74 @@ export default function WorkerEfficiencyPage() {
           </div>
         </>
       )}
+
+      {/* ── OWNER ACTIVITY LOG & PROMPT VERIFICATION ── */}
+      <div className="rounded-3xl border border-indigo-200/80 bg-white/90 p-6 shadow-lg backdrop-blur">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-black text-slate-900">
+              📋 Business Owner Prompt Activity Log ({meta.icon} {meta.label})
+            </h2>
+            <p className="text-xs text-slate-500">
+              Verifies that activities matching the owner&apos;s prompt are noted in real time and formatted into an Owner Report + WhatsApp alert.
+            </p>
+          </div>
+          <button
+            onClick={() => ownerAnalyzeMut.mutate(customPrompt)}
+            disabled={!customPrompt.trim() || ownerAnalyzeMut.isPending}
+            className="rounded-xl bg-gradient-to-r from-rose-600 to-orange-500 px-4 py-2 text-xs font-extrabold text-white shadow hover:opacity-90 disabled:opacity-50"
+          >
+            {ownerAnalyzeMut.isPending ? "Analyzing Clip..." : "🎥 Run Live Sample & Log to Owner"}
+          </button>
+        </div>
+
+        {ownerAnalyzeMut.data?.owner_report && (
+          <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4">
+            <p className="text-xs font-black uppercase tracking-wider text-emerald-800">
+              ✅ {ownerAnalyzeMut.data.owner_report.header} · Notified Owner: {ownerAnalyzeMut.data.owner_report.notified_owner ? "YES" : "NO"}
+            </p>
+            <p className="mt-1 text-xs font-semibold text-slate-700">
+              {ownerAnalyzeMut.data.owner_report.whatsapp_message}
+            </p>
+          </div>
+        )}
+
+        <div className="space-y-2">
+          {(ownerNotesData?.notes || []).slice(0, 8).map((n) => (
+            <div key={n.note_id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
+                    n.severity === "critical" ? "bg-red-100 text-red-700" :
+                    n.severity === "high" ? "bg-amber-100 text-amber-700" : "bg-indigo-100 text-indigo-700"
+                  }`}>
+                    {n.severity}
+                  </span>
+                  <span className="text-xs font-extrabold text-slate-800">{n.owner_prompt}</span>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-600">
+                  Labor Present: <strong>{n.labor_present}</strong> · Efficiency: <strong>{n.team_efficiency_score}/100</strong> · Triggers: {(n.matched_triggers || []).map((t) => t.tag).join(", ")}
+                </p>
+              </div>
+              {!n.acknowledged ? (
+                <button
+                  onClick={() => ownerAckMut.mutate(n.note_id)}
+                  className="rounded-xl bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700"
+                >
+                  ✓ Acknowledge
+                </button>
+              ) : (
+                <span className="rounded-xl bg-emerald-100 px-3 py-1 text-[11px] font-bold text-emerald-700">
+                  ✓ Acknowledged
+                </span>
+              )}
+            </div>
+          ))}
+          {(ownerNotesData?.notes || []).length === 0 && (
+            <p className="text-xs text-slate-400">No activities noted yet for this vertical. Click &ldquo;Run Live Sample &amp; Log to Owner&rdquo; to test.</p>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

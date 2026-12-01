@@ -248,6 +248,14 @@ export const api = {
   efficiencyAddPrompt:       (body) => request("/efficiency/prompt/add", { method: "POST", body: JSON.stringify(body) }),
   efficiencyRemovePrompt:    (id) => request(`/efficiency/prompt/${id}`, { method: "DELETE" }),
 
+  // Owner Prompt Watch & Activity Reporting
+  ownerWatchList:     (v = "") => request(`/owner-watch/watches${v ? `?vertical=${v}` : ""}`),
+  ownerWatchCreate:   (body) => request("/owner-watch/watches", { method: "POST", body: JSON.stringify(body) }),
+  ownerWatchAnalyze:  (body) => request("/owner-watch/analyze", { method: "POST", body: JSON.stringify(body) }),
+  ownerWatchNotes:    (v = "") => request(`/owner-watch/notes${v ? `?vertical=${v}` : ""}`),
+  ownerWatchAck:      (id) => request(`/owner-watch/notes/${id}/ack`, { method: "POST" }),
+  ownerWatchDigest:   (v = "", lang = "en") => request(`/owner-watch/digest?language=${lang}${v ? `&vertical=${v}` : ""}`),
+
   downloadBlob: async (path, filename) => {
     const res = await fetch(`${API_BASE}${path}`, {
       headers: { Authorization: `Bearer ${getToken()}` },
