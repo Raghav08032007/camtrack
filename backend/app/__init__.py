@@ -27,7 +27,7 @@ from backend.app.partner_routes import partner_bp
 from backend.app.report_routes import reports_bp
 from backend.app.retail30_routes import retail30_bp
 from backend.app.routes import api_bp
-from backend.app.scheduler import mark_stale_cameras_offline
+from backend.app.scheduler import evaluate_owner_watches_job, mark_stale_cameras_offline
 from backend.app.farming40_routes import farming40_bp
 from backend.app.services30_routes import services30_bp
 from backend.app.services_routes import services_bp
@@ -101,6 +101,14 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             trigger="interval",
             seconds=30,
             id="offline_camera_sweeper",
+            replace_existing=True,
+        )
+        bg_scheduler.add_job(
+            func=evaluate_owner_watches_job,
+            args=[app],
+            trigger="interval",
+            seconds=60,
+            id="owner_watch_evaluator",
             replace_existing=True,
         )
         bg_scheduler.start()

@@ -185,6 +185,29 @@ def market_plan():
     return jsonify(get_full_market_plan()), 200
 
 
+@verticals_bp.route("/tier", methods=["PATCH"])
+def update_org_tier():
+    from flask_jwt_extended import get_jwt, jwt_required
+    from backend.app.extensions import db
+    from backend.app.models import Organization
+    from edge_core.vertical_training.market_tiers import TIERS
+
+    @jwt_required()
+    def _inner():
+        org_id = int(get_jwt()["org_id"])
+        tier = str((request.json or {}).get("tier", "")).lower()
+        if tier not in TIERS:
+            return jsonify({"error": f"Unknown tier: {tier}. Choose from {list(TIERS)}"}), 400
+        org = db.session.get(Organization, org_id)
+        if not org:
+            return jsonify({"error": "Organization not found"}), 404
+        org.subscription_tier = tier
+        db.session.commit()
+        return jsonify({"organization_id": org_id, "subscription_tier": tier, "tier_info": TIERS[tier]}), 200
+
+    return _inner()
+
+
 @verticals_bp.route("/market/gtm-all", methods=["GET"])
 def market_gtm_all():
     return jsonify(VERTICAL_GO_TO_MARKET), 200

@@ -30,6 +30,7 @@ from edge_core.pta_analyzer import analyze_people_things_actions, build_owner_re
 from edge_core.privacy import blur_faces
 from edge_core.repo_integrations import get_repo_feature_map
 from edge_core.stream import RTSP_PRESETS, build_rtsp_url, encode_jpeg, grab_snapshot, test_connection, validate_rtsp_url
+from edge_core.vertical_training.market_tiers import get_tier_info
 
 api_bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -219,6 +220,18 @@ def import_nvr_channels():
     if not site:
         return jsonify({"error": "Site not found in organization"}), 404
 
+    org = db.session.get(Organization, org_id)
+    if org:
+        tier_cfg = get_tier_info(getattr(org, "subscription_tier", "professional") or "professional")
+        cam_limit = tier_cfg.get("cameras")
+        if isinstance(cam_limit, int) and Camera.query.filter_by(organization_id=org_id).count() >= cam_limit:
+            return jsonify({
+                "error": f"Camera limit ({cam_limit}) reached for {tier_cfg['name']} plan. Upgrade tier to add more cameras.",
+                "reason_code": "TIER_CAMERA_LIMIT",
+                "tier": org.subscription_tier,
+                "limit": cam_limit,
+            }), 403
+
     fernet_key = current_app.config.get("FERNET_KEY", "")
     allow_priv = current_app.config.get("ALLOW_PRIVATE_RTSP_IPS", True)
     created_cams = []
@@ -298,6 +311,18 @@ def create_camera():
         site = Site.query.filter_by(organization_id=org_id).first()
     if not site:
         return jsonify({"error": "Site not found in organization"}), 404
+
+    org = db.session.get(Organization, org_id)
+    if org:
+        tier_cfg = get_tier_info(getattr(org, "subscription_tier", "professional") or "professional")
+        cam_limit = tier_cfg.get("cameras")
+        if isinstance(cam_limit, int) and Camera.query.filter_by(organization_id=org_id).count() >= cam_limit:
+            return jsonify({
+                "error": f"Camera limit ({cam_limit}) reached for {tier_cfg['name']} plan. Upgrade tier to add more cameras.",
+                "reason_code": "TIER_CAMERA_LIMIT",
+                "tier": org.subscription_tier,
+                "limit": cam_limit,
+            }), 403
 
     fernet_key = current_app.config.get("FERNET_KEY", "")
     cam = Camera(

@@ -214,6 +214,17 @@ export default function WorkerEfficiencyPage() {
           >
             🔄 Refresh Live Snapshot
           </button>
+          <button
+            onClick={() =>
+              api.downloadBlob(
+                `/efficiency/shift/${selectedVertical}/export-csv?n_workers=${workerCount}&shift=${shift}`,
+                `camtrack_${selectedVertical}_${shift}_efficiency.csv`
+              )
+            }
+            className="mt-2 w-full rounded-xl border border-indigo-200 bg-indigo-50 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition"
+          >
+            📥 Export Shift CSV
+          </button>
         </div>
 
         {/* Headcount Breakdown */}

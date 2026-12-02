@@ -2,8 +2,10 @@
 Worker Efficiency API Routes — CamTrack Phase 31.
 Prefix: /api/efficiency
 """
+import csv
+import io
 import logging
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 from edge_core.worker_efficiency import (
     WorkerEfficiencyEngine, PromptMonitor,
     get_full_shift_report, get_all_verticals_efficiency,
@@ -170,3 +172,33 @@ def dashboard():
         "per_vertical": all_eff,
         "prompt_monitors": PromptMonitor.list_prompts(),
     }), 200
+
+
+@efficiency_bp.get("/shift/<vertical>/export-csv")
+def export_shift_csv(vertical):
+    if vertical not in VERTICALS:
+        return jsonify({"error": f"Unknown vertical: {vertical}"}), 400
+    n_workers = int(request.args.get("n_workers", 10))
+    shift = request.args.get("shift", "morning")
+    report = get_full_shift_report(vertical, n_workers, shift)
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["vertical", "shift", "worker_id", "role", "efficiency_score", "grade", "alert_count", "metrics_summary"])
+    for w in report.get("workers", []):
+        metrics_str = "; ".join(f"{k}={v}" for k, v in w.get("metrics", {}).items())
+        writer.writerow([
+            vertical,
+            shift,
+            w.get("worker_id"),
+            w.get("role"),
+            w.get("efficiency_score"),
+            w.get("grade"),
+            len(w.get("alerts", [])),
+            metrics_str,
+        ])
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="camtrack_{vertical}_{shift}_efficiency.csv"'},
+    )
