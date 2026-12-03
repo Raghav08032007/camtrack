@@ -32,18 +32,37 @@ def mark_stale_cameras_offline(app: Flask) -> int:
 
 
 def evaluate_owner_watches_job(app: Flask) -> int:
-    """Evaluate active DB-persisted OwnerWatchRules against live camera frames/state."""
+    """Evaluate active DB-persisted OwnerWatchRules against live camera snapshots (with fallback) and emit Event/notes."""
     import json
     import numpy as np
-    from backend.app.models import OwnerActivityNote, OwnerWatchRule
+    from backend.app.models import Event, OwnerActivityNote, OwnerWatchRule
+    from edge_core.crypto import decrypt_secret
     from edge_core.owner_prompt_tracker import OwnerPromptTracker
+    from edge_core.stream import grab_snapshot
 
     with app.app_context():
         rules = OwnerWatchRule.query.filter_by(active=True).all()
         noted = 0
         rng = np.random.default_rng(seed=7)
-        frame = rng.integers(0, 256, (240, 320, 3), dtype=np.uint8)
+        fallback_frame = rng.integers(0, 256, (240, 320, 3), dtype=np.uint8)
+        fernet_key = app.config.get("FERNET_KEY", "")
+
         for rule in rules:
+            frame = fallback_frame
+            matched_cam = None
+            if rule.organization_id is not None:
+                matched_cam = Camera.query.filter_by(
+                    organization_id=rule.organization_id, name=rule.camera_name
+                ).first()
+                if matched_cam and matched_cam.rtsp_url_encrypted and fernet_key:
+                    try:
+                        raw_url = decrypt_secret(matched_cam.rtsp_url_encrypted, fernet_key)
+                        ok, snap, _ = grab_snapshot(raw_url, timeout_sec=1.5)
+                        if ok and snap is not None:
+                            frame = snap
+                    except Exception:
+                        pass
+
             res = OwnerPromptTracker.process_video_sample(
                 vertical=rule.vertical,
                 owner_prompt=rule.owner_prompt,
@@ -78,6 +97,21 @@ def evaluate_owner_watches_job(app: Flask) -> int:
                     reported_to_owner=True,
                     acknowledged=False,
                 ))
+                if matched_cam is not None and rule.organization_id is not None:
+                    db.session.add(Event(
+                        organization_id=rule.organization_id,
+                        camera_id=matched_cam.id,
+                        type="owner_watch_alert",
+                        severity=note["severity"],
+                        meta_json={
+                            "note_id": note["note_id"],
+                            "watch_id": rule.watch_id,
+                            "trigger": note["matched_triggers"][0]["tag"] if note["matched_triggers"] else "owner_watch",
+                            "owner_prompt": rule.owner_prompt,
+                            "labor_present": note["labor_present"],
+                            "team_efficiency_score": note["team_efficiency_score"],
+                        },
+                    ))
                 rule.noted_count += 1
                 noted += 1
         if rules:

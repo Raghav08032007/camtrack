@@ -8,6 +8,7 @@ import logging
 from flask import Blueprint, Response, jsonify, request
 from edge_core.worker_efficiency import (
     WorkerEfficiencyEngine, PromptMonitor,
+    analyze_live_workforce_frame,
     get_full_shift_report, get_all_verticals_efficiency,
     VERTICAL_EFFICIENCY_CONFIG,
 )
@@ -202,3 +203,33 @@ def export_shift_csv(vertical):
         mimetype="text/csv",
         headers={"Content-Disposition": f'attachment; filename="camtrack_{vertical}_{shift}_efficiency.csv"'},
     )
+
+
+@efficiency_bp.post("/live-frame/<vertical>")
+def live_frame_efficiency(vertical):
+    if vertical not in VERTICALS:
+        return jsonify({"error": f"Unknown vertical: {vertical}"}), 400
+    import base64
+    import cv2
+    import numpy as np
+
+    body = request.json or {}
+    img_b64 = body.get("image_b64")
+    if img_b64:
+        raw = base64.b64decode(img_b64.split(",")[-1])
+        arr = np.frombuffer(raw, dtype=np.uint8)
+        frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if frame is None:
+            return jsonify({"error": "Invalid image_b64"}), 400
+    else:
+        shape = body.get("frame_shape", [240, 320, 3])
+        frame = np.zeros(shape, dtype=np.uint8)
+
+    res = analyze_live_workforce_frame(
+        vertical=vertical,
+        frame=frame,
+        owner_prompt=body.get("owner_prompt", ""),
+        conf_threshold=float(body.get("conf_threshold", 0.4)),
+        detections_override=body.get("detections"),
+    )
+    return jsonify(res), 200

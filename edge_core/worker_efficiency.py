@@ -496,3 +496,71 @@ def get_all_verticals_efficiency(n_workers: int = 10) -> dict:
             "recommendations":       report["recommendations"],
         }
     return result
+
+
+def analyze_live_workforce_frame(
+    vertical: str,
+    frame: np.ndarray,
+    owner_prompt: str = "",
+    conf_threshold: float = 0.4,
+    detections_override: list[dict] | None = None,
+) -> dict:
+    """Run live ONNX + ByteTrack + PTA analysis on a real video frame to compute labor count & efficiency."""
+    from edge_core.bytetrack import ByteTracker
+    from edge_core.pta_analyzer import analyze_people_things_actions
+    from edge_core.vertical_training.vertical_inference import VerticalInferenceEngine
+
+    v = vertical.lower()
+    if v not in VERTICAL_EFFICIENCY_CONFIG:
+        raise ValueError(f"Unknown vertical: {vertical}")
+
+    if detections_override is not None:
+        raw_dets = detections_override
+        model_status = "override"
+        alerts = []
+        for d in raw_dets:
+            lbl = str(d.get("class_name") or d.get("label") or "").lower()
+            if any(k in lbl for k in ("missing", "off", "conceal", "idle", "fire", "fall", "wild_animal", "tailgat")):
+                alerts.append({**d, "class_name": lbl, "is_alert": True, "is_critical": True})
+    else:
+        infer_res = VerticalInferenceEngine(v).analyze_frame(frame, conf_thresh=conf_threshold)
+        raw_dets = infer_res.get("detections", [])
+        alerts = infer_res.get("alerts", [])
+        model_status = infer_res.get("model_status", "unknown")
+
+    tracker = ByteTracker()
+    tracked = tracker.update([
+        {
+            "bbox": d.get("bbox", [0.1, 0.1, 0.3, 0.5]),
+            "confidence": float(d.get("confidence", 0.7)),
+            "class_name": d.get("class_name", d.get("label", "person")),
+        }
+        for d in raw_dets if d.get("bbox")
+    ])
+
+    pta = analyze_people_things_actions(
+        frame=frame,
+        detections=raw_dets,
+        actions_observed=[a.get("class_name", "alert") for a in alerts] or None,
+    )
+
+    labor_detected = max(pta["people_count"], sum(1 for d in raw_dets if "worker" in str(d.get("class_name", "")).lower()))
+    penalty = len(alerts) * 12.0 + (15.0 if pta.get("floor_anomaly_detected") else 0.0)
+    live_efficiency = round(max(10.0, min(100.0, 92.0 - penalty)), 1)
+
+    engine = WorkerEfficiencyEngine(v)
+    prompt_eval = engine.evaluate_custom_prompt(owner_prompt) if owner_prompt.strip() else None
+
+    return {
+        "vertical": v,
+        "model_status": model_status,
+        "labor_detected": labor_detected,
+        "tracked_count": len(tracked),
+        "live_efficiency_score": live_efficiency,
+        "live_grade": engine._grade(live_efficiency),
+        "detections": raw_dets,
+        "alerts": alerts,
+        "pta": pta,
+        "prompt_evaluation": prompt_eval,
+        "analyzed_at": datetime.utcnow().isoformat(),
+    }
