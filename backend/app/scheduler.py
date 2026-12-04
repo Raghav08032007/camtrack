@@ -57,8 +57,8 @@ def evaluate_owner_watches_job(app: Flask) -> int:
                 if matched_cam and matched_cam.rtsp_url_encrypted and fernet_key:
                     try:
                         raw_url = decrypt_secret(matched_cam.rtsp_url_encrypted, fernet_key)
-                        ok, snap, _ = grab_snapshot(raw_url, timeout_sec=1.5)
-                        if ok and snap is not None:
+                        snap, conn_res = grab_snapshot(raw_url, timeout_seconds=1.5)
+                        if conn_res.success and snap is not None:
                             frame = snap
                     except Exception:
                         pass

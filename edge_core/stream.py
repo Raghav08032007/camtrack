@@ -117,11 +117,26 @@ def _probe_rtsp_status(rtsp_url: str, timeout_seconds: float = 2.5) -> Optional[
 
 
 def _open_and_grab(rtsp_url: str, timeout_seconds: float) -> tuple[Optional[np.ndarray], ConnectionTestResult]:
-    """Internal blocking helper to open an RTSP stream with OpenCV/FFmpeg and grab one frame."""
+    """Internal blocking helper to open an RTSP/HTTP stream with OpenCV/FFmpeg and grab one frame."""
     # On Windows, FFmpeg can stall trying IPv6 ::1 for 'localhost' when Docker binds 127.0.0.1
     parsed = urlparse(rtsp_url)
     if parsed.hostname and parsed.hostname.lower() == "localhost":
         rtsp_url = rtsp_url.replace("://localhost", "://127.0.0.1", 1).replace("@localhost", "@127.0.0.1", 1)
+
+    if parsed.scheme in ("http", "https"):
+        try:
+            import urllib.request
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(rtsp_url, timeout=min(3.0, timeout_seconds)) as resp:
+                ctype = (resp.headers.get("Content-Type") or "").lower()
+                if "image/" in ctype or rtsp_url.lower().endswith((".jpg", ".jpeg", ".png")):
+                    raw = resp.read(5 * 1024 * 1024)
+                    frame = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+                    if frame is not None and frame.size > 0:
+                        h, w = frame.shape[:2]
+                        return frame, ConnectionTestResult(success=True, width=int(w), height=int(h), fps=None)
+        except Exception:
+            pass
 
     timeout_us = int(max(1.0, timeout_seconds) * 1_000_000)
     os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = f"rtsp_transport;tcp|stimeout;{timeout_us}"

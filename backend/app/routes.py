@@ -781,6 +781,14 @@ def vision_pta_analyze():
     language = str(p.get("language") or "en")
     use_gemini = bool(p.get("use_gemini", False))
 
-    pta = analyze_people_things_actions(None, detections, actions_observed=actions, ocr_text=ocr_text)
+    frame = None
+    b64 = p.get("image_b64") or p.get("frame_b64")
+    if b64:
+        import base64
+        import numpy as np
+        raw = base64.b64decode(str(b64).split(",")[-1])
+        frame = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+
+    pta = analyze_people_things_actions(frame, detections, actions_observed=actions, ocr_text=ocr_text)
     report = build_owner_requirement_report(business_type, requirement, pta, language=language, use_gemini=use_gemini)
     return jsonify(report)
