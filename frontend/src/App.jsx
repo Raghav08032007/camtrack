@@ -1,8 +1,9 @@
-import React, { Suspense, lazy } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { api, clearTokens, getToken } from "./api.js";
 import { LoginPage, RegisterPage } from "./pages/AuthPages.jsx";
+import { CommandPalette, CommandPaletteTrigger, LiveTickerBar, MotionPage } from "./components/MotionUI.jsx";
 
 const AddCameraWizardPage = lazy(() => import("./pages/AddCameraWizardPage.jsx"));
 const ClearCamHubPage = lazy(() => import("./pages/ClearCamHubPage.jsx"));
@@ -55,6 +56,20 @@ export default function App() {
   const loc = useLocation();
   const nav = useNavigate();
   const hasToken = Boolean(getToken());
+  const [cmdOpen, setCmdOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      } else if (e.key === "Escape") {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const { data: meData } = useQuery({
     queryKey: ["me"],
@@ -73,6 +88,7 @@ export default function App() {
 
       <header className="sticky top-0 z-40 border-b border-indigo-100/80 bg-white/80 backdrop-blur-xl shadow-sm shadow-indigo-500/10">
         <div className="gradient-animate h-[3px] w-full bg-gradient-to-r from-indigo-500 via-fuchsia-500 via-cyan-500 to-emerald-500" />
+        <LiveTickerBar />
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-3.5">
           <Link to="/" className="group flex items-center gap-3">
             <div className="gradient-animate flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-500 text-lg font-extrabold text-white shadow-lg shadow-indigo-500/30 transition duration-300 group-hover:scale-105">
@@ -103,6 +119,7 @@ export default function App() {
                   </Link>
                 ))}
               </nav>
+              <CommandPaletteTrigger onClick={() => setCmdOpen(true)} />
               <button
                 onClick={() => {
                   clearTokens();
@@ -136,8 +153,10 @@ export default function App() {
         </div>
       </header>
 
+      <CommandPalette navItems={NAV} open={cmdOpen} onClose={() => setCmdOpen(false)} />
+
       <main className="mx-auto max-w-7xl px-5 py-7">
-        <div key={loc.pathname} className="page-transition">
+        <MotionPage routeKey={loc.pathname}>
           <Suspense fallback={<div className="p-10 text-center text-sm font-bold text-indigo-600">Loading workspace...</div>}>
             <Routes>
           <Route path="/login" element={<LoginPage />} />
@@ -305,7 +324,7 @@ export default function App() {
           />
             </Routes>
           </Suspense>
-        </div>
+        </MotionPage>
       </main>
     </div>
   );
