@@ -77,6 +77,18 @@ export default function App() {
     enabled: hasToken,
   });
 
+  const { data: regData } = useQuery({
+    queryKey: ["feature-registry"],
+    queryFn: api.featureRegistry,
+    staleTime: 60000,
+  });
+
+  const disabledRoutes = new Set(regData?.disabled_routes || ["/vertical-ai", "/pain-points", "/efficiency"]);
+  const routeBadges = regData?.route_badges || {};
+  const visibleNav = NAV.filter((n) => !disabledRoutes.has(n.to));
+  const currentBadge = routeBadges[loc.pathname];
+  const isCurrentDisabled = disabledRoutes.has(loc.pathname);
+
   return (
     <div className="bg-grid-pattern relative min-h-screen overflow-x-hidden bg-gradient-to-br from-indigo-50/90 via-fuchsia-50/70 to-cyan-50/90 text-slate-900">
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
@@ -105,7 +117,7 @@ export default function App() {
           {hasToken ? (
             <div className="flex flex-wrap items-center gap-2">
               <nav className="flex flex-wrap items-center gap-1 rounded-2xl border border-indigo-100 bg-slate-100/85 p-1.5">
-                {NAV.map((n) => (
+                {visibleNav.map((n) => (
                   <Link
                     key={n.to}
                     to={n.to}
@@ -153,9 +165,30 @@ export default function App() {
         </div>
       </header>
 
-      <CommandPalette navItems={NAV} open={cmdOpen} onClose={() => setCmdOpen(false)} />
+      <CommandPalette navItems={visibleNav} open={cmdOpen} onClose={() => setCmdOpen(false)} />
 
       <main className="mx-auto max-w-7xl px-5 py-7">
+        {(currentBadge === "EXPERIMENTAL" || currentBadge === "BETA") && !isCurrentDisabled && (
+          <div className="mb-4 flex items-center justify-between rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-2 text-xs font-bold text-amber-800">
+            <span>
+              <span className="mr-2 rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-black uppercase text-amber-900">
+                {currentBadge === "EXPERIMENTAL" ? "Experimental" : "Beta"}
+              </span>
+              This workspace is under active validation against real camera footage.
+            </span>
+          </div>
+        )}
+        {isCurrentDisabled ? (
+          <div className="rounded-3xl border border-slate-200 bg-white/90 p-10 text-center shadow-lg">
+            <p className="text-lg font-black text-slate-800">Feature Disabled</p>
+            <p className="mt-2 text-sm text-slate-600">
+              This module is disabled in <code className="rounded bg-slate-100 px-1.5 py-0.5">features.yaml</code> because it is not yet backed by verified real-video/real-data measurements.
+            </p>
+            <Link to="/" className="mt-4 inline-block rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white">
+              Return to Dashboard
+            </Link>
+          </div>
+        ) : (
         <MotionPage routeKey={loc.pathname}>
           <Suspense fallback={<div className="p-10 text-center text-sm font-bold text-indigo-600">Loading workspace...</div>}>
             <Routes>
@@ -325,6 +358,7 @@ export default function App() {
             </Routes>
           </Suspense>
         </MotionPage>
+        )}
       </main>
     </div>
   );

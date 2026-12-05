@@ -49,6 +49,7 @@ export const api = {
   register: (payload) => request("/auth/register", { method: "POST", body: JSON.stringify(payload) }),
   login: (payload) => request("/auth/login", { method: "POST", body: JSON.stringify(payload) }),
   me: () => request("/auth/me"),
+  featureRegistry: () => request("/features/registry"),
   dashboard: () => request("/dashboard"),
   listSites: () => request("/sites"),
   createSite: (payload) => request("/sites", { method: "POST", body: JSON.stringify(payload) }),

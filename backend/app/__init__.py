@@ -79,6 +79,26 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(farming40_bp)
     app.register_blueprint(clearcam_bp)
 
+    @app.before_request
+    def _enforce_feature_registry():
+        if app.config.get("TESTING", False) and not app.config.get("ENFORCE_FEATURE_REGISTRY", False):
+            return None
+        from flask import jsonify, request
+        from edge_core.feature_registry import load_feature_registry, VISIBLE_STATUSES
+
+        path = request.path
+        for feat in load_feature_registry()["features"]:
+            prefix = feat.get("backend_prefix")
+            st = str(feat.get("status", "DISABLED")).upper()
+            if prefix and path.startswith(prefix) and st not in VISIBLE_STATUSES:
+                return jsonify({
+                    "error": f"Feature '{feat['name']}' is currently {st}.",
+                    "reason_code": "FEATURE_DISABLED",
+                    "feature_id": feat["id"],
+                    "status": st,
+                }), 403
+        return None
+
     @app.after_request
     def _add_security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")

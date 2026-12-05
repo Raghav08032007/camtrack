@@ -19,3 +19,8 @@
 
 ## 5. Clip Encoding & Browser Playback
 - `edge-agent/buffer.py` maintains a rolling deque of frames (`5s` pre-event + `10s` post-event at ~5 fps). Clips are written with OpenCV/FFmpeg (`avc1`/`mp4v`) and served over `GET /api/storage/<path>` with HTTP Range support for browser `<video>` playback.
+
+## 6. Truth Audit & Feature Registry (Step 0)
+- `features.yaml` is the single source of truth for feature readiness (`REAL | BETA | EXPERIMENTAL | DISABLED | NOT_FEASIBLE`).
+- Features returning simulated/RNG outputs in production (`vertical_ai_simulated_training`, `worker_efficiency_simulated`, `pain_points_static_catalog`, `owner_watch_simulated_job`) and unconfigured payment/messaging stubs (`billing_razorpay_whatsapp_live`) are marked `DISABLED` and hidden from production navigation until backed by real data/video and passing Step 6 promotion gates.
+- Policy exclusions (`NOT_FEASIBLE`): face recognition, per-employee scoring, emotion/suspicion scoring, weapon detection, and cross-camera re-identification are excluded.

@@ -24,6 +24,7 @@ from backend.app.models import (
 from edge_core.catalog import OPEN_SOURCE_MODULES
 from edge_core.colibri_client import ask_colibri_copilot, verify_snapshot_with_colibri
 from edge_core.crypto import decrypt_secret, encrypt_secret, mask_rtsp_url
+from edge_core.feature_registry import get_registry_summary
 from edge_core.gemini_vision import analyze_cctv_frame_with_gemini, ask_gemini_copilot
 from edge_core.paths import list_brands
 from edge_core.pta_analyzer import analyze_people_things_actions, build_owner_requirement_report
@@ -61,6 +62,11 @@ def _audit(action: str, detail: str) -> None:
 @api_bp.get("/health")
 def api_health():
     return jsonify({"status": "ok"})
+
+
+@api_bp.get("/features/registry")
+def api_feature_registry():
+    return jsonify(get_registry_summary())
 
 
 @api_bp.get("/brands")
