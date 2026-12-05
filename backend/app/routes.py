@@ -541,6 +541,29 @@ def list_events():
     return jsonify({"events": [e.to_dict() for e in events]})
 
 
+@api_bp.get("/events/search")
+@jwt_required()
+def search_events_metadata():
+    """Plain-language metadata search over real organization events (no cloud VLM required)."""
+    org_id = _org_id()
+    q = str(request.args.get("q") or "").strip().lower()
+    tokens = [t for t in q.split() if len(t) >= 2]
+    rows = Event.query.filter_by(organization_id=org_id).order_by(Event.occurred_at.desc()).limit(300).all()
+    if not tokens:
+        return jsonify({"query": q, "events": [r.to_dict() for r in rows[:50]], "mode": "metadata"})
+
+    scored = []
+    for r in rows:
+        d = r.to_dict()
+        hay = f"{d.get('type','')} {d.get('severity','')} {d.get('camera_name','')} {d.get('meta_json','')}".lower()
+        hits = sum(1 for tok in tokens if tok in hay)
+        if hits > 0:
+            scored.append((hits, d))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return jsonify({"query": q, "events": [d for _, d in scored[:50]], "mode": "metadata"})
+    return jsonify({"events": [e.to_dict() for e in events]})
+
+
 @api_bp.get("/events/<int:event_id>")
 @jwt_required()
 def get_event(event_id: int):

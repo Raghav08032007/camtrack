@@ -1,0 +1,60 @@
+{
+  "generated_at": "2026-12-05T17:10:01.965111+00:00",
+  "video": "samples/test.mp4",
+  "frames_decoded": 25,
+  "resolution": "640x360",
+  "models": {
+    "yolox_nano.onnx": {
+      "providers": [
+        "CPUExecutionProvider"
+      ],
+      "avg_ms_mean": 43.18,
+      "avg_ms_stdev": 3.49,
+      "fps_mean": 23.27,
+      "fps_stdev": 1.96,
+      "streams_at_5fps": 4,
+      "detections_across_10_frames": [
+        0,
+        0,
+        0
+      ],
+      "hard_cases": {
+        "baseline": {},
+        "night_low_luma": {
+          "camera_dark_blocked": 5
+        },
+        "low_res": {
+          "camera_blurred": 5
+        },
+        "glare": {},
+        "camera_shake": {}
+      }
+    },
+    "yolox_s.onnx": {
+      "providers": [
+        "CPUExecutionProvider"
+      ],
+      "avg_ms_mean": 155.41,
+      "avg_ms_stdev": 5.86,
+      "fps_mean": 6.44,
+      "fps_stdev": 0.25,
+      "streams_at_5fps": 1,
+      "detections_across_10_frames": [
+        0,
+        0,
+        0
+      ],
+      "hard_cases": {
+        "baseline": {},
+        "night_low_luma": {
+          "camera_dark_blocked": 5
+        },
+        "low_res": {
+          "camera_blurred": 5
+        },
+        "glare": {},
+        "camera_shake": {}
+      }
+    }
+  }
+}

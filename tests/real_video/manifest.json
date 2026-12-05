@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "description": "Real-video evaluation manifest for CamTrack Step 6",
+  "clips": [
+    {
+      "id": "samples_test_mp4",
+      "file": "samples/test.mp4",
+      "source": "Repository local sample footage",
+      "licence": "Internal-Repo-Sample",
+      "hard_cases_derived": ["night_ir_low_luma", "low_res_320x180", "glare_overexposure", "camera_shake"],
+      "notes": "Evaluates real decoded frames through OnnxDetector (yolox_nano & yolox_s), ByteTracker, and AnalyzerPipeline."
+    }
+  ]
+}

@@ -13,3 +13,5 @@ instance/
 storage/
 edge-agent/config.yaml
 *.log
+
+tmp*/
