@@ -47,6 +47,11 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     if not app.config.get("FERNET_KEY"):
         raise RuntimeError("FERNET_KEY environment variable is required")
 
+    if not app.config.get("TESTING", False) and os.getenv("FLASK_ENV") != "development":
+        jwt_key = app.config.get("JWT_SECRET_KEY", "")
+        if not jwt_key or len(jwt_key) < 32 or jwt_key.startswith("dev-insecure"):
+            raise RuntimeError("A strong JWT_SECRET_KEY (>=32 chars) is required in production")
+
     app.config["STORAGE"] = LocalStorageBackend(app.config.get("STORAGE_DIR", "./storage"))
 
     CORS(app, resources={r"/api/*": {"origins": "*"}})
@@ -79,6 +84,30 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(farming40_bp)
     app.register_blueprint(clearcam_bp)
 
+    _rate_buckets: dict[str, list[float]] = {}
+
+    @app.before_request
+    def _enforce_rate_limit():
+        if not app.config.get("RATE_LIMIT_ENABLED", not app.config.get("TESTING", False)):
+            return None
+        import time
+        from flask import jsonify, request
+
+        path = request.path
+        if not (path.startswith("/api/auth/") or path.startswith("/api/vision/")):
+            return None
+        limit = int(app.config.get("RATE_LIMIT_MAX_REQUESTS", 30))
+        window = float(app.config.get("RATE_LIMIT_WINDOW_SEC", 60.0))
+        ip = request.remote_addr or "unknown"
+        key = f"{ip}:{path.split('/')[2]}"
+        now = time.time()
+        hits = [t for t in _rate_buckets.get(key, []) if now - t < window]
+        if len(hits) >= limit:
+            return jsonify({"error": "Rate limit exceeded", "reason_code": "RATE_LIMITED"}), 429
+        hits.append(now)
+        _rate_buckets[key] = hits
+        return None
+
     @app.before_request
     def _enforce_feature_registry():
         if app.config.get("TESTING", False) and not app.config.get("ENFORCE_FEATURE_REGISTRY", False):
@@ -104,10 +133,13 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;")
         return response
 
-    with app.app_context():
-        db.create_all()
+    if os.getenv("SKIP_CREATE_ALL") != "1":
+        with app.app_context():
+            db.create_all()
 
     should_start_scheduler = (
         not app.config.get("TESTING", False)

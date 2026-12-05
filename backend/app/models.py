@@ -19,6 +19,7 @@ class Organization(db.Model):
     quiet_hours_start = db.Column(db.Integer, nullable=True)  # 0..23
     quiet_hours_end = db.Column(db.Integer, nullable=True)    # 0..23
     privacy_blur_default = db.Column(db.Boolean, nullable=False, default=True)
+    cloud_ai_opt_in = db.Column(db.Boolean, nullable=False, default=False)
     subscription_tier = db.Column(db.String(32), nullable=False, default="professional")
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
@@ -30,6 +31,7 @@ class Organization(db.Model):
             "quiet_hours_start": self.quiet_hours_start,
             "quiet_hours_end": self.quiet_hours_end,
             "privacy_blur_default": self.privacy_blur_default,
+            "cloud_ai_opt_in": self.cloud_ai_opt_in,
             "subscription_tier": self.subscription_tier,
             "created_at": self.created_at.isoformat() + "Z",
         }

@@ -1,0 +1,52 @@
+name: CamTrack CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-tests-and-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+      - name: Syntax & lint check
+        run: |
+          python -m compileall -q backend edge_core edge-agent
+      - name: Secrets scan (no hardcoded live keys in tracked code)
+        run: |
+          ! grep -rnE "AIza[0-9A-Za-z_-]{35}|sk_live_[0-9a-zA-Z]{24}|rzp_live_[0-9a-zA-Z]{14}" backend/ edge_core/ edge-agent/ frontend/src/
+      - name: Run unit & security tests
+        run: |
+          pytest tests/test_step0_feature_registry.py tests/test_step1_security_and_migrations.py -v
+      - name: Test Alembic upgrade & downgrade
+        env:
+          FERNET_KEY: "2EQeNeCS4376uMq93XSPGm7t-QlwRrsZpkXLU8RyjIM="
+          JWT_SECRET_KEY: "ci-jwt-secret-key-at-least-32-bytes-long!"
+          DATABASE_URL: "sqlite:///ci_migrations.db"
+          FLASK_APP: "backend.wsgi:app"
+        run: |
+          flask db upgrade
+          flask db downgrade base
+          flask db upgrade
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install & build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build

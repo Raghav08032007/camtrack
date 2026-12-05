@@ -731,13 +731,45 @@ def vision_colibri_copilot():
     return jsonify(ask_colibri_copilot(question, context_summary, language=language))
 
 
+def _require_cloud_ai_opt_in(detail: str):
+    """Ensure organization explicitly opted into Cloud AI and audit-log egress."""
+    org = db.session.get(Organization, _org_id())
+    if not org or not getattr(org, "cloud_ai_opt_in", False):
+        return jsonify({
+            "error": "Cloud AI is disabled by default for privacy. Opt in via PATCH /api/org/cloud-ai-opt-in.",
+            "reason_code": "CLOUD_AI_OPT_IN_REQUIRED",
+        }), 403
+    _audit("cloud_ai_frame_egress", detail)
+    db.session.commit()
+    return None
+
+
+@api_bp.patch("/org/cloud-ai-opt-in")
+@jwt_required()
+def set_cloud_ai_opt_in():
+    if (get_jwt().get("role") or "owner") != "owner":
+        return jsonify({"error": "Only organization owner can change Cloud AI opt-in"}), 403
+    p = request.get_json(silent=True) or {}
+    enabled = bool(p.get("cloud_ai_opt_in", False))
+    org = db.session.get(Organization, _org_id())
+    if not org:
+        return jsonify({"error": "Organization not found"}), 404
+    org.cloud_ai_opt_in = enabled
+    _audit("cloud_ai_opt_in_updated", f"cloud_ai_opt_in={enabled}")
+    db.session.commit()
+    return jsonify({"organization_id": org.id, "cloud_ai_opt_in": org.cloud_ai_opt_in})
+
+
 @api_bp.post("/vision/gemini-analyze")
 @jwt_required()
 def vision_gemini_analyze():
-    """Analyze a live camera frame or uploaded base64 JPEG with Gemini AI."""
+    """Analyze a live camera frame or uploaded base64 JPEG with Gemini AI (opt-in + audit-logged)."""
     import base64
 
     p = request.get_json(silent=True) or {}
+    blocked = _require_cloud_ai_opt_in(f"gemini-analyze camera_id={p.get('camera_id')} vertical={p.get('vertical', 'general')}")
+    if blocked is not None:
+        return blocked
     question = str(p.get("question") or "Describe people, objects, safety hazards, or issues in this CCTV frame.")
     vertical = str(p.get("vertical") or "general")
     image_b64 = p.get("image_base64")
@@ -764,6 +796,9 @@ def vision_gemini_analyze():
 @api_bp.post("/vision/gemini-copilot")
 @jwt_required()
 def vision_gemini_copilot():
+    blocked = _require_cloud_ai_opt_in("gemini-copilot")
+    if blocked is not None:
+        return blocked
     p = request.get_json(silent=True) or {}
     question = str(p.get("question") or "Summarize today's camera status and alerts.")
     language = str(p.get("language") or "en")
@@ -786,6 +821,10 @@ def vision_pta_analyze():
     requirement = str(p.get("owner_requirement") or "Monitor staff, customers, objects, and safety risks")
     language = str(p.get("language") or "en")
     use_gemini = bool(p.get("use_gemini", False))
+    if use_gemini:
+        blocked = _require_cloud_ai_opt_in(f"pta-analyze business_type={business_type}")
+        if blocked is not None:
+            return blocked
 
     frame = None
     b64 = p.get("image_b64") or p.get("frame_b64")

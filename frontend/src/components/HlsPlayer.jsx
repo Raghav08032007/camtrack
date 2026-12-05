@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
-import Hls from "hls.js";
 
 /**
  * Live camera player: uses MJPEG direct stream when HLS (MediaMTX) is offline
- * so any RTSP or Android IP Webcam stream plays live in-browser without Docker.
+ * and lazy-loads hls.js only when HLS playback is active.
  */
 export default function HlsPlayer({ hlsUrl, mjpegUrl, snapshotUrl, token, cameraName }) {
   const videoRef = useRef(null);
@@ -16,23 +15,30 @@ export default function HlsPlayer({ hlsUrl, mjpegUrl, snapshotUrl, token, camera
 
     const video = videoRef.current;
     let hls = null;
+    let cancelled = false;
 
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = hlsUrl;
-    } else if (Hls.isSupported()) {
-      hls = new Hls({ lowLatencyMode: true, maxBufferLength: 6, manifestLoadingMaxRetry: 0 });
-      hls.loadSource(hlsUrl);
-      hls.attachMedia(video);
-      hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (data.fatal) {
+    } else {
+      import("hls.js").then(({ default: Hls }) => {
+        if (cancelled) return;
+        if (Hls.isSupported()) {
+          hls = new Hls({ lowLatencyMode: true, maxBufferLength: 6, manifestLoadingMaxRetry: 0 });
+          hls.loadSource(hlsUrl);
+          hls.attachMedia(video);
+          hls.on(Hls.Events.ERROR, (_evt, data) => {
+            if (data.fatal) {
+              setUseMjpeg(true);
+            }
+          });
+        } else {
           setUseMjpeg(true);
         }
       });
-    } else {
-      setUseMjpeg(true);
     }
 
     return () => {
+      cancelled = true;
       if (hls) hls.destroy();
     };
   }, [hlsUrl, useMjpeg]);
