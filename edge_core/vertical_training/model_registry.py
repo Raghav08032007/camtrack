@@ -1,154 +1,123 @@
-"""
-Model Registry for CamTrack Vertical-Specific ONNX Models.
+"""Checksum-Verified Model Registry for Apache-2.0 Vertical ONNX Models (Step 3).
 
-Priority chain per vertical:
-  1. vertical_models/<vertical>_v<latest>.onnx  (custom-trained)
-  2. edge-agent/models/yolox_s.onnx              (COCO-80 fallback)
-  3. edge-agent/models/yolox_nano.onnx           (last-resort nano)
-
-Usage:
-    from edge_core.vertical_training.model_registry import ModelRegistry
-    reg = ModelRegistry()
-    path, meta = reg.get_model("retail")
+No 1-byte stubs or fake accuracies allowed. Vertical models remain DISABLED
+(usable=False) unless:
+  1. A real ONNX file (> 100 bytes) exists and matches its SHA-256 checksum, AND
+  2. Evaluated held-out precision >= 0.70 (BETA) or >= 0.85 (REAL).
 """
 
-import os
+from __future__ import annotations
+
+import hashlib
 import json
-import logging
+from datetime import datetime, timezone
 from pathlib import Path
-from datetime import datetime
-from typing import Optional, Tuple
-
-from edge_core.vertical_training.annotation_schema import get_schema, get_class_names
-
-logger = logging.getLogger(__name__)
+from typing import Any, Optional, Tuple
 
 VERTICAL_MODELS_DIR = Path("vertical_models")
-FALLBACK_MODEL_S    = Path("edge-agent/models/yolox_s.onnx")
+FALLBACK_MODEL_S = Path("edge-agent/models/yolox_s.onnx")
 FALLBACK_MODEL_NANO = Path("edge-agent/models/yolox_nano.onnx")
-
 VERTICALS = ["retail", "restaurant", "industrial", "services", "farming"]
+ALLOWED_LICENCES = {"Apache-2.0", "MIT"}
+
+
+def compute_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 class ModelRegistry:
-    def __init__(self):
-        VERTICAL_MODELS_DIR.mkdir(parents=True, exist_ok=True)
-        self._registry: dict[str, dict] = {}
-        self._scan()
+    def __init__(self, models_dir: Path | None = None) -> None:
+        self.models_dir = models_dir or VERTICAL_MODELS_DIR
+        self.models_dir.mkdir(parents=True, exist_ok=True)
+        self._registry: dict[str, dict[str, Any]] = {}
+        self._load()
 
-    # ------------------------------------------------------------------ #
-    # Public API
-    # ------------------------------------------------------------------ #
-
-    def get_model(self, vertical: str) -> Tuple[Path, dict]:
-        """
-        Return (onnx_path, metadata) for the best model for a vertical.
-        Falls back to COCO-80 yolox_s if no custom model exists.
-        """
+    def register_model(self, vertical: str, onnx_path: str, metadata: dict[str, Any]) -> dict[str, Any]:
+        """Register a real ONNX model with SHA-256 checksum and promotion gate check."""
         v = vertical.lower()
-        entry = self._registry.get(v)
-        if entry:
-            return Path(entry["path"]), entry
+        p = Path(onnx_path)
+        if not p.exists() or p.stat().st_size <= 100:
+            raise ValueError(f"Invalid ONNX file '{onnx_path}': must exist and exceed 100 bytes")
 
-        # Fallback
-        if FALLBACK_MODEL_S.exists():
-            meta = self._coco_meta(v, str(FALLBACK_MODEL_S))
-            return FALLBACK_MODEL_S, meta
+        lic = str(metadata.get("licence") or metadata.get("license") or "")
+        if lic not in ALLOWED_LICENCES:
+            raise ValueError(f"Model licence '{lic}' rejected; must be in {sorted(ALLOWED_LICENCES)}")
 
-        if FALLBACK_MODEL_NANO.exists():
-            meta = self._coco_meta(v, str(FALLBACK_MODEL_NANO))
-            return FALLBACK_MODEL_NANO, meta
+        sha = compute_sha256(p)
+        precision = float(metadata.get("precision", 0.0))
+        usable = precision >= 0.70
+        tier = "REAL" if precision >= 0.85 else "BETA" if precision >= 0.70 else "DISABLED"
 
-        raise FileNotFoundError(
-            f"No ONNX model found for vertical '{v}' and no COCO fallback available."
-        )
-
-    def register_model(self, vertical: str, onnx_path: str, metadata: dict) -> dict:
-        """
-        Register a newly-trained ONNX model for a vertical.
-        metadata should include: accuracy, classes, trained_on, training_samples
-        """
-        v = vertical.lower()
         entry = {
             "vertical": v,
-            "path": onnx_path,
-            "registered_at": datetime.utcnow().isoformat(),
-            **metadata,
+            "path": str(p),
+            "sha256": sha,
+            "licence": lic,
+            "precision": precision,
+            "mAP50": float(metadata.get("mAP50", 0.0)),
+            "usable": usable,
+            "status": tier,
+            "class_names": metadata.get("class_names", []),
+            "registered_at": datetime.now(timezone.utc).isoformat(),
         }
         self._registry[v] = entry
-        self._save_registry()
-        logger.info(f"[ModelRegistry] Registered model for {v}: {onnx_path}")
+        self._save()
         return entry
 
-    def list_models(self) -> list[dict]:
-        """Return all registered models."""
-        result = []
+    def get_model(self, vertical: str) -> Tuple[Path, dict[str, Any]]:
+        """Return verified usable vertical model, or COCO-80 Apache-2.0 fallback if present."""
+        v = vertical.lower()
+        entry = self._registry.get(v)
+        if entry and entry.get("usable"):
+            p = Path(entry["path"])
+            if p.exists() and p.stat().st_size > 100 and compute_sha256(p) == entry.get("sha256"):
+                return p, entry
+
+        for fb in (FALLBACK_MODEL_S, FALLBACK_MODEL_NANO):
+            if fb.exists() and fb.stat().st_size > 100:
+                return fb, {
+                    "vertical": v,
+                    "path": str(fb),
+                    "status": "coco_fallback",
+                    "usable": False,
+                    "licence": "Apache-2.0",
+                    "note": "No verified vertical ONNX weights; using COCO-80 person/vehicle detector.",
+                }
+
+        raise FileNotFoundError(f"No verified ONNX model or COCO fallback found for '{v}'.")
+
+    def list_models(self) -> list[dict[str, Any]]:
+        out = []
         for v in VERTICALS:
             entry = self._registry.get(v)
             if entry:
-                result.append({**entry, "status": "custom_trained"})
+                out.append(entry)
             else:
-                fallback = str(FALLBACK_MODEL_S) if FALLBACK_MODEL_S.exists() else str(FALLBACK_MODEL_NANO)
-                result.append({
+                out.append({
                     "vertical": v,
-                    "path": fallback,
-                    "status": "coco_fallback",
-                    "classes": 80,
-                    "note": "Custom model not yet trained. Using COCO-80 general detector.",
+                    "status": "DISABLED",
+                    "usable": False,
+                    "note": "No trained & evaluated vertical ONNX weights registered.",
                 })
-        return result
+        return out
 
-    def get_class_names(self, vertical: str) -> list[str]:
-        """Return class names for a vertical's current model."""
-        entry = self._registry.get(vertical.lower())
-        if entry and "class_names" in entry:
-            return entry["class_names"]
-        # If using fallback COCO-80 model, return vertical-specific names anyway
-        # (the PTA analyzer maps them via Gemini VLM)
-        return get_class_names(vertical)
-
-    # ------------------------------------------------------------------ #
-    # Internal
-    # ------------------------------------------------------------------ #
-
-    def _scan(self):
-        """Scan VERTICAL_MODELS_DIR for existing .onnx files and load registry.json."""
-        reg_file = VERTICAL_MODELS_DIR / "registry.json"
+    def _load(self) -> None:
+        reg_file = self.models_dir / "registry.json"
         if reg_file.exists():
             try:
-                self._registry = json.loads(reg_file.read_text())
+                self._registry = json.loads(reg_file.read_text(encoding="utf-8"))
             except Exception:
                 self._registry = {}
 
-        # Also auto-discover any .onnx files not in registry
-        for onnx in VERTICAL_MODELS_DIR.glob("*.onnx"):
-            for v in VERTICALS:
-                if onnx.stem.startswith(v) and v not in self._registry:
-                    self._registry[v] = {
-                        "vertical": v,
-                        "path": str(onnx),
-                        "registered_at": datetime.utcnow().isoformat(),
-                        "status": "auto_discovered",
-                    }
-        self._save_registry()
-
-    def _save_registry(self):
-        reg_file = VERTICAL_MODELS_DIR / "registry.json"
-        reg_file.write_text(json.dumps(self._registry, indent=2))
-
-    @staticmethod
-    def _coco_meta(vertical: str, path: str) -> dict:
-        return {
-            "vertical": vertical,
-            "path": path,
-            "status": "coco_fallback",
-            "classes": 80,
-            "class_names": [f"coco_class_{i}" for i in range(80)],
-            "note": "Fallback COCO-80 general detector. Train vertical model for specialised detection.",
-        }
+    def _save(self) -> None:
+        reg_file = self.models_dir / "registry.json"
+        reg_file.write_text(json.dumps(self._registry, indent=2), encoding="utf-8")
 
 
-# Module-level singleton
 _registry_singleton: Optional[ModelRegistry] = None
 
 
