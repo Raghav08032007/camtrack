@@ -219,3 +219,12 @@ def cc_pipeline_status():
         "streaming": ["Direct MJPEG", "MediaMTX HLS/WebRTC"],
         "security": ["Fernet E2EE Clip Vault", "JWT + TOTP MFA"],
     })
+
+
+@clearcam_bp.get("/nvr-segments")
+@jwt_required()
+def cc_list_nvr_segments():
+    from edge_core.nvr_recorder import ContinuousRingRecorder
+    cam_id = request.args.get("camera_id", type=int)
+    rec = ContinuousRingRecorder()
+    return jsonify({"segments": rec.list_segments(camera_id=cam_id)}), 200

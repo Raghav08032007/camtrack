@@ -4,229 +4,156 @@ import { Link } from "react-router-dom";
 import { api } from "../api.js";
 import MarqueeTicker from "../components/MarqueeTicker.jsx";
 
-const BUSINESS_VERTICALS = [
-  {
-    to: "/retail",
-    badge: "Business 1 · Retail AI",
-    title: "Retail Owner Cockpit",
-    desc: "Money-leakage score, POS void guard, shelf restock & shoplifting alerts.",
-    image: "/images/retail-3d.jpg",
-    accent: "from-indigo-500 to-violet-600",
-    border: "hover:border-indigo-400",
-  },
-  {
-    to: "/restaurant",
-    badge: "Business 2 · Kitchen AI",
-    title: "Restaurant & Cloud Kitchen",
-    desc: "Rider handover SLA, packing-station proof, FSSAI hygiene & waste alerts.",
-    image: "/images/restaurant-3d.jpg",
-    accent: "from-amber-500 to-rose-500",
-    border: "hover:border-amber-400",
-  },
-  {
-    to: "/industrial",
-    badge: "Business 3 · Factory & Dock",
-    title: "Factory & Warehouse Cockpit",
-    desc: "PPE compliance, machine OEE downtime, forklift near-miss & dock SLA.",
-    image: "/images/industrial-3d.jpg",
-    accent: "from-cyan-500 to-blue-600",
-    border: "hover:border-cyan-400",
-  },
-  {
-    to: "/services",
-    badge: "Business 4 · 6 Verticals",
-    title: "Services, Campus & Mobility",
-    desc: "Clinics, Schools, Societies, Petrol Pumps, Salons/Gyms & Hotels.",
-    image: "/images/services-3d.jpg",
-    accent: "from-violet-500 to-fuchsia-600",
-    border: "hover:border-fuchsia-400",
-  },
-  {
-    to: "/farming",
-    badge: "Business 5 · Smart Farming",
-    title: "Smart Farming & Agri-Ops",
-    desc: "Wild-animal deterrence, dairy/livestock, cold-room & irrigation AI.",
-    image: "/images/farming-3d.jpg",
-    accent: "from-emerald-500 to-teal-600",
-    border: "hover:border-emerald-400",
-  },
-];
-
 export default function DashboardPage() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["dashboard"],
     queryFn: api.dashboard,
     refetchInterval: 10000,
   });
 
   if (isLoading) {
-    return <div className="p-10 text-center text-slate-500">Loading dashboard...</div>;
+    return (
+      <div role="status" aria-live="polite" className="rounded-3xl border border-indigo-100 bg-white/80 p-10 text-center">
+        <p className="text-sm font-bold text-indigo-700">Loading your real-time camera summary...</p>
+        <p className="mt-1 text-xs text-slate-500">Fetching live events and camera heartbeats from MySQL.</p>
+      </div>
+    );
   }
 
-  const d = data || { events_today: 0, cameras_total: 0, cameras_online: 0, cameras_offline: 0, recent_events: [] };
+  if (isError) {
+    return (
+      <div role="alert" className="rounded-3xl border border-rose-200 bg-rose-50 p-6">
+        <h2 className="text-base font-extrabold text-rose-800">Could not load dashboard</h2>
+        <p className="mt-1 text-xs text-rose-700">{error?.message || "Backend API unreachable."}</p>
+        <button
+          onClick={() => refetch()}
+          className="mt-3 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-400"
+        >
+          Retry Connection
+        </button>
+      </div>
+    );
+  }
+
+  const d = data || {
+    events_today: 0,
+    high_severity_today: 0,
+    false_alerts_marked_today: 0,
+    cameras_total: 0,
+    cameras_online: 0,
+    cameras_offline: 0,
+    recent_events: [],
+  };
+
+  const nextAction =
+    d.cameras_total === 0
+      ? { label: "Connect your first camera (< 15 min)", to: "/cameras/new", cta: "+ Add First Camera" }
+      : d.cameras_offline > 0
+      ? { label: `${d.cameras_offline} camera(s) offline — check power, RTSP URL, or edge agent`, to: "/sites", cta: "Fix Offline Cameras" }
+      : d.high_severity_today > 0
+      ? { label: `Review ${d.high_severity_today} high-severity event(s) and give thumbs feedback`, to: "/events", cta: "Review High-Risk Events" }
+      : { label: "All connected cameras online. View today's owner report.", to: "/reports", cta: "Open Owner Report" };
 
   return (
     <div className="space-y-6">
-      {/* Vibrant Animated Gradient Hero */}
-      <div className="gradient-animate border-beam relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-600 via-fuchsia-600 to-cyan-500 p-7 text-white shadow-2xl shadow-indigo-500/30">
-        <div className="grid items-center gap-6 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-7">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/20 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider backdrop-blur">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-300" />
-              Live Edge Vision CRM
-            </span>
-            <h2 className="text-3xl font-extrabold leading-tight sm:text-4xl">
-              Operations Command Center
-            </h2>
-            <p className="max-w-xl text-sm leading-relaxed text-indigo-50 sm:text-base">
-              Real-time camera health, multi-vertical AI analytics, and instant alert evidence across every site.
-            </p>
-            <div className="flex flex-wrap gap-3 pt-1">
-              <Link
-                to="/cameras/new"
-                className="btn-3d shimmer-btn rounded-xl bg-white px-5 py-2.5 text-sm font-extrabold text-indigo-700 shadow-lg"
-              >
-                + Add Camera
-              </Link>
-              <Link
-                to="/retail"
-                className="btn-3d rounded-xl border border-white/35 bg-white/15 px-5 py-2.5 text-sm font-bold text-white backdrop-blur hover:bg-white/25"
-              >
-                Open Retail Cockpit &rarr;
-              </Link>
-            </div>
-          </div>
-          <div className="lg:col-span-5">
-            <div className="card-3d overflow-hidden rounded-2xl border border-white/30 bg-white/15 p-2 backdrop-blur-md shadow-2xl">
-              <img
-                src="/images/hero-vision.jpg"
-                alt="CamTrack Vision Hub"
-                className="aspect-video w-full rounded-xl object-cover transition duration-700 hover:scale-105"
-              />
-            </div>
-          </div>
+      {/* Owner-First 3-Question Summary */}
+      <section aria-label="Owner Daily Summary" className="grid gap-4 md:grid-cols-3">
+        <div className="rounded-2xl border border-indigo-200 bg-white/90 p-5 shadow-sm">
+          <div className="mb-2 h-1.5 w-14 rounded-full bg-indigo-600" />
+          <p className="text-xs font-black uppercase tracking-wider text-indigo-700">1. What Happened Today</p>
+          <p className="mt-2 text-3xl font-black text-slate-900">{d.events_today}</p>
+          <p className="mt-1 text-xs text-slate-600">
+            Real detections logged across {d.cameras_online}/{d.cameras_total} online camera(s).
+          </p>
         </div>
-      </div>
 
-      {/* Colorful KPI Bento Row */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="glass-panel card-3d cursor-pointer overflow-hidden rounded-2xl border border-indigo-200/80 p-5">
-          <div className="mb-3 h-1.5 w-16 rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" />
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Events Today</p>
-          <p className="mt-2 text-4xl font-extrabold text-indigo-600">{d.events_today}</p>
-          <p className="mt-1 text-xs font-semibold text-slate-400">Edge AI detections logged</p>
+        <div className="rounded-2xl border border-amber-200 bg-white/90 p-5 shadow-sm">
+          <div className="mb-2 h-1.5 w-14 rounded-full bg-amber-500" />
+          <p className="text-xs font-black uppercase tracking-wider text-amber-700">2. What Is At Risk</p>
+          <p className="mt-2 text-3xl font-black text-slate-900">{d.high_severity_today || 0}</p>
+          <p className="mt-1 text-xs text-slate-600">
+            High-severity alerts today · {d.cameras_offline} offline camera(s) · {d.false_alerts_marked_today || 0} false alarm(s) flagged.
+          </p>
         </div>
-        <div className="glass-panel card-3d cursor-pointer overflow-hidden rounded-2xl border border-emerald-200/80 p-5">
-          <div className="mb-3 h-1.5 w-16 rounded-full bg-gradient-to-r from-emerald-400 to-teal-500" />
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Cameras Online</p>
-          <p className="mt-2 text-4xl font-extrabold text-emerald-600">{d.cameras_online}</p>
-          <p className="mt-1 text-xs font-semibold text-slate-400">Active RTSP &amp; IP streams</p>
-        </div>
-        <div className="glass-panel card-3d cursor-pointer overflow-hidden rounded-2xl border border-rose-200/80 p-5">
-          <div className="mb-3 h-1.5 w-16 rounded-full bg-gradient-to-r from-rose-400 to-orange-500" />
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Cameras Offline</p>
-          <p className="mt-2 text-4xl font-extrabold text-rose-600">{d.cameras_offline}</p>
-          <p className="mt-1 text-xs font-semibold text-slate-400">Awaiting edge heartbeat</p>
-        </div>
-        <div className="glass-panel card-3d cursor-pointer overflow-hidden rounded-2xl border border-cyan-200/80 p-5">
-          <div className="mb-3 h-1.5 w-16 rounded-full bg-gradient-to-r from-cyan-400 to-blue-500" />
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Total Cameras</p>
-          <p className="mt-2 text-4xl font-extrabold text-slate-900">{d.cameras_total}</p>
-          <p className="mt-1 text-xs font-semibold text-slate-400">Provisioned across sites</p>
-        </div>
-      </div>
 
-      {/* Moving Letters Marquee Under KPI Cards */}
+        <div className="rounded-2xl border border-emerald-200 bg-white/90 p-5 shadow-sm flex flex-col justify-between">
+          <div>
+            <div className="mb-2 h-1.5 w-14 rounded-full bg-emerald-600" />
+            <p className="text-xs font-black uppercase tracking-wider text-emerald-700">3. What Should I Do</p>
+            <p className="mt-2 text-sm font-bold text-slate-800">{nextAction.label}</p>
+          </div>
+          <Link
+            to={nextAction.to}
+            className="mt-3 inline-flex w-fit items-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+          >
+            {nextAction.cta} &rarr;
+          </Link>
+        </div>
+      </section>
+
+      {/* Camera Fix-It Banner when offline */}
+      {d.cameras_offline > 0 && (
+        <div role="status" className="rounded-2xl border border-rose-200 bg-rose-50/90 p-4">
+          <p className="text-xs font-extrabold text-rose-800">
+            Offline Camera Fix-It Checklist ({d.cameras_offline} offline):
+          </p>
+          <ol className="mt-1 list-decimal pl-5 text-xs text-rose-700 space-y-0.5">
+            <li>Verify camera power and local Wi-Fi/LAN connection.</li>
+            <li>Run Test Connection in Sites &amp; Cameras to check RTSP URL / credentials.</li>
+            <li>Ensure the Edge Agent service is running and sending 30s heartbeats.</li>
+          </ol>
+        </div>
+      )}
+
       <MarqueeTicker
         tone="indigo"
         items={[
-          "YOLOX-NANO ONNX EDGE READY",
-          "RETAIL POS & SHRINKAGE GUARD",
-          "FSSAI KITCHEN HYGIENE & PACKING PROOF",
-          "FACTORY PPE & FORKLIFT NEAR-MISS AI",
-          "CLINICS • SCHOOLS • SOCIETIES • PETROL • HOTELS",
-          "ENGLISH / TAMIL / HINDI VOICE BRIEFS",
+          "REAL DB TELEMETRY ONLY · ZERO SIMULATED METRICS",
+          "FACE BLUR ON BY DEFAULT · CLOUD AI OPT-IN ONLY",
+          "ENGLISH / தமிழ் / हिन्दी SUPPORT",
         ]}
       />
 
-      {/* 4 Interactive Business Cockpits with 3D Images */}
-      <div>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      {/* Recent Real Events */}
+      <section aria-label="Recent Events" className="glass-panel rounded-3xl border border-slate-200/90 p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-xl font-extrabold text-slate-900">Business AI Cockpits</h3>
-            <p className="text-xs font-medium text-slate-500">
-              Select a workspace below — every card responds with tactile motion &amp; live telemetry.
-            </p>
+            <h2 className="text-lg font-extrabold text-slate-900">Recent Events</h2>
+            <p className="text-xs text-slate-600">Verified snapshots and clips stored from your cameras</p>
           </div>
-          <Link to="/tools" className="text-xs font-bold text-indigo-600 hover:underline">
-            Explore Vision Tools &rarr;
-          </Link>
-        </div>
-
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
-          {BUSINESS_VERTICALS.map((v) => (
-            <Link
-              key={v.to}
-              to={v.to}
-              className={`glass-panel card-3d group overflow-hidden rounded-2xl border border-slate-200/90 p-3.5 ${v.border}`}
-            >
-              <div className="relative overflow-hidden rounded-xl">
-                <img
-                  src={v.image}
-                  alt={v.title}
-                  className="aspect-video w-full object-cover transition duration-500 group-hover:scale-105"
-                />
-                <span
-                  className={`absolute left-2.5 top-2.5 rounded-full bg-gradient-to-r ${v.accent} px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white shadow`}
-                >
-                  {v.badge}
-                </span>
-              </div>
-              <div className="mt-3 space-y-1 px-0.5">
-                <h4 className="text-base font-extrabold text-slate-900 transition-colors group-hover:text-indigo-700">
-                  {v.title}
-                </h4>
-                <p className="text-xs leading-relaxed text-slate-500">{v.desc}</p>
-              </div>
+          <div className="flex gap-2">
+            <Link to="/reports" className="rounded-xl border border-indigo-200 bg-white px-3.5 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-50">
+              Owner Report
             </Link>
-          ))}
-        </div>
-      </div>
-
-      {/* Recent Events Section */}
-      <div className="glass-panel rounded-3xl border border-slate-200/90 p-6 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-lg font-extrabold text-slate-900">Recent Events</h3>
-            <p className="text-xs text-slate-500">Live snapshots and motion-triggered alerts from your edge boxes</p>
+            <Link to="/events" className="rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700">
+              View All Events &rarr;
+            </Link>
           </div>
-          <Link to="/events" className="btn-3d rounded-xl bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100">
-            View Full Timeline &rarr;
-          </Link>
         </div>
+
         {d.recent_events.length === 0 ? (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-indigo-200 bg-gradient-to-r from-indigo-50/70 via-white to-cyan-50/70 p-5">
-            <div className="space-y-1">
-              <p className="text-sm font-extrabold text-slate-800">Ready for Your Live Camera Feed</p>
-              <p className="text-xs text-slate-500">
-                Connect your Home RTSP Camera or Android IP Webcam in Sites &amp; Cameras and start the ONNX Edge Agent.
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-indigo-200 bg-indigo-50/50 p-5">
+            <div>
+              <p className="text-sm font-extrabold text-slate-800">No events recorded today</p>
+              <p className="text-xs text-slate-600">
+                Add a camera and draw a zone to start receiving real alerts with snapshots and clips.
               </p>
             </div>
             <Link
-              to="/sites"
-              className="btn-3d rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-extrabold text-white shadow-md"
+              to="/cameras/new"
+              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow hover:bg-indigo-700"
             >
-              Configure Camera &amp; Edge Key
+              + Add Camera Wizard
             </Link>
           </div>
         ) : (
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {d.recent_events.map((evt) => (
-              <div key={evt.id} className="card-3d rounded-2xl border border-slate-200 bg-white p-3.5">
+              <article key={evt.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
                 {evt.snapshot_url && (
                   <img
                     src={evt.snapshot_url}
-                    alt={evt.type}
+                    alt={`${evt.type} snapshot from ${evt.camera_name || "camera"}`}
                     className="mb-2.5 aspect-video w-full rounded-xl bg-slate-900 object-cover"
                   />
                 )}
@@ -234,16 +161,19 @@ export default function DashboardPage() {
                   <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-bold uppercase text-indigo-700">
                     {evt.type}
                   </span>
-                  <span className="font-semibold text-slate-400">
+                  <span className="font-semibold text-slate-500">
                     {new Date(evt.occurred_at).toLocaleTimeString()}
                   </span>
                 </div>
-                <p className="mt-1.5 text-xs font-bold text-slate-700">{evt.camera_name}</p>
-              </div>
+                <p className="mt-1.5 text-xs font-bold text-slate-800">{evt.camera_name || `Camera #${evt.camera_id}`}</p>
+                {evt.meta_json?.confidence != null && (
+                  <p className="mt-0.5 text-[11px] text-slate-500">Confidence: {Math.round(evt.meta_json.confidence * 100)}%</p>
+                )}
+              </article>
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

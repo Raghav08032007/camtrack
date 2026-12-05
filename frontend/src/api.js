@@ -51,6 +51,8 @@ export const api = {
   me: () => request("/auth/me"),
   featureRegistry: () => request("/features/registry"),
   dashboard: () => request("/dashboard"),
+  signageTemplate: () => request("/org/signage-template"),
+  searchEvents: (q) => request(`/events/search?q=${encodeURIComponent(q)}`),
   listSites: () => request("/sites"),
   createSite: (payload) => request("/sites", { method: "POST", body: JSON.stringify(payload) }),
   deleteSite: (id) => request(`/sites/${id}`, { method: "DELETE" }),

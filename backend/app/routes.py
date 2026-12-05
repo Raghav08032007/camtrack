@@ -93,9 +93,21 @@ def get_dashboard():
 
     online = sum(1 for c in cameras if c.status == "online")
     offline = sum(1 for c in cameras if c.status != "online")
+    high_today = Event.query.filter(
+        Event.organization_id == org_id,
+        Event.occurred_at >= today_start,
+        Event.severity == "high",
+    ).count()
+    down_feedback = Event.query.filter(
+        Event.organization_id == org_id,
+        Event.occurred_at >= today_start,
+        Event.feedback == "down",
+    ).count()
     return jsonify(
         {
             "events_today": events_today,
+            "high_severity_today": high_today,
+            "false_alerts_marked_today": down_feedback,
             "cameras_total": len(cameras),
             "cameras_online": online,
             "cameras_offline": offline,
@@ -585,7 +597,40 @@ def update_event_feedback(event_id: int):
         return jsonify({"error": "feedback must be 'up', 'down', or null"}), 400
     evt.feedback = fb
     db.session.commit()
-    return jsonify(evt.to_dict())
+
+    # Compute per-camera/site recommended confidence threshold from real feedback ratio
+    cam_events = Event.query.filter_by(organization_id=_org_id(), camera_id=evt.camera_id).all()
+    up_cnt = sum(1 for e in cam_events if e.feedback == "up")
+    down_cnt = sum(1 for e in cam_events if e.feedback == "down")
+    base_thresh = 0.45
+    if up_cnt + down_cnt >= 3:
+        fp_rate = down_cnt / (up_cnt + down_cnt)
+        rec_thresh = round(min(0.80, max(0.35, base_thresh + fp_rate * 0.25)), 2)
+    else:
+        rec_thresh = base_thresh
+
+    out = evt.to_dict()
+    out["recommended_confidence_threshold"] = rec_thresh
+    out["feedback_counts"] = {"up": up_cnt, "down": down_cnt}
+    return jsonify(out)
+
+
+@api_bp.get("/org/signage-template")
+@jwt_required()
+def get_signage_template():
+    """Return EN/TA/HI CCTV notice & consent signage templates for shop owners."""
+    org = db.session.get(Organization, _org_id())
+    name = org.name if org else "This Premises"
+    return jsonify({
+        "organization": name,
+        "privacy_blur_default": bool(org.privacy_blur_default) if org else True,
+        "cloud_ai_opt_in": bool(org.cloud_ai_opt_in) if org else False,
+        "templates": {
+            "en": f"NOTICE: {name} uses CCTV safety & operations monitoring. No face recognition is used.",
+            "ta": f"அறிவிப்பு: {name} பாதுகாப்பு மற்றும் செயல்பாட்டு கண்காணிப்புக்காக CCTV பயன்படுத்துகிறது.",
+            "hi": f"सूचना: {name} सुरक्षा और संचालन निगरानी के लिए CCTV का उपयोग करता है।",
+        },
+    })
 
 
 @api_bp.get("/storage/<path:key>")

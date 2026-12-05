@@ -53,10 +53,10 @@ Measured on `samples/test.mp4` (`640x360`, 3 repeated runs, `CPUExecutionProvide
 ## 5. Exact Checks Passed & Not Run / Failed
 
 - **Passed:**
-  - `pytest tests/test_step0_feature_registry.py tests/test_step1_security_and_migrations.py tests/test_step2_real_detection_pipeline.py tests/test_step3_real_data_and_models.py tests/test_step4_and_step6_parity_security.py -v` -> **16 passed in 2.89s**
-  - `flask db downgrade base && flask db upgrade` on MySQL 8 (`camtrack_alembic_test`) -> **exit code 0 (`ALEMBIC_MYSQL8_UPGRADE_DOWNGRADE_OK`)**
-  - `scripts/eval_real_video.py` on `samples/test.mp4` -> **exit code 0** (`docs/test_results.json`, `docs/TEST_RESULTS.md`)
-  - `frontend/ npm run build` -> **built in 4.09s** (`SitesCamerasPage` split from lazy `hls` chunk)
+  - `pytest tests/test_step0_feature_registry.py tests/test_step1_security_and_migrations.py tests/test_step2_real_detection_pipeline.py tests/test_step3_real_data_and_models.py tests/test_step4_and_step6_parity_security.py tests/test_step5_and_e2e_flow.py -v` -> **17 passed in 4.19s**
+  - `flask db downgrade base && flask db upgrade` on MySQL 8 (`camtrack_alembic_test`) -> **passed (`ALEMBIC_MYSQL8_UPGRADE_DOWNGRADE_OK`)**
+  - `scripts/eval_real_video.py` on `samples/test.mp4` -> **passed** (`docs/test_results.json`, `docs/TEST_RESULTS.md`)
+  - `frontend/ npm run build` -> **built cleanly** (`DashboardPage` refactored around 3 owner questions with ARIA roles, offline camera fix-it steps, and `SitesCamerasPage` split from lazy `hls` chunk)
 - **Not Run in This Pass (Out-of-Scope / Environment):**
-  - 2-hour 4-stream MediaMTX RTSP soak test and Playwright browser E2E suite (no Playwright browser run executed in this pass).
+  - 2-hour 4-stream MediaMTX RTSP soak test and Playwright browser E2E (`playwright` not installed; network downloads blocked by Windows TLS proxy).
   - `git push origin main` blocked on this machine by Windows TLS proxy (`schannel: SEC_E_UNTRUSTED_ROOT`).
