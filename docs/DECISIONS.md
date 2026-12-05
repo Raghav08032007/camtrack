@@ -24,3 +24,10 @@
 - `features.yaml` is the single source of truth for feature readiness (`REAL | BETA | EXPERIMENTAL | DISABLED | NOT_FEASIBLE`).
 - Features returning simulated/RNG outputs in production (`vertical_ai_simulated_training`, `worker_efficiency_simulated`, `pain_points_static_catalog`, `owner_watch_simulated_job`) and unconfigured payment/messaging stubs (`billing_razorpay_whatsapp_live`) are marked `DISABLED` and hidden from production navigation until backed by real data/video and passing Step 6 promotion gates.
 - Policy exclusions (`NOT_FEASIBLE`): face recognition, per-employee scoring, emotion/suspicion scoring, weapon detection, and cross-camera re-identification are excluded.
+
+## 7. Measured Edge Capacity & Analyzer Pipeline (Step 2)
+- Measured on this machine (`CPUExecutionProvider`, 10 decoded frames from `samples/test.mp4`):
+  - `yolox_nano.onnx`: **43.93 ms/frame** (`22.76 FPS`), **4 streams** at 5 FPS target per stream.
+  - `yolox_s.onnx`: **155.07 ms/frame** (`6.45 FPS`), **1 stream** at 5 FPS target per stream.
+- `AnalyzerPipeline` runs 7 core analyzers (`zone_intrusion`, `in_out_counting`, `queue_wait`, `counter_staffed`, `dwell_loitering`, `camera_health`, `vehicle_gate`) and keeps `fire_smoke`, `fall_assistive`, `spill`, and `ppe` opt-in experimental.
+- `edge_core/pos_matching.py` correlates POS CSV/webhook timestamps with counter staffing for **human review only** (no automated accusation).

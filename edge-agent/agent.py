@@ -18,6 +18,7 @@ import cv2
 import requests
 import yaml
 
+from analyzers import AnalyzerPipeline
 from buffer import RollingClipBuffer
 from detector import MockDetector, OnnxDetector
 from queue_db import EventRetryQueue
@@ -46,9 +47,16 @@ class CameraWorker(threading.Thread):
 
         self.camera_id: int = int(cam_cfg["id"])
         self.zones: list[dict[str, Any]] = cam_cfg.get("zones") or []
+        self.frame_skip: int = max(1, int(cam_cfg.get("frame_skip", 1)))
+        self._frame_idx: int = 0
         self.bg_sub = cv2.createBackgroundSubtractorMOG2(history=200, varThreshold=32, detectShadows=False)
         self.tracker = CentroidTracker()
         self.buffer = RollingClipBuffer(fps=sample_fps, pre_seconds=5.0)
+        self.analyzer_pipeline = AnalyzerPipeline(
+            site_config=cam_cfg.get("analyzer_config"),
+            enable_experimental=cam_cfg.get("experimental_analyzers"),
+            cooldown_seconds=cooldown_seconds,
+        )
         self.last_alert_ts: dict[int, float] = {}
 
         self.status = "offline"
@@ -94,19 +102,25 @@ class CameraWorker(threading.Thread):
                 h, w = frame.shape[:2]
                 self.resolution = f"{w}x{h}"
                 self.buffer.push(frame)
+                self._frame_idx += 1
 
-                fg_mask = self.bg_sub.apply(frame)
-                motion_ratio = float(cv2.countNonZero(fg_mask)) / float(h * w)
-                if motion_ratio >= 0.005:
-                    detections = (
-                        self.detector.detect(frame, motion_mask=fg_mask)
-                        if isinstance(self.detector, MockDetector)
-                        else self.detector.detect(frame)
-                    )
-                    tracked = self.tracker.update(detections)
-                    self._check_zones(cap, frame, tracked)
-                else:
-                    self.tracker.update([])
+                if self._frame_idx % self.frame_skip == 0:
+                    fg_mask = self.bg_sub.apply(frame)
+                    motion_ratio = float(cv2.countNonZero(fg_mask)) / float(h * w)
+                    if motion_ratio >= 0.005:
+                        detections = (
+                            self.detector.detect(frame, motion_mask=fg_mask)
+                            if isinstance(self.detector, MockDetector)
+                            else self.detector.detect(frame)
+                        )
+                        tracked = self.tracker.update(detections)
+                    else:
+                        detections = []
+                        tracked = self.tracker.update([])
+
+                    emitted = self.analyzer_pipeline.run(frame, detections, tracked, self.zones)
+                    if emitted:
+                        self._emit_analyzer_events(cap, frame, tracked, emitted)
 
                 elapsed = time.time() - t0
                 if elapsed < interval:
@@ -169,6 +183,36 @@ class CameraWorker(threading.Thread):
             }
             self.queue_db.enqueue(payload, snap_bytes, clip_bytes)
             logger.info("Cam %s queued %s event for zone '%s'", self.camera_id, ztype, zone.get("name"))
+
+    def _emit_analyzer_events(
+        self, cap: cv2.VideoCapture, trigger_frame: Any, tracked: list[dict], events: list[dict[str, Any]]
+    ) -> None:
+        snap_bytes = self.buffer.snapshot_with_bboxes(trigger_frame, tracked)
+        post_frames = []
+        for _ in range(int(self.sample_fps * 5)):
+            if self._stop.is_set():
+                break
+            r, fr = cap.read()
+            if not r or fr is None:
+                break
+            post_frames.append(fr)
+            time.sleep(1.0 / max(1.0, self.sample_fps))
+        clip_bytes = self.buffer.encode_mp4(post_frames)
+
+        for ev in events:
+            payload = {
+                "camera_id": self.camera_id,
+                "type": ev["event_type"],
+                "severity": ev["severity"],
+                "meta_json": {
+                    "label": ev["label"],
+                    "confidence": ev["confidence"],
+                    "zone_id": ev.get("zone_id"),
+                    **(ev.get("meta") or {}),
+                },
+            }
+            self.queue_db.enqueue(payload, snap_bytes, clip_bytes)
+            logger.info("Cam %s queued %s event (conf=%.2f)", self.camera_id, ev["event_type"], ev["confidence"])
 
 
 def run_agent(config_path: str) -> None:

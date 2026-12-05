@@ -60,13 +60,27 @@ class OnnxDetector(BaseDetector):
 
     LABELS = {0: "person", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
 
-    def __init__(self, model_path: str, input_size: tuple[int, int] | None = None, conf_threshold: float = 0.45) -> None:
+    PREFERRED_PROVIDERS = (
+        "TensorrtExecutionProvider",
+        "CUDAExecutionProvider",
+        "OpenVINOExecutionProvider",
+        "CPUExecutionProvider",
+    )
+
+    def __init__(
+        self,
+        model_path: str,
+        input_size: tuple[int, int] | None = None,
+        conf_threshold: float = 0.45,
+        model_variant: str = "auto",
+    ) -> None:
         import onnxruntime as ort
 
         avail = set(ort.get_available_providers())
-        providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in avail] or ["CPUExecutionProvider"]
+        providers = [p for p in self.PREFERRED_PROVIDERS if p in avail] or ["CPUExecutionProvider"]
         self.session = ort.InferenceSession(model_path, providers=providers)
         self.active_providers = self.session.get_providers()
+        self.model_variant = model_variant
         inp = self.session.get_inputs()[0]
         self.input_name = inp.name
         if input_size is not None:
@@ -118,3 +132,25 @@ class OnnxDetector(BaseDetector):
                 }
             )
         return detections
+
+    def measure_capacity(self, frames: list[np.ndarray], target_fps_per_stream: float = 5.0) -> dict[str, Any]:
+        """Measure actual inference latency, throughput FPS, and estimated streams on this machine."""
+        import time
+
+        if not frames:
+            return {"frames": 0, "avg_ms": 0.0, "measured_fps": 0.0, "estimated_streams": 0}
+        t0 = time.perf_counter()
+        for fr in frames:
+            self.detect(fr)
+        elapsed = max(1e-6, time.perf_counter() - t0)
+        fps = len(frames) / elapsed
+        avg_ms = (elapsed / len(frames)) * 1000.0
+        streams = int(fps // max(0.5, target_fps_per_stream))
+        return {
+            "frames": len(frames),
+            "avg_ms": round(avg_ms, 2),
+            "measured_fps": round(fps, 2),
+            "target_fps_per_stream": target_fps_per_stream,
+            "estimated_streams": streams,
+            "providers": self.active_providers,
+        }
