@@ -1,6 +1,6 @@
 # CamTrack Measured Test & Real-Video Evaluation Results
 
-- **Generated:** 2026-12-05T17:10:01.965111+00:00
+- **Generated:** 2026-12-20T14:20:55.455097+00:00
 - **Footage:** `samples/test.mp4` (25 frames @ 640x360)
 - **Rule:** Every number below was measured directly on this machine (3 repeated runs per model).
 
@@ -8,8 +8,8 @@
 
 | Model | Providers | Latency (ms/frame) | Throughput (FPS) | Streams @ 5 FPS | Hard-Case Health Signals |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| `yolox_nano.onnx` | CPUExecutionProvider | 43.18 ± 3.49 | 23.27 ± 1.96 | **4** | baseline: ok, night_low_luma: {'camera_dark_blocked': 5}, low_res: {'camera_blurred': 5}, glare: ok, camera_shake: ok |
-| `yolox_s.onnx` | CPUExecutionProvider | 155.41 ± 5.86 | 6.44 ± 0.25 | **1** | baseline: ok, night_low_luma: {'camera_dark_blocked': 5}, low_res: {'camera_blurred': 5}, glare: ok, camera_shake: ok |
+| `yolox_nano.onnx` | CPUExecutionProvider | 13.55 ± 1.45 | 74.4 ± 8.11 | **14** | baseline: ok, night_low_luma: {'camera_dark_blocked': 5}, low_res: {'camera_blurred': 5}, glare: ok, camera_shake: ok |
+| `yolox_s.onnx` | CPUExecutionProvider | 91.86 ± 1.95 | 10.89 ± 0.23 | **2** | baseline: ok, night_low_luma: {'camera_dark_blocked': 5}, low_res: {'camera_blurred': 5}, glare: ok, camera_shake: ok |
 
 ## 2. Promotion Gate Decision (Step 6)
 - **Core Platform, Auth/RBAC, Registry, Alembic Migrations, NVR Ring Buffer, Metadata Search:** Verified by automated tests.

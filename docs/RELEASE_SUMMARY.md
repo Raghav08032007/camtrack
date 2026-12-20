@@ -1,7 +1,7 @@
 # CamTrack Release Summary & Truth Report (Step 7)
 
-**Date:** 2026-12-05  
-**Source of Truth:** [`features.yaml`](../features.yaml) · [`docs/TEST_RESULTS.md`](TEST_RESULTS.md) · [`docs/test_results.json`](test_results.json)
+**Date:** 2026-12-20  
+**Source of Truth:** [`features.yaml`](../features.yaml) · [`docs/TEST_RESULTS.md`](TEST_RESULTS.md) · [`docs/test_results.json`](test_results.json) · [`docs/INTEGRATIONS_SETUP.md`](INTEGRATIONS_SETUP.md)
 
 ---
 
@@ -17,9 +17,9 @@
 
 ## 2. Measured Hardware Capacity (On This Machine)
 
-Measured on `samples/test.mp4` (`640x360`, 3 repeated runs, `CPUExecutionProvider`):
-- **`yolox_nano.onnx` (Apache-2.0):** `43.18 ± 3.49 ms/frame` (**`23.27 ± 1.96 FPS`**) -> **4 simultaneous streams @ 5 FPS**.
-- **`yolox_s.onnx` (Apache-2.0):** `155.41 ± 5.86 ms/frame` (**`6.44 ± 0.25 FPS`**) -> **1 stream @ 5 FPS**.
+Measured on `samples/test.mp4` (`640x360`, 25 frames, 3 repeated runs, `CPUExecutionProvider`):
+- **`yolox_nano.onnx` (Apache-2.0):** `13.55 ± 1.45 ms/frame` (**`74.40 ± 8.11 FPS`**) -> **14 simultaneous streams @ 5 FPS**.
+- **`yolox_s.onnx` (Apache-2.0):** `91.86 ± 1.95 ms/frame` (**`10.89 ± 0.23 FPS`**) -> **2 streams @ 5 FPS**.
 - Acceleration: `OnnxDetector` auto-detects `TensorrtExecutionProvider`, `CUDAExecutionProvider`, `OpenVINOExecutionProvider`, falling back cleanly to `CPUExecutionProvider`.
 
 ---
@@ -53,10 +53,10 @@ Measured on `samples/test.mp4` (`640x360`, 3 repeated runs, `CPUExecutionProvide
 ## 5. Exact Checks Passed & Not Run / Failed
 
 - **Passed:**
-  - `pytest tests/test_step0_feature_registry.py tests/test_step1_security_and_migrations.py tests/test_step2_real_detection_pipeline.py tests/test_step3_real_data_and_models.py tests/test_step4_and_step6_parity_security.py tests/test_step5_and_e2e_flow.py -v` -> **17 passed in 4.19s**
+  - `.\.venv\Scripts\python.exe -m pytest -q -m "not integration" --basetemp=F:\camtrack\.pytest_tmp` -> **201 passed**, 1 deselected (`integration`)
   - `flask db downgrade base && flask db upgrade` on MySQL 8 (`camtrack_alembic_test`) -> **passed (`ALEMBIC_MYSQL8_UPGRADE_DOWNGRADE_OK`)**
-  - `scripts/eval_real_video.py` on `samples/test.mp4` -> **passed** (`docs/test_results.json`, `docs/TEST_RESULTS.md`)
-  - `frontend/ npm run build` -> **built cleanly** (`DashboardPage` refactored around 3 owner questions with ARIA roles, offline camera fix-it steps, and `SitesCamerasPage` split from lazy `hls` chunk)
+  - `.\.venv\Scripts\python.exe scripts\eval_real_video.py` on `samples/test.mp4` -> **passed** (`docs/test_results.json`, `docs/TEST_RESULTS.md`)
+  - `frontend/ npm run build` -> **built cleanly** (`✓ built in 3.17s`)
 - **Not Run in This Pass (Out-of-Scope / Environment):**
   - 2-hour 4-stream MediaMTX RTSP soak test and Playwright browser E2E (`playwright` not installed; network downloads blocked by Windows TLS proxy).
   - `git push origin main` blocked on this machine by Windows TLS proxy (`schannel: SEC_E_UNTRUSTED_ROOT`).
