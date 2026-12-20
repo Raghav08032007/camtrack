@@ -10,7 +10,7 @@
 | Phase | Focus Area | Key Deliverables | Current Status |
 | :---: | :--- | :--- | :--- |
 | **1** | **Project Audit & Architecture** | Truth audit (`features.yaml`), feature registry gating, tenant isolation, recording ACLs, `pyotp`, production JWT/Fernet guards | ✅ Completed |
-| **2** | **Camera & Edge AI Foundation** | RTSP/HTTP/ONVIF, `yolox_nano.onnx` & `yolox_s.onnx` (Apache-2.0) raw decode + NMS, `ByteTracker`, 7 core analyzers, offline SQLite retry queue | 🟡 Core Implemented (needs real multi-stream RTSP soak) |
+| **2** | **Camera & Edge AI Foundation** | RTSP/HTTP/ONVIF, `yolox_nano.onnx` & `yolox_s.onnx` (Apache-2.0) raw decode + NMS, `ByteTracker`, 7 core analyzers, non-blocking `PostEventClipRecorder`, offline SQLite retry queue | 🟡 Core Implemented (needs real multi-stream RTSP soak) |
 | **3** | **Business Requirement Engine** | Owner-configured monitoring rules (`/api/operational/rules`), metric thresholds, cooldowns, deduplication, stale-data handling (`/monitor`) | 🟡 Core Implemented |
 | **4** | **Restaurant AI Solution** | `ServiceFlowAnalyzer` (queue depth, wait time, counter occupancy, potential missed-service journeys), live `/monitor` cockpit | 🟡 Partially Implemented (needs labelled restaurant clips) |
 | **5** | **Business System Integrations** | POS/KDS CSV import (`order_id,accepted_at,delivered_at`), POS-to-counter human-review matching; live Petpooja/CRM/WhatsApp pending APIs | 🟡 CSV Implemented |

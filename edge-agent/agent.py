@@ -21,7 +21,7 @@ import requests
 import yaml
 
 from analyzers import AnalyzerPipeline
-from buffer import RollingClipBuffer
+from buffer import PostEventClipRecorder, RollingClipBuffer
 from detector import MockDetector, OnnxDetector
 from queue_db import EventRetryQueue
 from tracker import ByteTracker
@@ -54,6 +54,11 @@ class CameraWorker(threading.Thread):
         self.bg_sub = cv2.createBackgroundSubtractorMOG2(history=200, varThreshold=32, detectShadows=False)
         self.tracker = ByteTracker()
         self.buffer = RollingClipBuffer(fps=sample_fps, pre_seconds=5.0)
+        self.post_recorder = PostEventClipRecorder(
+            fps=sample_fps,
+            post_seconds=float(cam_cfg.get("post_event_seconds", 10.0)),
+            on_ready=self._enqueue_recorded_clip,
+        )
         self.analyzer_pipeline = AnalyzerPipeline(
             site_config=cam_cfg.get("analyzer_config"),
             enable_experimental=cam_cfg.get("experimental_analyzers"),
@@ -106,6 +111,7 @@ class CameraWorker(threading.Thread):
                 h, w = frame.shape[:2]
                 self.resolution = f"{w}x{h}"
                 self.buffer.push(frame)
+                self.post_recorder.feed(frame)
                 self._frame_idx += 1
 
                 if self._frame_idx % self.frame_skip == 0:
@@ -128,6 +134,7 @@ class CameraWorker(threading.Thread):
                     time.sleep(interval - elapsed)
                 self.measured_fps = round(1.0 / max(0.01, time.time() - t0), 1)
 
+            self.post_recorder.flush(wait=False)
             cap.release()
 
     def _check_zones(self, cap: cv2.VideoCapture, trigger_frame: Any, tracked: list[dict]) -> None:
@@ -185,14 +192,18 @@ class CameraWorker(threading.Thread):
             self.queue_db.enqueue(payload, snap_bytes, clip_bytes)
             logger.info("Cam %s queued %s event for zone '%s'", self.camera_id, ztype, zone.get("name"))
 
+    def _enqueue_recorded_clip(self, payload: dict[str, Any], snap_bytes: bytes, clip_bytes: bytes) -> None:
+        self.queue_db.enqueue(payload, snap_bytes, clip_bytes)
+        logger.info("Cam %s queued %s event with full pre+post clip (%d bytes)", self.camera_id, payload.get("type"), len(clip_bytes))
+
     def _emit_analyzer_events(
         self, cap: cv2.VideoCapture, trigger_frame: Any, tracked: list[dict], events: list[dict[str, Any]]
     ) -> None:
-        # Do not read/sleep on the capture thread to collect post-event footage.
-        # Service flow is metadata only; legacy alerts get an annotated snapshot + pre-roll.
-        media_events = any(ev["event_type"] not in {"service_observation", "service_journey"} for ev in events)
+        # Non-blocking: service flow is metadata-only (immediate enqueue);
+        # media alerts schedule 10s post-event capture without pausing live tracking.
+        media_events = [ev for ev in events if ev["event_type"] not in {"service_observation", "service_journey"}]
         snap_bytes = self.buffer.snapshot_with_bboxes(trigger_frame, tracked) if media_events else b""
-        clip_bytes = self.buffer.encode_mp4([]) if media_events else b""
+        pre_frames = list(self.buffer.frames) if media_events else []
         observed_at = datetime.now(timezone.utc).isoformat()
         for ev in events:
             flow = ev["event_type"] in {"service_observation", "service_journey"}
@@ -203,9 +214,10 @@ class CameraWorker(threading.Thread):
                               **(ev.get("meta") or {}), "source": "edge_onnx",
                               **({"schema": "service_flow_v1"} if flow else {})},
             }
-            self.queue_db.enqueue(payload, b"" if flow else snap_bytes, b"" if flow else clip_bytes)
-            if not flow:
-                logger.info("Cam %s queued %s event", self.camera_id, ev["event_type"])
+            if flow:
+                self.queue_db.enqueue(payload, b"", b"")
+            else:
+                self.post_recorder.schedule(payload, snap_bytes, pre_frames)
 
 
 def run_agent(config_path: str) -> None:
