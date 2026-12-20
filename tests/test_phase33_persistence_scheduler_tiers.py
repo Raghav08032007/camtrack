@@ -36,23 +36,10 @@ def test_owner_watch_db_persistence_and_background_job(app_and_client):
     with app.app_context():
         assert OwnerWatchRule.query.filter_by(watch_id=watch_id).count() == 1
 
-    # 2. Run background scheduler job directly
-    noted_count = evaluate_owner_watches_job(app)
-    assert noted_count >= 1
-
+    # Offline/unknown cameras must never cause synthetic alerts.
+    assert evaluate_owner_watches_job(app) == 0
     with app.app_context():
-        notes = OwnerActivityNote.query.filter_by(watch_id=watch_id).all()
-        assert len(notes) >= 1
-        note_id = notes[0].note_id
-
-    # 3. Verify notes & digest endpoints reflect DB rows
-    notes_res = client.get("/api/owner-watch/notes?vertical=restaurant")
-    assert notes_res.status_code == 200
-    assert notes_res.get_json()["total"] >= 1
-
-    ack_res = client.post(f"/api/owner-watch/notes/{note_id}/ack")
-    assert ack_res.status_code == 200
-    assert ack_res.get_json()["acknowledged"] is True
+        assert OwnerActivityNote.query.filter_by(watch_id=watch_id).count() == 0
 
 
 def test_shift_efficiency_csv_export(app_and_client):

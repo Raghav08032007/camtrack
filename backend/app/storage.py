@@ -29,9 +29,11 @@ class LocalStorageBackend(StorageBackend):
         self.root.mkdir(parents=True, exist_ok=True)
 
     def _safe_path(self, key: str) -> Path:
-        clean = key.lstrip("/\\").replace("..", "")
+        clean = key.replace("\\", "/")
+        if clean.startswith("/") or any(p in ("", ".", "..") for p in clean.split("/")) or ":" in clean:
+            raise ValueError("Invalid storage key")
         target = (self.root / clean).resolve()
-        if not str(target).startswith(str(self.root)):
+        if not target.is_relative_to(self.root):
             raise ValueError("Invalid storage key")
         return target
 

@@ -187,6 +187,7 @@ class Event(db.Model):
         db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
     )
     camera_id = db.Column(db.Integer, db.ForeignKey("cameras.id", ondelete="CASCADE"), nullable=False, index=True)
+    source_uid = db.Column(db.String(36), nullable=True, unique=True, index=True)
     type = db.Column(db.String(48), nullable=False)
     severity = db.Column(db.String(16), nullable=False, default="medium")  # low | medium | high
     occurred_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
@@ -523,3 +524,35 @@ class OwnerActivityNote(db.Model):
             "acknowledged_at": self.acknowledged_at.isoformat() + "Z" if self.acknowledged_at else None,
             "created_at": self.created_at.isoformat() + "Z",
         }
+
+
+class OperationalRule(db.Model):
+    """Explicit owner-approved threshold for one camera and measurable metric."""
+    __tablename__ = "operational_rules"
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    camera_id = db.Column(db.Integer, db.ForeignKey("cameras.id", ondelete="CASCADE"), nullable=False, index=True)
+    requirement = db.Column(db.String(300), nullable=False)
+    metric = db.Column(db.String(48), nullable=False)
+    threshold = db.Column(db.Float, nullable=False)
+    cooldown_seconds = db.Column(db.Integer, nullable=False, default=120)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    last_alert_at = db.Column(db.DateTime, nullable=True)
+
+    def to_dict(self):
+        return {"id": self.id, "camera_id": self.camera_id, "requirement": self.requirement, "metric": self.metric,
+                "threshold": self.threshold, "cooldown_seconds": self.cooldown_seconds, "active": self.active,
+                "last_alert_at": self.last_alert_at.isoformat() + "Z" if self.last_alert_at else None}
+
+
+class DeliveredOrder(db.Model):
+    """Order timestamps supplied by the business POS/KDS, never inferred from video."""
+    __tablename__ = "delivered_orders"
+    __table_args__ = (db.UniqueConstraint("organization_id", "site_id", "order_id", name="uq_delivered_order_site"),)
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    site_id = db.Column(db.Integer, db.ForeignKey("sites.id", ondelete="CASCADE"), nullable=False, index=True)
+    order_id = db.Column(db.String(100), nullable=False)
+    accepted_at = db.Column(db.DateTime, nullable=False)
+    delivered_at = db.Column(db.DateTime, nullable=False, index=True)
+    imported_at = db.Column(db.DateTime, nullable=False, default=utcnow)

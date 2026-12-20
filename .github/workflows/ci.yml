@@ -26,13 +26,15 @@ jobs:
           ! grep -rnE "AIza[0-9A-Za-z_-]{35}|sk_live_[0-9a-zA-Z]{24}|rzp_live_[0-9a-zA-Z]{14}" backend/ edge_core/ edge-agent/ frontend/src/
       - name: Run unit & security tests
         run: |
-          pytest tests/test_step0_feature_registry.py tests/test_step1_security_and_migrations.py -v
+          pytest tests/test_step0_feature_registry.py tests/test_step1_security_and_migrations.py tests/test_operational_monitor.py -v
       - name: Test Alembic upgrade & downgrade
         env:
           FERNET_KEY: "2EQeNeCS4376uMq93XSPGm7t-QlwRrsZpkXLU8RyjIM="
           JWT_SECRET_KEY: "ci-jwt-secret-key-at-least-32-bytes-long!"
           DATABASE_URL: "sqlite:///ci_migrations.db"
           FLASK_APP: "backend.wsgi:app"
+          SKIP_CREATE_ALL: "1"
+          ENABLE_SCHEDULER: "false"
         run: |
           flask db upgrade
           flask db downgrade base

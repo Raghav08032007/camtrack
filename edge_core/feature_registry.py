@@ -19,7 +19,7 @@ def load_feature_registry(path: str | None = None) -> dict[str, Any]:
     """Load and parse features.yaml from the repository root."""
     target = Path(path) if path else FEATURES_YAML_PATH
     if not target.exists():
-        return {"version": "0.0", "features": []}
+        raise RuntimeError("Feature registry is missing; refusing to enable unverified features")
     data = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
     features = data.get("features") or []
     return {"version": str(data.get("version", "1.0")), "updated_at": data.get("updated_at", ""), "features": features}

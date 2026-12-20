@@ -1,0 +1,66 @@
+import React, { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { api } from "../api.js";
+
+const field = "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm";
+const display = (v, suffix = "") => v == null ? "—" : `${v}${suffix}`;
+const options = { restaurant: "Restaurant / café", retail: "Retail / showroom", industrial: "Factory / warehouse", services: "Services / reception", farming: "Agriculture / packhouse" };
+
+export default function OperationalMonitorPage() {
+  const qc = useQueryClient();
+  const [orderFile, setOrderFile] = useState(null);
+  const [camera, setCamera] = useState("");
+  const [requirement, setRequirement] = useState("");
+  const [metric, setMetric] = useState("longest_wait_seconds");
+  const [threshold, setThreshold] = useState(120);
+  const [cooldown, setCooldown] = useState(120);
+  const {data: cams, error: camError} = useQuery({queryKey:["cameras"], queryFn:api.listCameras});
+  const {data: me} = useQuery({queryKey:["me"], queryFn:api.me});
+  const {data: config, error: configError} = useQuery({queryKey:["operational-rules"], queryFn:api.operationalRules});
+  const cameras = cams?.cameras || [];
+  const selected = camera || cameras[0]?.id || "";
+  const {data: summary, error: summaryError, isFetching} = useQuery({queryKey:["operational-summary",selected], queryFn:()=>api.operationalSummary(selected),enabled:!!selected,refetchInterval:10000});
+  const save = useMutation({mutationFn: api.createOperationalRule, onSuccess:()=>{setRequirement("");qc.invalidateQueries({queryKey:["operational-rules"]});}});
+  const importOrders = useMutation({mutationFn:api.importDeliveredOrders,onSuccess:()=>qc.invalidateQueries({queryKey:["operational-summary"]})});
+  const remove = useMutation({mutationFn: api.deleteOperationalRule,onSuccess:()=>qc.invalidateQueries({queryKey:["operational-rules"]})});
+  const latest = summary?.latest;
+  const zones = summary?.zone_types || [];
+  const ready = ["queue","service","exit"].every(t=>zones.filter(z=>z===t).length===1);
+  const business = me?.organization?.business_type;
+  const metrics = config?.metrics || {};
+  const error = camError || configError || summaryError || save.error || remove.error || importOrders.error;
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div><p className="text-xs font-semibold text-indigo-700">{options[business] || "Business operations"}</p><h2 className="text-3xl font-extrabold text-slate-900">Live service monitor</h2><p className="mt-1 text-sm text-slate-600">Anonymous service-flow observations, measurable owner requirements and rule alerts.</p></div>
+      <div className="w-full sm:w-64"><label className="text-xs font-semibold" htmlFor="service-camera">Camera</label><select id="service-camera" className={field} value={selected} onChange={e=>setCamera(e.target.value)}><option value="">Choose camera</option>{cameras.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+    </div>
+    {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error.message}</p>}
+    {!selected ? <div className="glass-panel rounded-2xl p-6">Add a camera to start. <Link to="/cameras/new" className="font-bold text-indigo-700">Connect camera</Link></div> : <section className="glass-panel rounded-2xl p-5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Camera setup &amp; data health</h3><Link to={`/cameras/${selected}/zones`} className="text-sm font-bold text-indigo-700">Configure zones →</Link></div>
+      <p className="text-sm text-slate-600">Draw one non-overlapping waiting area, guest service area and exit area, all in the same view. Add a staff-only counter zone for coverage. Restart the edge agent after zone changes.</p>
+      <div className="flex flex-wrap gap-2">{["queue","service","exit","counter"].map(z=><span key={z} className={`rounded-lg px-3 py-1 text-xs font-semibold ${zones.includes(z)?"bg-emerald-100 text-emerald-800":"bg-slate-100 text-slate-600"}`}>{z}: {zones.filter(x=>x===z).length}</span>)}</div>
+      <p className="text-sm font-medium">{summary?.status === "receiving_observations" ? "Receiving model-backed observations" : summary?.status === "stale" ? "Observations stale — current metrics unavailable" : "Waiting for model-backed observations"}{isFetching ? " · Refreshing" : ""}</p>
+      {summary?.last_observation_at && <p className="text-xs text-slate-500">Last sample: {new Date(summary.last_observation_at).toLocaleString()}</p>}
+    </section>}
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[["Currently waiting",latest?.queue_depth],["Longest current wait",latest?.longest_wait_seconds," s"],["People in staff zone",latest?.counter_zone_people],["Service-zone journeys (24h)",summary?.service_zone_journeys],["Potential missed journeys (24h)",summary?.potential_missed_journeys],["Unresolved journeys (24h)",summary?.unresolved_journeys],["Potential missed-service share",summary?.potential_missed_service_pct,"%"],["Average observed wait",summary?.average_wait_seconds," s"]].map(([label,value,suffix])=><div key={label} className="glass-panel rounded-2xl border border-slate-200 p-4"><p className="text-xs font-semibold text-slate-600">{label}</p><p className="mt-2 text-3xl font-bold text-slate-900">{display(value,suffix)}</p></div>)}</div>
+    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">These are experimental camera estimates, not verified orders, employee scores or customer churn. Missed-service share uses only resolved tracked journeys; lost tracks are excluded. Order delivery is reported separately from imported POS/KDS records; repeat-customer churn needs CRM data.</div>
+    <section className="glass-panel rounded-2xl p-5 space-y-3">
+      <h3 className="font-bold">Confirmed business transactions · site-wide, 24 hours</h3>
+      <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-600">Delivered orders in imported records</p><p className="text-2xl font-bold">{display(summary?.orders_delivered)}</p></div><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-600">Average accepted → delivered</p><p className="text-2xl font-bold">{display(summary?.order_delivery_seconds," s")}</p></div></div>
+      <p className="text-xs text-slate-600">{summary?.pos_last_import_at?`CSV last imported: ${new Date(summary.pos_last_import_at).toLocaleString()} (not a live POS connection)`:"No order records imported."} Import a POS/KDS export with columns <code>order_id,accepted_at,delivered_at</code> and ISO timestamps including time zones. No customer names needed.</p>
+      <div className="flex flex-wrap gap-3 items-center"><input type="file" accept=".csv,text/csv" aria-label="Order CSV" onChange={e=>setOrderFile(e.target.files?.[0]||null)} className="text-sm"/><button className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-40" disabled={!orderFile||!summary?.site_id||importOrders.isPending} onClick={async()=>{const csv_text=await orderFile.text();importOrders.mutate({site_id:summary.site_id,csv_text});}}>Import order records</button>{importOrders.data&&<span className="text-xs font-semibold text-emerald-700">{importOrders.data.imported_orders} records imported</span>}</div>
+    </section>
+    <div className="grid gap-5 lg:grid-cols-2">
+      <form className="glass-panel rounded-2xl p-5 space-y-3" onSubmit={e=>{e.preventDefault();save.mutate({camera_id:Number(selected),requirement,metric,threshold:Number(threshold),cooldown_seconds:Number(cooldown)});}}>
+        <h3 className="font-bold">Owner requirement</h3><label className="block text-xs font-semibold">Business requirement<textarea className={field} maxLength={300} required value={requirement} onChange={e=>setRequirement(e.target.value)} placeholder="Alert me when customers wait longer than two minutes"/></label>
+        <label className="block text-xs font-semibold">Measurable condition<select className={field} value={metric} onChange={e=>{setMetric(e.target.value);setThreshold(metrics[e.target.value]?.min || 1);}}>{Object.entries(metrics).map(([key,m])=><option value={key} key={key}>{m.label}</option>)}</select></label>
+        <label className="block text-xs font-semibold">Threshold ({metrics[metric]?.unit || "units"}, at or above)<input className={field} type="number" min={metrics[metric]?.min} max={metrics[metric]?.max} required value={threshold} onChange={e=>setThreshold(e.target.value)}/></label>
+        <label className="block text-xs font-semibold">Alert cooldown (seconds)<input className={field} type="number" min={30} max={86400} required value={cooldown} onChange={e=>setCooldown(e.target.value)}/></label>
+        <button disabled={!ready || !config || save.isPending} className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">Activate monitoring rule</button>{!ready && <p className="text-xs text-slate-500">Configure the required camera zones first.</p>}
+      </form>
+      <section className="glass-panel rounded-2xl p-5 space-y-3"><h3 className="font-bold">Active monitoring rules</h3>{!(config?.rules||[]).filter(r=>r.camera_id===Number(selected)).length && <p className="text-sm text-slate-500">No rules for this camera.</p>}{(config?.rules||[]).filter(r=>r.camera_id===Number(selected)).map(r=><div key={r.id} className="rounded-xl border border-slate-200 p-3"><p className="text-sm font-bold">{r.requirement}</p><p className="text-xs text-slate-600">{metrics[r.metric]?.label} ≥ {r.threshold} · cooldown {r.cooldown_seconds}s</p><button disabled={remove.isPending} className="mt-2 text-xs font-bold text-rose-700" onClick={()=>remove.mutate(r.id)}>Remove rule</button></div>)}</section>
+    </div>
+    <section className="glass-panel rounded-2xl p-5 space-y-3"><h3 className="font-bold">Rule alerts · last 24 hours</h3>{!summary?.alerts?.length && <p className="text-sm text-slate-500">No observed rule violations.</p>}{summary?.alerts?.map(a=><div key={a.id} className="rounded-xl border border-amber-200 p-3"><p className="font-semibold text-sm">{a.meta_json.requirement}</p><p className="text-xs text-slate-600">Observed {a.meta_json.observed_value} / threshold {a.meta_json.threshold} · {new Date(a.occurred_at).toLocaleString()}</p></div>)}<Link to="/events" className="text-sm font-bold text-indigo-700">View event timeline →</Link></section>
+  </div>;
+}

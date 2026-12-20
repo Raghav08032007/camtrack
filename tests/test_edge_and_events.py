@@ -52,8 +52,9 @@ def test_edge_pipeline_events_feedback_and_offline_sweeper(app, client):
     assert evt["snapshot_url"] and evt["clip_url"]
 
     # 4. Storage serves the uploaded snapshot and clip
-    assert client.get(evt["snapshot_url"]).status_code == 200
-    assert client.get(evt["clip_url"]).status_code == 200
+    assert client.get(evt["snapshot_url"]).status_code == 401
+    assert client.get(evt["snapshot_url"], headers=hdr).status_code == 200
+    assert client.get(evt["clip_url"], headers=hdr).status_code == 200
 
     # 5. Event filtering & feedback
     listed = client.get(f"/api/events?camera_id={cam_id}&severity=high", headers=hdr).get_json()["events"]

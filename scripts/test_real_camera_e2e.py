@@ -3,7 +3,7 @@
 Tests EVERY CamTrack feature against:
   1. Real video frames decoded from samples/test.mp4 via cv2.VideoCapture
   2. Live local HTTP JPEG/MJPEG camera stream (simulating a real IP camera)
-  3. Real MySQL database (from .env MYSQL_ROOT_PASSWORD=261008)
+  3. Real MySQL database (from .env MYSQL_ROOT_PASSWORD configured externally)
   4. Real ONNX inference (yolox_s.onnx & yolox_nano.onnx), ByteTracker, PTA,
      ClearCam NVR, all 5 Business Verticals, Vertical AI, Pain Points,
      Worker Efficiency, and Owner Prompt Activity Reporting.

@@ -7,6 +7,8 @@ import os
 import sys
 import threading
 import time
+import uuid
+from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
 
@@ -22,7 +24,7 @@ from analyzers import AnalyzerPipeline
 from buffer import RollingClipBuffer
 from detector import MockDetector, OnnxDetector
 from queue_db import EventRetryQueue
-from tracker import CentroidTracker
+from tracker import ByteTracker
 from zones import crossed_line, is_within_schedule, point_in_polygon
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -50,7 +52,7 @@ class CameraWorker(threading.Thread):
         self.frame_skip: int = max(1, int(cam_cfg.get("frame_skip", 1)))
         self._frame_idx: int = 0
         self.bg_sub = cv2.createBackgroundSubtractorMOG2(history=200, varThreshold=32, detectShadows=False)
-        self.tracker = CentroidTracker()
+        self.tracker = ByteTracker()
         self.buffer = RollingClipBuffer(fps=sample_fps, pre_seconds=5.0)
         self.analyzer_pipeline = AnalyzerPipeline(
             site_config=cam_cfg.get("analyzer_config"),
@@ -63,7 +65,7 @@ class CameraWorker(threading.Thread):
         self.measured_fps = 0.0
         self.error_count = 0
         self.resolution = ""
-        self._stop = threading.Event()
+        self._stop_event = threading.Event()
 
     def _normalized_url(self) -> str:
         url = self.cam_cfg["rtsp_url"]
@@ -76,7 +78,7 @@ class CameraWorker(threading.Thread):
         backoff = 1.0
         interval = 1.0 / max(1.0, self.sample_fps)
 
-        while not self._stop.is_set():
+        while not self._stop_event.is_set():
             os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|stimeout;8000000"
             cap = cv2.VideoCapture(self._normalized_url(), cv2.CAP_FFMPEG)
             if not cap.isOpened():
@@ -89,9 +91,11 @@ class CameraWorker(threading.Thread):
 
             backoff = 1.0
             self.status = "online"
+            self.tracker = ByteTracker()
+            self.analyzer_pipeline = AnalyzerPipeline(site_config=self.cam_cfg.get("analyzer_config"), enable_experimental=self.cam_cfg.get("experimental_analyzers"), cooldown_seconds=self.cooldown_seconds)
             logger.info("Cam %s connected", self.camera_id)
 
-            while not self._stop.is_set():
+            while not self._stop_event.is_set():
                 t0 = time.time()
                 ret, frame = cap.read()
                 if not ret or frame is None:
@@ -105,22 +109,19 @@ class CameraWorker(threading.Thread):
                 self._frame_idx += 1
 
                 if self._frame_idx % self.frame_skip == 0:
-                    fg_mask = self.bg_sub.apply(frame)
-                    motion_ratio = float(cv2.countNonZero(fg_mask)) / float(h * w)
-                    if motion_ratio >= 0.005:
-                        detections = (
-                            self.detector.detect(frame, motion_mask=fg_mask)
-                            if isinstance(self.detector, MockDetector)
-                            else self.detector.detect(frame)
-                        )
+                    # Stationary people still matter to queue and coverage analytics.
+                    try:
+                        detections = self.detector.detect(frame)
                         tracked = self.tracker.update(detections)
-                    else:
-                        detections = []
-                        tracked = self.tracker.update([])
-
-                    emitted = self.analyzer_pipeline.run(frame, detections, tracked, self.zones)
-                    if emitted:
-                        self._emit_analyzer_events(cap, frame, tracked, emitted)
+                    except Exception as exc:
+                        self.status = "degraded"
+                        self.error_count += 1
+                        logger.error("Cam %s inference failed: %s", self.camera_id, type(exc).__name__)
+                        break
+                    if not isinstance(self.detector, MockDetector):
+                        emitted = self.analyzer_pipeline.run(frame, detections, tracked, self.zones)
+                        if emitted:
+                            self._emit_analyzer_events(cap, frame, tracked, emitted)
 
                 elapsed = time.time() - t0
                 if elapsed < interval:
@@ -162,7 +163,7 @@ class CameraWorker(threading.Thread):
             post_frames = []
             post_count = int(self.sample_fps * 10)
             for _ in range(post_count):
-                if self._stop.is_set():
+                if self._stop_event.is_set():
                     break
                 r, fr = cap.read()
                 if not r or fr is None:
@@ -187,32 +188,24 @@ class CameraWorker(threading.Thread):
     def _emit_analyzer_events(
         self, cap: cv2.VideoCapture, trigger_frame: Any, tracked: list[dict], events: list[dict[str, Any]]
     ) -> None:
-        snap_bytes = self.buffer.snapshot_with_bboxes(trigger_frame, tracked)
-        post_frames = []
-        for _ in range(int(self.sample_fps * 5)):
-            if self._stop.is_set():
-                break
-            r, fr = cap.read()
-            if not r or fr is None:
-                break
-            post_frames.append(fr)
-            time.sleep(1.0 / max(1.0, self.sample_fps))
-        clip_bytes = self.buffer.encode_mp4(post_frames)
-
+        # Do not read/sleep on the capture thread to collect post-event footage.
+        # Service flow is metadata only; legacy alerts get an annotated snapshot + pre-roll.
+        media_events = any(ev["event_type"] not in {"service_observation", "service_journey"} for ev in events)
+        snap_bytes = self.buffer.snapshot_with_bboxes(trigger_frame, tracked) if media_events else b""
+        clip_bytes = self.buffer.encode_mp4([]) if media_events else b""
+        observed_at = datetime.now(timezone.utc).isoformat()
         for ev in events:
+            flow = ev["event_type"] in {"service_observation", "service_journey"}
             payload = {
-                "camera_id": self.camera_id,
-                "type": ev["event_type"],
-                "severity": ev["severity"],
-                "meta_json": {
-                    "label": ev["label"],
-                    "confidence": ev["confidence"],
-                    "zone_id": ev.get("zone_id"),
-                    **(ev.get("meta") or {}),
-                },
+                "camera_id": self.camera_id, "source_uid": str(uuid.uuid4()), "occurred_at": observed_at,
+                "type": ev["event_type"], "severity": ev["severity"],
+                "meta_json": {"label": ev["label"], "confidence": ev["confidence"], "zone_id": ev.get("zone_id"),
+                              **(ev.get("meta") or {}), "source": "edge_onnx",
+                              **({"schema": "service_flow_v1"} if flow else {})},
             }
-            self.queue_db.enqueue(payload, snap_bytes, clip_bytes)
-            logger.info("Cam %s queued %s event (conf=%.2f)", self.camera_id, ev["event_type"], ev["confidence"])
+            self.queue_db.enqueue(payload, b"" if flow else snap_bytes, b"" if flow else clip_bytes)
+            if not flow:
+                logger.info("Cam %s queued %s event", self.camera_id, ev["event_type"])
 
 
 def run_agent(config_path: str) -> None:
@@ -229,8 +222,11 @@ def run_agent(config_path: str) -> None:
             model_path=det_cfg["onnx_model_path"],
             conf_threshold=float(det_cfg.get("confidence_threshold", 0.45)),
         )
-    else:
+    elif det_cfg.get("type") == "mock" and cfg.get("allow_test_detector") is True:
         detector = MockDetector()
+        logger.warning("Test detector enabled: no live analytics events will be uploaded")
+    else:
+        raise ValueError("Configure an actual ONNX detector; mock mode requires allow_test_detector: true")
 
     queue_db = EventRetryQueue(cfg.get("queue_db_path", "edge_queue.db"))
 

@@ -53,6 +53,8 @@ def test_gemini_flask_endpoints():
             "password": "password123",
         })
         headers = {"Authorization": f"Bearer {reg.get_json()['access_token']}"}
+        # Cloud processing must be explicitly enabled by the organization.
+        assert client.patch("/api/org/cloud-ai-opt-in", json={"cloud_ai_opt_in": True}, headers=headers).status_code == 200
         b64 = base64.b64encode(b"\xff\xd8\xff\xe0").decode("ascii")
 
         class _FakeClient:

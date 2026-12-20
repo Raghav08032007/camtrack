@@ -16,6 +16,10 @@ RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
 COPY edge_core /app/edge_core
 COPY backend /app/backend
+COPY features.yaml /app/features.yaml
+COPY migrations /app/migrations
+COPY edge-agent /app/edge-agent
+COPY vertical_models /app/vertical_models
 
 ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1

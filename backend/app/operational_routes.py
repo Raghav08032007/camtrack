@@ -1,0 +1,156 @@
+"""Tenant-scoped business operational monitoring and rule configuration."""
+from datetime import timedelta
+from flask import Blueprint, jsonify, request
+from flask_jwt_extended import get_jwt, jwt_required
+from backend.app.extensions import db
+from backend.app.models import Camera, Event, OperationalRule, Zone, utcnow
+from backend.app.operational_logic import METRICS, FLOW_TYPES, live_flow, valid_number
+
+operational_bp = Blueprint("operational", __name__, url_prefix="/api/operational")
+
+
+def org_id():
+    return int(get_jwt()["org_id"])
+
+
+def can_manage():
+    return get_jwt().get("role") in {"owner", "manager"}
+
+
+@operational_bp.get("/rules")
+@jwt_required()
+def rules():
+    return jsonify({"metrics": METRICS, "rules": [r.to_dict() for r in OperationalRule.query.filter_by(organization_id=org_id()).all()]})
+
+
+@operational_bp.post("/rules")
+@jwt_required()
+def create_rule():
+    if not can_manage():
+        return jsonify({"error": "Owner or manager required"}), 403
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict) or type(body.get("camera_id")) is not int:
+        return jsonify({"error": "Valid camera ID required"}), 400
+    camera = Camera.query.filter_by(id=body.get("camera_id"), organization_id=org_id()).first()
+    if camera is None:
+        return jsonify({"error": "Camera not found"}), 404
+    metric = body.get("metric")
+    threshold = body.get("threshold")
+    requirement = body.get("requirement")
+    cooldown = body.get("cooldown_seconds", 120)
+    if not isinstance(metric, str) or metric not in METRICS or not valid_number(threshold, METRICS[metric]["min"], METRICS[metric]["max"]):
+        return jsonify({"error": "Choose a supported metric and valid threshold"}), 400
+    if not isinstance(requirement, str) or not requirement.strip() or len(requirement) > 300 or type(cooldown) is not int or not 30 <= cooldown <= 86400:
+        return jsonify({"error": "Requirement (1–300 characters) and cooldown (30–86400 seconds) required"}), 400
+    zone_types = [z.type for z in Zone.query.filter_by(organization_id=org_id(), camera_id=camera.id).all()]
+    if any(zone_types.count(kind) != 1 for kind in ("queue", "service", "exit")) or (metric == "uncovered_queue" and "counter" not in zone_types):
+        return jsonify({"error": "Configure exactly one queue, service and exit zone, plus a counter zone for coverage rules"}), 400
+    row = OperationalRule(organization_id=org_id(), camera_id=camera.id, requirement=requirement.strip(), metric=metric,
+                          threshold=threshold, cooldown_seconds=cooldown)
+    db.session.add(row)
+    db.session.commit()
+    return jsonify(row.to_dict()), 201
+
+
+@operational_bp.delete("/rules/<int:rule_id>")
+@jwt_required()
+def delete_rule(rule_id):
+    if not can_manage():
+        return jsonify({"error": "Owner or manager required"}), 403
+    row = OperationalRule.query.filter_by(id=rule_id, organization_id=org_id()).first_or_404()
+    db.session.delete(row)
+    db.session.commit()
+    return jsonify({"ok": True})
+
+
+@operational_bp.get("/summary")
+@jwt_required()
+def summary():
+    camera_id = request.args.get("camera_id", type=int)
+    if not camera_id:
+        return jsonify({"error": "Select a camera"}), 400
+    cam = Camera.query.filter_by(id=camera_id, organization_id=org_id()).first_or_404()
+    now = utcnow()
+    query = Event.query.filter(Event.organization_id == org_id(), Event.camera_id == cam.id, Event.occurred_at >= now - timedelta(hours=24))
+    events = [e for e in query.filter(Event.type.in_(FLOW_TYPES)).order_by(Event.occurred_at.desc()).all() if live_flow(e)]
+    observations = [e for e in events if e.type == "service_observation"]
+    journeys = [e for e in events if e.type == "service_journey"]
+    last = observations[0] if observations else None
+    fresh = last and now - last.occurred_at <= timedelta(seconds=60) and cam.status == "online"
+    completed = [e for e in journeys if e.meta_json.get("outcome") == "service_zone_then_exit"]
+    missed = [e for e in journeys if e.meta_json.get("outcome") == "exit_before_service_zone"]
+    unresolved = [e for e in journeys if e.meta_json.get("outcome") == "unresolved"]
+    waits = [e.meta_json["queue_wait_seconds"] for e in completed if e.meta_json.get("queue_wait_seconds") is not None]
+    resolved = len(completed) + len(missed)
+    alerts = query.filter(Event.type == "ops_watch_alert").order_by(Event.occurred_at.desc()).limit(25).all()
+    zones = Zone.query.filter_by(organization_id=org_id(), camera_id=cam.id).all()
+    from backend.app.models import DeliveredOrder
+    order_query = DeliveredOrder.query.filter_by(organization_id=org_id(), site_id=cam.site_id)
+    last_import = order_query.order_by(DeliveredOrder.imported_at.desc()).first()
+    orders = order_query.filter(DeliveredOrder.delivered_at >= now-timedelta(hours=24)).all()
+    durations = [(r.delivered_at-r.accepted_at).total_seconds() for r in orders]
+    return jsonify({"camera_id": cam.id, "camera_status": cam.status, "zone_types": [z.type for z in zones],
+        "status": "receiving_observations" if fresh else ("stale" if last else "no_observations"),
+        "last_observation_at": last.occurred_at.isoformat()+"Z" if last else None,
+        "latest": last.meta_json if fresh else None, "observation_samples": len(observations),
+        "service_zone_journeys": len(completed) if events else None,
+        "potential_missed_journeys": len(missed) if events else None,
+        "unresolved_journeys": len(unresolved) if events else None,
+        "potential_missed_service_pct": round(100*len(missed)/resolved, 1) if resolved else None,
+        "average_wait_seconds": round(sum(waits)/len(waits), 1) if waits else None,
+        "orders_delivered": len(orders) if last_import else None,
+        "order_delivery_seconds": round(sum(durations)/len(durations),1) if durations else None,
+        "order_source": "owner_uploaded_pos_kds_csv" if last_import else None,
+        "pos_last_import_at": last_import.imported_at.isoformat()+"Z" if last_import else None,
+        "site_id": cam.site_id, "customer_churn_rate": None,
+        "alerts": [e.to_dict() for e in alerts], "window_hours": 24})
+
+
+@operational_bp.post("/orders/import")
+@jwt_required()
+def import_delivered_orders():
+    """Import actual completed order timestamps. No camera-to-order identity assumed."""
+    import csv
+    import io
+    from datetime import datetime, timezone
+    from backend.app.models import DeliveredOrder, Site
+    if not can_manage():
+        return jsonify({"error": "Owner or manager required"}), 403
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict) or type(body.get("site_id")) is not int:
+        return jsonify({"error": "Valid site ID required"}), 400
+    site = Site.query.filter_by(id=body["site_id"], organization_id=org_id()).first_or_404()
+    content = body.get("csv_text")
+    if not isinstance(content,str) or len(content) > 512_000:
+        return jsonify({"error": "CSV text up to 512 KB required"}), 400
+    def timestamp(value):
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            raise ValueError("timestamps require a timezone")
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    try:
+        reader=csv.DictReader(io.StringIO(content.lstrip("\ufeff")))
+        if not {"order_id","accepted_at","delivered_at"}.issubset(reader.fieldnames or []):
+            raise ValueError("Expected order_id,accepted_at,delivered_at")
+        records={}
+        now=utcnow()
+        for row in reader:
+            order_id=row["order_id"].strip()
+            accepted, delivered=timestamp(row["accepted_at"]),timestamp(row["delivered_at"])
+            if not order_id or len(order_id)>100 or not accepted<=delivered<=now+timedelta(seconds=10):
+                raise ValueError("Invalid order identifier or timestamp sequence")
+            if order_id in records and records[order_id]!=(accepted,delivered):
+                raise ValueError("Conflicting duplicate order IDs")
+            records[order_id]=(accepted,delivered)
+        if not records or len(records)>5000:
+            raise ValueError("CSV requires 1–5000 orders")
+    except (ValueError,TypeError,AttributeError,csv.Error) as e:
+        return jsonify({"error":f"Invalid order CSV: {e}"}),400
+    for key,(accepted,delivered) in records.items():
+        record=DeliveredOrder.query.filter_by(organization_id=org_id(),site_id=site.id,order_id=key).first()
+        if record is None:
+            record=DeliveredOrder(organization_id=org_id(),site_id=site.id,order_id=key)
+            db.session.add(record)
+        record.accepted_at=accepted; record.delivered_at=delivered; record.imported_at=now
+    db.session.commit()
+    return jsonify({"imported_orders":len(records),"source":"owner_uploaded_pos_kds_csv","site_id":site.id}),201

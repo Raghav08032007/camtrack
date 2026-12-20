@@ -86,9 +86,9 @@ def get_dashboard():
     org_id = _org_id()
     today_start = _utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     cameras = Camera.query.filter_by(organization_id=org_id).all()
-    events_today = Event.query.filter(Event.organization_id == org_id, Event.occurred_at >= today_start).count()
+    events_today = Event.query.filter(Event.organization_id == org_id, Event.occurred_at >= today_start, ~Event.type.in_(["service_observation", "service_journey"])).count()
     recent_events = (
-        Event.query.filter_by(organization_id=org_id).order_by(Event.occurred_at.desc()).limit(6).all()
+        Event.query.filter_by(organization_id=org_id).filter(~Event.type.in_(["service_observation", "service_journey"])).order_by(Event.occurred_at.desc()).limit(6).all()
     )
 
     online = sum(1 for c in cameras if c.status == "online")
@@ -493,9 +493,11 @@ def create_zone(camera_id: int):
     polygon = payload.get("polygon_json") or []
     schedule = payload.get("schedule_json") or {}
 
-    if not name or z_type not in ("intrusion", "line", "count"):
-        return jsonify({"error": "Valid name and type (intrusion|line|count) required"}), 400
+    if not name or z_type not in ("intrusion", "line", "count", "queue", "counter", "service", "exit", "dwell", "gate"):
+        return jsonify({"error": "Valid name and supported zone type required"}), 400
     min_pts = 2 if z_type == "line" else 3
+    if not isinstance(polygon, list) or any(not isinstance(p, dict) or any(type(p.get(k)) not in (int, float) or not 0 <= p[k] <= 1 for k in ("x", "y")) for p in polygon):
+        return jsonify({"error": "Polygon points must be normalized x/y coordinates"}), 400
     if len(polygon) < min_pts:
         return jsonify({"error": f"At least {min_pts} points required"}), 400
 
@@ -634,8 +636,11 @@ def get_signage_template():
 
 
 @api_bp.get("/storage/<path:key>")
+@jwt_required()
 def serve_storage(key: str):
-    """Serve stored snapshots and MP4 clips from local storage."""
+    """Serve stored snapshots and clips only to their owning tenant."""
+    if not key.startswith(f"org_{_org_id()}/") or any(part in (".", "..") for part in key.replace("\\", "/").split("/")):
+        return jsonify({"error": "File not found"}), 404
     storage = current_app.config["STORAGE"]
     try:
         if not storage.exists(key):

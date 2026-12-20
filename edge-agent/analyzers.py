@@ -16,6 +16,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from service_flow import ServiceFlowAnalyzer
 from zones import crossed_line, is_within_schedule, point_in_polygon
 
 PERSON_LABELS = {"person"}
@@ -99,7 +100,9 @@ class InOutCountingAnalyzer(BaseAnalyzer):
                 prev_c = t.get("prev_centroid", t["centroid"])
                 cur_c = t["centroid"]
                 if crossed_line(prev_c, cur_c, poly):
-                    direction = "in" if cur_c[0] >= prev_c[0] else "out"
+                    a, b = poly[:2]
+                    side = (b["x"] - a["x"]) * (cur_c[1] - a["y"]) - (b["y"] - a["y"]) * (cur_c[0] - a["x"])
+                    direction = "in" if side <= 0 else "out"
                     bucket[direction] += 1
                     self.hourly_peaks[hour] = self.hourly_peaks.get(hour, 0) + 1
                     events.append({
@@ -132,7 +135,7 @@ class QueueWaitAnalyzer(BaseAnalyzer):
         min_walkaway_wait = float(self.config.get("walkaway_min_seconds", 15.0))
 
         for zone in zones:
-            if zone.get("type") != "queue":
+            if zone.get("type") != "queue" or any(z.get("type") == "service" for z in zones):
                 continue
             zid = zone.get("id")
             poly = zone.get("polygon_json") or []
@@ -509,6 +512,7 @@ class AnalyzerPipeline:
             DwellLoiteringAnalyzer(cfg.get("dwell_loitering")),
             CameraHealthAnalyzer(cfg.get("camera_health")),
             VehicleGateAnalyzer(cfg.get("vehicle_gate")),
+            ServiceFlowAnalyzer(),
         ]
         exp_map = {
             "fire_smoke": ExperimentalFireSmokeAnalyzer(cfg.get("fire_smoke")),
@@ -531,8 +535,13 @@ class AnalyzerPipeline:
         ts = float(now if now is not None else time.time())
         ctx = {"now": ts}
         emitted: list[dict[str, Any]] = []
+        health_invalid = False
         for analyzer in self.analyzers:
+            if analyzer.name == "service_flow" and health_invalid:
+                continue
             candidates = analyzer.analyze(frame, detections, tracks, zones, ctx)
+            if analyzer.name == "camera_health":
+                health_invalid = any(e["event_type"] in {"camera_dark_blocked", "camera_blurred", "camera_moved"} for e in candidates)
             for ev in candidates:
                 ck = ev.get("cooldown_key") or ev["event_type"]
                 last = self._last_fired.get(ck)

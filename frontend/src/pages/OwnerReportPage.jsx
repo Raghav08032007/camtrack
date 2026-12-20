@@ -1,3 +1,4 @@
+import ProtectedMedia from "../components/ProtectedMedia.jsx";
 import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api.js";
@@ -172,7 +173,7 @@ export default function OwnerReportPage() {
                 {copilotRes.matched_events.slice(0, 3).map((m) => (
                   <div key={m.id} className="rounded-xl border border-slate-200 bg-white p-2">
                     {m.snapshot_url && (
-                      <img src={m.snapshot_url} alt={m.type} className="mb-1.5 aspect-video w-full rounded-lg object-cover" />
+                      <ProtectedMedia url={m.snapshot_url} alt={m.type} className="mb-1.5 aspect-video w-full rounded-lg object-cover" />
                     )}
                     <p className="font-bold text-slate-800">{m.camera_name} · {m.type}</p>
                   </div>

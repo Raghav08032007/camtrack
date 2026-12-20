@@ -1,3 +1,4 @@
+import ProtectedMedia from "../components/ProtectedMedia.jsx";
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api.js";
@@ -36,7 +37,7 @@ export default function EventsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-extrabold text-slate-900">Event Timeline</h2>
-          <p className="text-sm text-slate-500">Filter detections, replay 15s clips, and rate 👍/👎 accuracy.</p>
+          <p className="text-sm text-slate-500">Filter detections, replay recorded clips, and rate 👍/👎 accuracy.</p>
         </div>
         {precisionData && (
           <div className="glass-panel rounded-2xl border border-emerald-200 px-4 py-2 text-xs">
@@ -110,7 +111,7 @@ export default function EventsPage() {
             <div key={evt.id} className="glass-panel card-3d flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200">
               <div className="relative aspect-video bg-slate-900">
                 {evt.snapshot_url ? (
-                  <img src={evt.snapshot_url} alt={evt.type} className="h-full w-full object-cover" />
+                  <ProtectedMedia url={evt.snapshot_url} alt={evt.type} className="h-full w-full object-cover" />
                 ) : (
                   <div className="flex h-full items-center justify-center text-xs text-slate-400">No Snapshot</div>
                 )}
@@ -130,7 +131,7 @@ export default function EventsPage() {
                     onClick={() => setActiveClipUrl(evt.clip_url)}
                     className="btn-3d w-full rounded-xl bg-indigo-50 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
                   >
-                    ▶ Play 15s Clip
+                    ▶ Play clip
                   </button>
                 )}
 
@@ -179,12 +180,12 @@ export default function EventsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
           <div className="w-full max-w-2xl rounded-3xl bg-white p-4 shadow-2xl space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-slate-900">15-Second Event Clip</h3>
+              <h3 className="text-sm font-extrabold text-slate-900">Event clip</h3>
               <button onClick={() => setActiveClipUrl("")} className="text-xs font-bold text-slate-500">
                 Close
               </button>
             </div>
-            <video src={activeClipUrl} controls autoPlay className="aspect-video w-full rounded-2xl bg-black" />
+            <ProtectedMedia video url={activeClipUrl} controls autoPlay className="aspect-video w-full rounded-2xl bg-black" />
           </div>
         </div>
       )}

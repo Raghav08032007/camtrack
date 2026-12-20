@@ -162,6 +162,12 @@ export default function ZoneEditorPage() {
               <option value="intrusion">Intrusion (Polygon)</option>
               <option value="line">Line Crossing (2 Points)</option>
               <option value="count">Occupancy Count (Polygon)</option>
+              <option value="queue">Service Flow: Waiting Area</option>
+              <option value="service">Service Flow: Guest Service Area</option>
+              <option value="exit">Service Flow: Exit Area</option>
+              <option value="counter">Service Flow: Staff-side Counter</option>
+              <option value="dwell">Dwell Area</option>
+              <option value="gate">Vehicle Gate</option>
             </select>
             <div className="flex gap-2">
               <button

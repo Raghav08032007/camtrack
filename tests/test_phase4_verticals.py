@@ -23,7 +23,9 @@ def test_phase4_vertical_packs_and_privacy_isolation(client):
     q_data = q_res.get_json()
     assert q_data["queue_metrics"]["walkaway_count"] == 2
     assert q_data["queue_metrics"]["estimated_lost_rupees"] == 500
-    assert client.get(q_data["event"]["snapshot_url"]).status_code == 200
+    assert client.get(q_data["event"]["snapshot_url"]).status_code == 401
+    assert client.get(q_data["event"]["snapshot_url"], headers=hdr_a).status_code == 200
+    assert client.get(q_data["event"]["snapshot_url"], headers=hdr_b).status_code == 404
 
     # 2. Factory PPE Safety Check (missing -> ppe_violation, present -> safety_ok)
     s_fail = client.post(

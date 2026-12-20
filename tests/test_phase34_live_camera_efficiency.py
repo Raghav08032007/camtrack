@@ -52,7 +52,7 @@ def test_live_workforce_frame_onnx_and_detections_override(app_and_client):
     assert d2["live_efficiency_score"] < 92.0
 
 
-def test_camera_linked_owner_watch_job_emits_event(app_and_client):
+def test_camera_linked_retired_watch_job_never_fabricates_event(app_and_client):
     app, client = app_and_client
     from backend.app.models import Event
     from backend.app.scheduler import evaluate_owner_watches_job
@@ -77,9 +77,8 @@ def test_camera_linked_owner_watch_job_emits_event(app_and_client):
     assert w.status_code == 201
 
     noted = evaluate_owner_watches_job(app)
-    assert noted >= 1
+    assert noted == 0
 
     with app.app_context():
         ev = Event.query.filter_by(type="owner_watch_alert").first()
-        assert ev is not None
-        assert ev.meta_json.get("watch_id") is not None
+        assert ev is None

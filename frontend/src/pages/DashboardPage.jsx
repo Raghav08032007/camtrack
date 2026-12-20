@@ -1,3 +1,4 @@
+import ProtectedMedia from "../components/ProtectedMedia.jsx";
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -49,13 +50,14 @@ export default function DashboardPage() {
     d.cameras_total === 0
       ? { label: "Connect your first camera (< 15 min)", to: "/cameras/new", cta: "+ Add First Camera" }
       : d.cameras_offline > 0
-      ? { label: `${d.cameras_offline} camera(s) offline — check power, RTSP URL, or edge agent`, to: "/sites", cta: "Fix Offline Cameras" }
-      : d.high_severity_today > 0
-      ? { label: `Review ${d.high_severity_today} high-severity event(s) and give thumbs feedback`, to: "/events", cta: "Review High-Risk Events" }
-      : { label: "All connected cameras online. View today's owner report.", to: "/reports", cta: "Open Owner Report" };
+        ? { label: `${d.cameras_offline} camera(s) offline — check power, RTSP URL, or edge agent`, to: "/sites", cta: "Fix Offline Cameras" }
+        : d.high_severity_today > 0
+          ? { label: `Review ${d.high_severity_today} high-severity event(s) and give thumbs feedback`, to: "/events", cta: "Review High-Risk Events" }
+          : { label: "All connected cameras online. View today's owner report.", to: "/reports", cta: "Open Owner Report" };
 
   return (
     <div className="space-y-6">
+      <Link to="/monitor" className="block rounded-2xl border border-indigo-200 bg-indigo-50 p-4 font-semibold text-indigo-800">Configure live business monitoring →</Link>
       {/* Owner-First 3-Question Summary */}
       <section aria-label="Owner Daily Summary" className="grid gap-4 md:grid-cols-3">
         <div className="rounded-2xl border border-indigo-200 bg-white/90 p-5 shadow-sm">
@@ -151,8 +153,8 @@ export default function DashboardPage() {
             {d.recent_events.map((evt) => (
               <article key={evt.id} className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
                 {evt.snapshot_url && (
-                  <img
-                    src={evt.snapshot_url}
+                  <ProtectedMedia
+                    url={evt.snapshot_url}
                     alt={`${evt.type} snapshot from ${evt.camera_name || "camera"}`}
                     className="mb-2.5 aspect-video w-full rounded-xl bg-slate-900 object-cover"
                   />

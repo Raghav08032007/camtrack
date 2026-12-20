@@ -163,7 +163,7 @@ features:
     backend_prefix: /api/restaurant
     frontend_route: /restaurant
     test_evidence: tests/test_phase18_restaurant_cockpit.py
-    known_limits: Hygiene/packing checks need real camera analyzer wiring or manual/POS inputs.
+    known_limits: Restaurant UI now uses operational service monitor. Legacy hygiene/packing endpoints still require site validation and manual/POS inputs.
 
   - id: industrial_cockpit
     name: Industrial & Warehouse Cockpit
@@ -265,3 +265,14 @@ features:
     frontend_route: null
     test_evidence: null
     known_limits: Excluded by privacy/scope policy (no face recognition, emotion/suspicion scoring, or cross-camera re-ID).
+
+  - id: operational_service_monitor
+    name: Owner-configurable service flow monitoring
+    vertical: core
+    input_needed: calibrated single-camera queue, service and exit zones plus ONNX detector
+    input_source: edge_tracker
+    status: EXPERIMENTAL
+    backend_prefix: /api/operational
+    frontend_route: /monitor
+    test_evidence: tests/test_operational_monitor.py
+    known_limits: Single-camera anonymous journey estimates; needs consented site validation, POS/KDS and CRM for transaction and repeat-customer metrics.

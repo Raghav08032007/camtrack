@@ -15,7 +15,6 @@ from backend.app.efficiency_routes import efficiency_bp
 from backend.app.enterprise_routes import enterprise_bp
 from backend.app.extensions import db, jwt, migrate, scheduler as bg_scheduler
 from backend.app.farming40_routes import farming40_bp
-from backend.app.farming40_routes import farming40_bp
 from backend.app.industrial30_routes import industrial30_bp
 from backend.app.industrial_routes import industrial_bp
 from backend.app.mfa_routes import mfa_bp
@@ -27,8 +26,8 @@ from backend.app.partner_routes import partner_bp
 from backend.app.report_routes import reports_bp
 from backend.app.retail30_routes import retail30_bp
 from backend.app.routes import api_bp
-from backend.app.scheduler import evaluate_owner_watches_job, mark_stale_cameras_offline
-from backend.app.farming40_routes import farming40_bp
+from backend.app.scheduler import mark_stale_cameras_offline
+from backend.app.operational_routes import operational_bp
 from backend.app.services30_routes import services30_bp
 from backend.app.services_routes import services_bp
 from backend.app.storage import LocalStorageBackend
@@ -71,6 +70,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(verticals_bp)
     app.register_blueprint(ops_bp)
     app.register_blueprint(owner_watch_bp)
+    app.register_blueprint(operational_bp)
     app.register_blueprint(partner_bp)
     app.register_blueprint(billing_bp)
     app.register_blueprint(enterprise_bp)
@@ -128,6 +128,16 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
                 }), 403
         return None
 
+    @app.before_request
+    def _reject_production_simulation():
+        from flask import jsonify, request
+        if app.config.get("TESTING", False) or not request.path.startswith("/api/"):
+            return None
+        body = request.get_json(silent=True) if request.is_json else None
+        if isinstance(body, dict) and any(str(key).startswith("simulate_") and value is True for key, value in body.items()):
+            return jsonify({"error": "Simulated analytics are disabled outside test mode; use live monitoring", "reason_code": "SIMULATION_DISABLED"}), 403
+        return None
+
     @app.after_request
     def _add_security_headers(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -153,14 +163,6 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             trigger="interval",
             seconds=30,
             id="offline_camera_sweeper",
-            replace_existing=True,
-        )
-        bg_scheduler.add_job(
-            func=evaluate_owner_watches_job,
-            args=[app],
-            trigger="interval",
-            seconds=60,
-            id="owner_watch_evaluator",
             replace_existing=True,
         )
         bg_scheduler.start()
