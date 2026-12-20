@@ -10,6 +10,7 @@ from backend.app.operational_logic import (
     correlate_orders_with_observations,
     live_flow,
     propose_rule_from_text,
+    suggest_rule_tuning,
     valid_number,
 )
 
@@ -220,4 +221,43 @@ def order_counter_correlation():
     result = correlate_orders_with_observations(orders, observations, tolerance_seconds=tolerance)
     result.update({"camera_id": camera.id, "site_id": camera.site_id, "window_hours": hours})
     return jsonify(result)
+
+
+@operational_bp.route("/rules/tuning", methods=["GET"])
+@jwt_required()
+def rule_tuning_suggestions():
+    """Return real feedback counts and tuning suggestions for operational rules on a camera."""
+    raw_cam = request.args.get("camera_id")
+    query = OperationalRule.query.filter_by(organization_id=org_id())
+    if raw_cam is not None and raw_cam != "":
+        try:
+            camera_id = int(raw_cam)
+        except (TypeError, ValueError):
+            return jsonify({"error": "Valid camera_id required"}), 400
+        Camera.query.filter_by(id=camera_id, organization_id=org_id()).first_or_404()
+        query = query.filter_by(camera_id=camera_id)
+
+    rules = query.order_by(OperationalRule.id.desc()).all()
+    if not rules:
+        return jsonify({"suggestions": []})
+
+    since = utcnow() - timedelta(days=30)
+    alerts = (
+        Event.query.filter(
+            Event.organization_id == org_id(),
+            Event.type == "ops_watch_alert",
+            Event.occurred_at >= since,
+        )
+        .order_by(Event.occurred_at.desc())
+        .limit(2000)
+        .all()
+    )
+    by_rule: dict[int, list] = {}
+    for ev in alerts:
+        rid = (ev.meta_json or {}).get("rule_id")
+        if rid is not None:
+            by_rule.setdefault(int(rid), []).append(ev)
+
+    return jsonify({"suggestions": [suggest_rule_tuning(r, by_rule.get(r.id, [])) for r in rules]})
+
 

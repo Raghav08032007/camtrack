@@ -190,3 +190,52 @@ def correlate_orders_with_observations(orders: list, observations: list, toleran
         "note": "Correlation matches POS/KDS timestamps against anonymous counter-zone presence for human review; it does not identify individual staff.",
     }
 
+
+def suggest_rule_tuning(rule: OperationalRule, feedback_events: list) -> dict:
+    """Compute real feedback counts for a rule and suggest conservative threshold/cooldown tuning."""
+    meta = METRICS.get(rule.metric, {"min": 1, "max": 86400, "unit": "units", "label": rule.metric})
+    useful = 0
+    false_alarm = 0
+    unrated = 0
+    for ev in feedback_events:
+        fb = (getattr(ev, "feedback", None) or "").strip().lower()
+        if fb in ("useful", "tp", "up", "true_positive", "real"):
+            useful += 1
+        elif fb in ("false_alarm", "fp", "down", "false_positive", "noise"):
+            false_alarm += 1
+        else:
+            unrated += 1
+
+    rated = useful + false_alarm
+    false_rate = round((false_alarm / rated) * 100.0, 1) if rated > 0 else None
+    suggested_threshold = rule.threshold
+    suggested_cooldown = rule.cooldown_seconds
+    action = "keep"
+    reason = "Insufficient rated alerts yet. Mark alerts as useful or false alarm to unlock tuning suggestions."
+
+    if rated >= 2 and false_rate is not None and false_rate >= 50.0:
+        bumped = max(rule.threshold + 1, int(round(rule.threshold * 1.25)))
+        suggested_threshold = min(meta["max"], bumped)
+        suggested_cooldown = min(86400, max(rule.cooldown_seconds, rule.cooldown_seconds * 2))
+        action = "relax"
+        reason = f"{false_alarm}/{rated} rated alerts ({false_rate}%) were marked false alarms. Consider raising the threshold or cooldown."
+    elif rated >= 2:
+        action = "keep"
+        reason = f"{useful}/{rated} rated alerts were marked useful ({false_rate}% false alarm rate). Current settings are performing well."
+
+    return {
+        "rule_id": rule.id,
+        "camera_id": rule.camera_id,
+        "metric": rule.metric,
+        "metric_label": meta["label"],
+        "unit": meta["unit"],
+        "current_threshold": rule.threshold,
+        "current_cooldown_seconds": rule.cooldown_seconds,
+        "suggested_threshold": suggested_threshold,
+        "suggested_cooldown_seconds": suggested_cooldown,
+        "action": action,
+        "reason": reason,
+        "feedback": {"useful": useful, "false_alarm": false_alarm, "unrated": unrated, "false_alarm_pct": false_rate},
+    }
+
+

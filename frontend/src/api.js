@@ -55,6 +55,7 @@ export const api = {
   operationalCorrelation: (cameraId, hours = 24) => request(`/operational/correlation?camera_id=${cameraId}&hours=${hours}`),
   importDeliveredOrders: (payload) => request("/operational/orders/import", {method: "POST", body: JSON.stringify(payload)}),
   operationalRules: () => request("/operational/rules"),
+  operationalRuleTuning: (cameraId) => request(`/operational/rules/tuning${cameraId ? `?camera_id=${cameraId}` : ""}`),
   proposeOperationalRule: (requirement) => request("/operational/rules/propose", {method: "POST", body: JSON.stringify({ requirement })}),
   createOperationalRule: (payload) => request("/operational/rules", {method: "POST", body: JSON.stringify(payload)}),
   deleteOperationalRule: (id) => request(`/operational/rules/${id}`, {method: "DELETE"}),

@@ -3,6 +3,7 @@
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, jwt_required
 
+from backend.app.extensions import db
 from backend.app.models import Camera, Event, Organization, Site
 from edge_core.farming40_pack import (
     build_farming_highlights,
@@ -59,7 +60,7 @@ def _org_id() -> int:
 def farming_command_center():
     org_id = _org_id()
     lang = request.args.get("lang", "en")
-    org = Organization.query.get(org_id)
+    org = db.session.get(Organization, org_id)
     cams = Camera.query.filter_by(organization_id=org_id).all()
     online = sum(1 for c in cams if c.status == "online")
     events_24h = Event.query.filter_by(organization_id=org_id).count()
@@ -336,7 +337,7 @@ def f40_tractor_fuel():
 @farming40_bp.get("/summary/morning-brief")
 @jwt_required()
 def f40_morning_brief():
-    org = Organization.query.get(_org_id())
+    org = db.session.get(Organization, _org_id())
     lang = request.args.get("lang", "en")
     alerts = Event.query.filter_by(organization_id=_org_id()).count()
     return jsonify(build_farming_morning_brief(org.name if org else "Smart Farm", lang, alerts))
