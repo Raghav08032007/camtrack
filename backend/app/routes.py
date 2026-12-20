@@ -750,6 +750,71 @@ def save_alert_settings():
     return jsonify({"organization": org.to_dict() if org else None, "channel": ch.to_dict()})
 
 
+@api_bp.post("/settings/alerts/web-push")
+@jwt_required()
+def subscribe_web_push():
+    """Register or update a browser Web Push subscription for the organization."""
+    org_id = _org_id()
+    payload = request.get_json(silent=True) or {}
+    endpoint = (payload.get("endpoint") or "").strip()
+    if not endpoint.startswith("https://"):
+        return jsonify({"error": "Valid HTTPS push endpoint required"}), 400
+    ch = AlertChannel.query.filter_by(organization_id=org_id, type="web_push").first()
+    if not ch:
+        ch = AlertChannel(organization_id=org_id, type="web_push", config_json={})
+        db.session.add(ch)
+    ch.config_json = {
+        "endpoint": endpoint[:500],
+        "keys": payload.get("keys") if isinstance(payload.get("keys"), dict) else {},
+    }
+    ch.enabled = True
+    _audit("SUBSCRIBE_WEB_PUSH", "Registered Web Push notification endpoint")
+    db.session.commit()
+    return jsonify({"subscribed": True, "channel": ch.to_dict()}), 201
+
+
+@api_bp.delete("/settings/alerts/web-push")
+@jwt_required()
+def unsubscribe_web_push():
+    """Disable Web Push notifications for the organization."""
+    org_id = _org_id()
+    ch = AlertChannel.query.filter_by(organization_id=org_id, type="web_push").first()
+    if ch:
+        ch.enabled = False
+        _audit("UNSUBSCRIBE_WEB_PUSH", "Disabled Web Push notifications")
+        db.session.commit()
+    return jsonify({"subscribed": False})
+
+
+@api_bp.post("/settings/alerts/test-telegram")
+@jwt_required()
+def test_telegram_alert():
+    """Send a test Telegram message using the organization's saved bot token and chat_id."""
+    import json
+    from urllib import request as urlrequest
+
+    org_id = _org_id()
+    ch = AlertChannel.query.filter_by(organization_id=org_id, type="telegram", enabled=True).first()
+    cfg = (ch.config_json or {}) if ch else {}
+    chat_id = (cfg.get("chat_id") or "").strip()
+    enc_tok = cfg.get("bot_token_encrypted") or ""
+    if not ch or not chat_id or not enc_tok:
+        return jsonify({"sent": False, "detail": "Save an enabled Telegram Bot Token and Chat ID first."}), 400
+    try:
+        token = decrypt_secret(enc_tok, current_app.config["FERNET_KEY"])
+        body = json.dumps({"chat_id": chat_id, "text": "CamTrack AI: Test alert from Settings."}).encode("utf-8")
+        req = urlrequest.Request(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlrequest.urlopen(req, timeout=5.0) as resp:
+            return jsonify({"sent": True, "status": resp.status})
+    except Exception as exc:
+        return jsonify({"sent": False, "detail": str(exc)}), 502
+
+
 @api_bp.get("/audit-logs")
 @jwt_required()
 def list_audit_logs():

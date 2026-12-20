@@ -27,7 +27,8 @@ def test_dpdp_whatsapp_and_razorpay_endpoints(client):
     assert "Prod Mart" in dpdp.get_json()["signage_text"]
 
     wa = client.post("/api/integrations/whatsapp-send", headers=hdr, json={"to": "919999999999", "message": "Test"})
-    assert wa.status_code == 400
+    assert wa.status_code == 403
+    assert wa.get_json()["feature_enabled"] is False
     assert wa.get_json()["configured"] is False
 
     rz = client.post("/api/billing/create-order", headers=hdr, json={"plan_id": "growth", "cameras": 3})

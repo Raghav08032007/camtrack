@@ -2,6 +2,8 @@
 
 import base64
 from datetime import datetime, timezone
+import hashlib
+import hmac
 import json
 import os
 from urllib import request as urlrequest
@@ -10,7 +12,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, jwt_required
 
 from backend.app.extensions import db
-from backend.app.models import Camera, Event, Organization
+from backend.app.models import AlertChannel, AuditLog, Camera, Event, Organization
 
 billing_bp = Blueprint("billing", __name__, url_prefix="/api")
 
@@ -52,7 +54,17 @@ def dpdp_compliance_pack():
 @billing_bp.post("/integrations/whatsapp-send")
 @jwt_required()
 def send_whatsapp_template():
-    """Send a WhatsApp Business Cloud API utility message if credentials are configured."""
+    """Send a WhatsApp Business Cloud API utility message when feature-flagged and configured."""
+    if os.getenv("ENABLE_WHATSAPP_CLOUD_API", "false").lower() != "true":
+        return jsonify(
+            {
+                "sent": False,
+                "feature_enabled": False,
+                "configured": False,
+                "detail": "WhatsApp Cloud API is disabled by default. Set ENABLE_WHATSAPP_CLOUD_API=true alongside WHATSAPP_TOKEN and WHATSAPP_PHONE_ID (see docs/INTEGRATIONS_SETUP.md).",
+            }
+        ), 403
+
     payload = request.get_json(silent=True) or {}
     to_number = (payload.get("to") or "").strip()
     message_text = (payload.get("message") or "").strip()
@@ -65,6 +77,7 @@ def send_whatsapp_template():
         return jsonify(
             {
                 "sent": False,
+                "feature_enabled": True,
                 "configured": False,
                 "detail": "Set WHATSAPP_TOKEN and WHATSAPP_PHONE_ID in .env to enable live WhatsApp Cloud API delivery.",
             }
@@ -181,3 +194,73 @@ def whatsapp_camera_bot():
         "events_count": len(events),
         "high_severity": high,
     })
+
+
+@billing_bp.get("/integrations/status")
+@jwt_required()
+def integrations_status():
+    """Return non-secret readiness status for notifications and billing integrations."""
+    oid = _org_id()
+    org = db.session.get(Organization, oid)
+    tg = AlertChannel.query.filter_by(organization_id=oid, type="telegram", enabled=True).first()
+    wp = AlertChannel.query.filter_by(organization_id=oid, type="web_push", enabled=True).first()
+    return jsonify(
+        {
+            "telegram": {"enabled": tg is not None},
+            "web_push": {"enabled": wp is not None},
+            "whatsapp": {
+                "feature_enabled": os.getenv("ENABLE_WHATSAPP_CLOUD_API", "false").lower() == "true",
+                "credentials_configured": bool(os.getenv("WHATSAPP_TOKEN") and os.getenv("WHATSAPP_PHONE_ID")),
+            },
+            "razorpay": {
+                "credentials_configured": bool(os.getenv("RAZORPAY_KEY_ID") and os.getenv("RAZORPAY_KEY_SECRET")),
+                "webhook_secret_configured": bool(os.getenv("RAZORPAY_WEBHOOK_SECRET")),
+                "subscription_tier": org.subscription_tier if org else "starter",
+            },
+        }
+    )
+
+
+@billing_bp.post("/billing/razorpay/webhook")
+def razorpay_webhook():
+    """Verify HMAC-SHA256 Razorpay webhook signature and sync organization subscription tier."""
+    secret = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
+    if not secret:
+        return jsonify({"error": "RAZORPAY_WEBHOOK_SECRET is not configured"}), 503
+
+    provided_sig = (request.headers.get("X-Razorpay-Signature") or "").strip()
+    raw_body = request.get_data()
+    expected_sig = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    if not provided_sig or not hmac.compare_digest(expected_sig, provided_sig):
+        return jsonify({"error": "Invalid Razorpay webhook signature"}), 401
+
+    payload = request.get_json(silent=True) or {}
+    event_name = (payload.get("event") or "").strip()
+    sub_entity = (payload.get("payload") or {}).get("subscription", {}).get("entity", {})
+    pay_entity = (payload.get("payload") or {}).get("payment", {}).get("entity", {})
+    notes = sub_entity.get("notes") or pay_entity.get("notes") or {}
+
+    try:
+        target_org_id = int(notes.get("organization_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Missing or invalid notes.organization_id"}), 400
+
+    org = db.session.get(Organization, target_org_id)
+    if org is None:
+        return jsonify({"error": "Organization not found"}), 404
+
+    plan_id = str(notes.get("plan_id") or "growth").strip().lower()
+    if event_name in ("subscription.activated", "subscription.charged", "payment.captured"):
+        org.subscription_tier = plan_id if plan_id in ("starter", "growth", "chain", "professional") else "growth"
+    elif event_name in ("subscription.cancelled", "subscription.halted"):
+        org.subscription_tier = "free"
+
+    db.session.add(
+        AuditLog(
+            organization_id=org.id,
+            action="RAZORPAY_WEBHOOK",
+            detail=f"event={event_name} tier={org.subscription_tier}",
+        )
+    )
+    db.session.commit()
+    return jsonify({"ok": True, "event": event_name, "organization_id": org.id, "subscription_tier": org.subscription_tier})

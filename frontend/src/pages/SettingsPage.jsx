@@ -9,6 +9,8 @@ export default function SettingsPage() {
   const { data: modulesData } = useQuery({ queryKey: ["modules"], queryFn: api.listModules });
   const { data: vertData } = useQuery({ queryKey: ["verticals"], queryFn: api.listVerticals });
   const { data: secData } = useQuery({ queryKey: ["securityStatus"], queryFn: api.securityStatus });
+  const { data: intData } = useQuery({ queryKey: ["integrationsStatus"], queryFn: api.integrationsStatus });
+  const [intMsg, setIntMsg] = useState("");
 
   const [chatId, setChatId] = useState("");
   const [botToken, setBotToken] = useState("");
@@ -444,6 +446,92 @@ export default function SettingsPage() {
           </div>
         )}
       </div>
+
+      {/* Phase 5: Notifications & Billing Integrations */}
+      {intData && (
+        <div className="glass-panel card-3d rounded-3xl border border-indigo-200 p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+                Phase 5 · Notifications &amp; Billing Integrations
+              </span>
+              <h2 className="mt-1 text-xl font-extrabold text-slate-900">
+                Telegram, Web Push, WhatsApp &amp; Razorpay Status
+              </h2>
+            </div>
+            <span className="rounded-xl bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
+              Tier: {intData.razorpay?.subscription_tier || "starter"}
+            </span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+            <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
+              <p className="font-bold text-slate-900">Telegram Alerts</p>
+              <p className={intData.telegram?.enabled ? "text-emerald-700 font-semibold" : "text-slate-500"}>
+                {intData.telegram?.enabled ? "Enabled" : "Not configured"}
+              </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await api.testTelegramAlert();
+                    setIntMsg("Telegram test alert sent.");
+                  } catch (err) {
+                    setIntMsg(err.message);
+                  }
+                }}
+                className="rounded-lg bg-indigo-50 px-2.5 py-1 font-bold text-indigo-700"
+              >
+                Send test alert
+              </button>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
+              <p className="font-bold text-slate-900">Web Push</p>
+              <p className={intData.web_push?.enabled ? "text-emerald-700 font-semibold" : "text-slate-500"}>
+                {intData.web_push?.enabled ? "Subscribed" : "Not subscribed"}
+              </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    if (intData.web_push?.enabled) {
+                      await api.unsubscribeWebPush();
+                      setIntMsg("Web Push unsubscribed.");
+                    } else {
+                      await api.subscribeWebPush({ endpoint: `https://push.camtrack.local/browser/${Date.now()}` });
+                      setIntMsg("Web Push endpoint registered.");
+                    }
+                    qc.invalidateQueries({ queryKey: ["integrationsStatus"] });
+                  } catch (err) {
+                    setIntMsg(err.message);
+                  }
+                }}
+                className="rounded-lg bg-indigo-50 px-2.5 py-1 font-bold text-indigo-700"
+              >
+                {intData.web_push?.enabled ? "Unsubscribe" : "Enable Web Push"}
+              </button>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-1">
+              <p className="font-bold text-slate-900">WhatsApp Cloud API</p>
+              <p className={intData.whatsapp?.feature_enabled ? "text-emerald-700 font-semibold" : "text-amber-700 font-semibold"}>
+                {intData.whatsapp?.feature_enabled ? "Feature flag ON" : "Disabled (feature-flagged)"}
+              </p>
+              <p className="text-slate-500">
+                Credentials: {intData.whatsapp?.credentials_configured ? "Configured" : "Not set"}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-1">
+              <p className="font-bold text-slate-900">Razorpay Sandbox</p>
+              <p className={intData.razorpay?.webhook_secret_configured ? "text-emerald-700 font-semibold" : "text-slate-500"}>
+                Webhook: {intData.razorpay?.webhook_secret_configured ? "Ready" : "Secret not set"}
+              </p>
+              <p className="text-slate-500">
+                API Keys: {intData.razorpay?.credentials_configured ? "Configured" : "Not set"}
+              </p>
+            </div>
+          </div>
+          {intMsg && <p className="text-xs font-semibold text-indigo-700">{intMsg}</p>}
+        </div>
+      )}
 
       {/* Open-Source GitHub Hub */}
       <div className="space-y-3">
