@@ -21,15 +21,28 @@ export default function OperationalMonitorPage() {
   const cameras = cams?.cameras || [];
   const selected = camera || cameras[0]?.id || "";
   const {data: summary, error: summaryError, isFetching} = useQuery({queryKey:["operational-summary",selected], queryFn:()=>api.operationalSummary(selected),enabled:!!selected,refetchInterval:10000});
-  const save = useMutation({mutationFn: api.createOperationalRule, onSuccess:()=>{setRequirement("");qc.invalidateQueries({queryKey:["operational-rules"]});}});
-  const importOrders = useMutation({mutationFn:api.importDeliveredOrders,onSuccess:()=>qc.invalidateQueries({queryKey:["operational-summary"]})});
+  const {data: correlation} = useQuery({queryKey:["operational-correlation",selected], queryFn:()=>api.operationalCorrelation(selected),enabled:!!selected,refetchInterval:15000});
+  const [proposalMsg, setProposalMsg] = useState("");
+  const save = useMutation({mutationFn: api.createOperationalRule, onSuccess:()=>{setRequirement("");setProposalMsg("");qc.invalidateQueries({queryKey:["operational-rules"]});}});
+  const propose = useMutation({
+    mutationFn: () => api.proposeOperationalRule(requirement),
+    onSuccess: (p) => {
+      if (p.supported) {
+        setMetric(p.metric);
+        setThreshold(p.threshold);
+        setCooldown(p.cooldown_seconds || 300);
+        setProposalMsg(`Mapped to ${p.metric_label} ≥ ${p.threshold} ${p.unit}`);
+      }
+    },
+  });
+  const importOrders = useMutation({mutationFn:api.importDeliveredOrders,onSuccess:()=>{qc.invalidateQueries({queryKey:["operational-summary"]});qc.invalidateQueries({queryKey:["operational-correlation"]});}});
   const remove = useMutation({mutationFn: api.deleteOperationalRule,onSuccess:()=>qc.invalidateQueries({queryKey:["operational-rules"]})});
   const latest = summary?.latest;
   const zones = summary?.zone_types || [];
   const ready = ["queue","service","exit"].every(t=>zones.filter(z=>z===t).length===1);
   const business = me?.organization?.business_type;
   const metrics = config?.metrics || {};
-  const error = camError || configError || summaryError || save.error || remove.error || importOrders.error;
+  const error = camError || configError || summaryError || save.error || propose.error || remove.error || importOrders.error;
   return <div className="space-y-6">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div><p className="text-xs font-semibold text-indigo-700">{options[business] || "Business operations"}</p><h2 className="text-3xl font-extrabold text-slate-900">Live service monitor</h2><p className="mt-1 text-sm text-slate-600">Anonymous service-flow observations, measurable owner requirements and rule alerts.</p></div>
@@ -50,10 +63,17 @@ export default function OperationalMonitorPage() {
       <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-600">Delivered orders in imported records</p><p className="text-2xl font-bold">{display(summary?.orders_delivered)}</p></div><div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-600">Average accepted → delivered</p><p className="text-2xl font-bold">{display(summary?.order_delivery_seconds," s")}</p></div></div>
       <p className="text-xs text-slate-600">{summary?.pos_last_import_at?`CSV last imported: ${new Date(summary.pos_last_import_at).toLocaleString()} (not a live POS connection)`:"No order records imported."} Import a POS/KDS export with columns <code>order_id,accepted_at,delivered_at</code> and ISO timestamps including time zones. No customer names needed.</p>
       <div className="flex flex-wrap gap-3 items-center"><input type="file" accept=".csv,text/csv" aria-label="Order CSV" onChange={e=>setOrderFile(e.target.files?.[0]||null)} className="text-sm"/><button className="rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-40" disabled={!orderFile||!summary?.site_id||importOrders.isPending} onClick={async()=>{const csv_text=await orderFile.text();importOrders.mutate({site_id:summary.site_id,csv_text});}}>Import order records</button>{importOrders.data&&<span className="text-xs font-semibold text-emerald-700">{importOrders.data.imported_orders} records imported</span>}</div>
+      {correlation && <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-bold text-slate-900">POS/KDS Order vs. Counter Activity Correlation</h4><span className="text-xs text-slate-500">Tolerance ±{correlation.tolerance_seconds}s · {correlation.window_hours}h</span></div>
+        <div className="grid gap-3 sm:grid-cols-3 text-xs"><div className="rounded-lg bg-white p-2.5 border border-slate-200"><span className="text-slate-500">Total orders</span><p className="text-lg font-bold text-slate-900">{correlation.total_orders}</p></div><div className="rounded-lg bg-white p-2.5 border border-emerald-200"><span className="text-emerald-700">Counter-matched</span><p className="text-lg font-bold text-emerald-800">{correlation.matched_count}</p></div><div className="rounded-lg bg-white p-2.5 border border-amber-200"><span className="text-amber-700">Needs human review</span><p className="text-lg font-bold text-amber-800">{correlation.needs_review_count}</p></div></div>
+        <p className="text-xs text-slate-500">{correlation.note}</p>
+        {!!correlation.needs_review_orders?.length && <div className="space-y-1">{correlation.needs_review_orders.slice(0,5).map(o=><div key={o.order_id} className="flex justify-between text-xs rounded bg-amber-50 px-2.5 py-1.5 text-amber-900"><span>Order {o.order_id}</span><span>{new Date(o.delivered_at).toLocaleTimeString()} · counter: {o.counter_people ?? "no sample"}</span></div>)}</div>}
+      </div>}
     </section>
     <div className="grid gap-5 lg:grid-cols-2">
       <form className="glass-panel rounded-2xl p-5 space-y-3" onSubmit={e=>{e.preventDefault();save.mutate({camera_id:Number(selected),requirement,metric,threshold:Number(threshold),cooldown_seconds:Number(cooldown)});}}>
         <h3 className="font-bold">Owner requirement</h3><label className="block text-xs font-semibold">Business requirement<textarea className={field} maxLength={300} required value={requirement} onChange={e=>setRequirement(e.target.value)} placeholder="Alert me when customers wait longer than two minutes"/></label>
+        <div className="flex flex-wrap items-center gap-2"><button type="button" disabled={!requirement.trim() || propose.isPending} onClick={()=>propose.mutate()} className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800 disabled:opacity-40">Propose condition from text</button>{proposalMsg && <span className="text-xs font-semibold text-emerald-700">{proposalMsg}</span>}</div>
         <label className="block text-xs font-semibold">Measurable condition<select className={field} value={metric} onChange={e=>{setMetric(e.target.value);setThreshold(metrics[e.target.value]?.min || 1);}}>{Object.entries(metrics).map(([key,m])=><option value={key} key={key}>{m.label}</option>)}</select></label>
         <label className="block text-xs font-semibold">Threshold ({metrics[metric]?.unit || "units"}, at or above)<input className={field} type="number" min={metrics[metric]?.min} max={metrics[metric]?.max} required value={threshold} onChange={e=>setThreshold(e.target.value)}/></label>
         <label className="block text-xs font-semibold">Alert cooldown (seconds)<input className={field} type="number" min={30} max={86400} required value={cooldown} onChange={e=>setCooldown(e.target.value)}/></label>

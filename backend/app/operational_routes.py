@@ -4,7 +4,14 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, jwt_required
 from backend.app.extensions import db
 from backend.app.models import Camera, Event, OperationalRule, Zone, utcnow
-from backend.app.operational_logic import METRICS, FLOW_TYPES, live_flow, valid_number
+from backend.app.operational_logic import (
+    METRICS,
+    FLOW_TYPES,
+    correlate_orders_with_observations,
+    live_flow,
+    propose_rule_from_text,
+    valid_number,
+)
 
 operational_bp = Blueprint("operational", __name__, url_prefix="/api/operational")
 
@@ -154,3 +161,63 @@ def import_delivered_orders():
         record.accepted_at=accepted; record.delivered_at=delivered; record.imported_at=now
     db.session.commit()
     return jsonify({"imported_orders":len(records),"source":"owner_uploaded_pos_kds_csv","site_id":site.id}),201
+
+
+@operational_bp.route("/rules/propose", methods=["POST"])
+@jwt_required()
+def propose_rule():
+    if not can_manage():
+        return jsonify({"error": "Owner or manager required"}), 403
+    body = request.get_json(silent=True) or {}
+    requirement = body.get("requirement") if isinstance(body, dict) else ""
+    if not isinstance(requirement, str):
+        return jsonify({"error": "Requirement text required"}), 400
+    proposal = propose_rule_from_text(requirement)
+    if not proposal.get("supported"):
+        proposal["error"] = proposal.get("reason", "Unsupported requirement")
+        return jsonify(proposal), 422
+    return jsonify(proposal), 200
+
+
+@operational_bp.route("/correlation", methods=["GET"])
+@jwt_required()
+def order_counter_correlation():
+    from backend.app.models import DeliveredOrder
+    raw_cam = request.args.get("camera_id")
+    try:
+        camera_id = int(raw_cam)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Valid camera_id required"}), 400
+    camera = Camera.query.filter_by(id=camera_id, organization_id=org_id()).first_or_404()
+    try:
+        hours = max(1, min(168, int(request.args.get("hours", 24))))
+        tolerance = max(10, min(600, int(request.args.get("tolerance_seconds", 60))))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid hours or tolerance_seconds"}), 400
+
+    since = utcnow() - timedelta(hours=hours)
+    orders = (
+        DeliveredOrder.query.filter(
+            DeliveredOrder.organization_id == org_id(),
+            DeliveredOrder.site_id == camera.site_id,
+            DeliveredOrder.delivered_at >= since,
+        )
+        .order_by(DeliveredOrder.delivered_at.desc())
+        .limit(500)
+        .all()
+    )
+    observations = (
+        Event.query.filter(
+            Event.organization_id == org_id(),
+            Event.camera_id == camera.id,
+            Event.type == "service_observation",
+            Event.occurred_at >= since,
+        )
+        .order_by(Event.occurred_at.desc())
+        .limit(2000)
+        .all()
+    )
+    result = correlate_orders_with_observations(orders, observations, tolerance_seconds=tolerance)
+    result.update({"camera_id": camera.id, "site_id": camera.site_id, "window_hours": hours})
+    return jsonify(result)
+
