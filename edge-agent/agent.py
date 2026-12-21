@@ -9,6 +9,7 @@ import threading
 import time
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -220,7 +221,9 @@ class CameraWorker(threading.Thread):
 
 
 def run_agent(config_path: str) -> None:
-    with open(config_path, "r", encoding="utf-8") as fh:
+    cfg_file = Path(config_path).resolve()
+    cfg_dir = cfg_file.parent
+    with open(cfg_file, "r", encoding="utf-8") as fh:
         cfg = yaml.safe_load(fh)
 
     backend_url = cfg["backend_url"].rstrip("/")
@@ -229,14 +232,18 @@ def run_agent(config_path: str) -> None:
 
     det_cfg = cfg.get("detector") or {}
     if det_cfg.get("type") == "onnx" and det_cfg.get("onnx_model_path"):
+        raw_model_path = Path(det_cfg["onnx_model_path"])
+        resolved_model_path = raw_model_path if raw_model_path.is_absolute() else (cfg_dir / raw_model_path)
         detector = OnnxDetector(
-            model_path=det_cfg["onnx_model_path"],
+            model_path=str(resolved_model_path),
             conf_threshold=float(det_cfg.get("confidence_threshold", 0.45)),
         )
     else:
         raise ValueError("Configure an ONNX detector (detector.type: onnx, detector.onnx_model_path)")
 
-    queue_db = EventRetryQueue(cfg.get("queue_db_path", "edge_queue.db"))
+    raw_queue_path = Path(cfg.get("queue_db_path", "edge_queue.db"))
+    resolved_queue_path = raw_queue_path if raw_queue_path.is_absolute() else (cfg_dir / raw_queue_path)
+    queue_db = EventRetryQueue(str(resolved_queue_path))
 
     resp = requests.get(f"{backend_url}/api/edge/config", headers=headers, timeout=10)
     resp.raise_for_status()
@@ -304,7 +311,8 @@ def run_agent(config_path: str) -> None:
 
 
 if __name__ == "__main__":
+    default_cfg = str(Path(__file__).resolve().parent / "config.yaml")
     parser = argparse.ArgumentParser(description="CamTrack Edge Agent")
-    parser.add_argument("--config", default="config.yaml", help="Path to config.yaml")
+    parser.add_argument("--config", default=default_cfg, help="Path to config.yaml")
     args = parser.parse_args()
     run_agent(args.config)
