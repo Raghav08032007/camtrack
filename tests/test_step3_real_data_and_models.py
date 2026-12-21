@@ -1,6 +1,5 @@
 """Step 3: Real Consented Dataset Pipeline, Evaluation, Checksum Registry & Zero-Stub Inference Tests."""
 
-import json
 import tempfile
 from pathlib import Path
 import numpy as np
@@ -86,11 +85,3 @@ def test_model_registry_checksum_licence_and_disabled_gate():
         assert len(ok_entry["sha256"]) == 64
 
 
-def test_vertical_inference_has_zero_stub_detections():
-    from edge_core.vertical_training.vertical_inference import VerticalInferenceEngine
-
-    engine = VerticalInferenceEngine("retail")
-    frame = np.zeros((240, 320, 3), dtype=np.uint8)
-    out = engine.analyze_frame(frame)
-    assert out["vertical"] == "retail"
-    assert out["detections"] == []

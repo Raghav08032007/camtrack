@@ -5,51 +5,35 @@ import MarqueeTicker from "../components/MarqueeTicker.jsx";
 
 const LANDING_VERTICALS = [
   {
-    badge: "Business 1 · Retail & Showrooms",
-    title: "Stop Cash & Shelf Leakage",
-    desc: "Detect POS voids, sweethearting, concealment, queue walk-aways, and empty shelves in real time with Tally XML sync.",
+    badge: "Retail & showrooms",
+    title: "Queues, shelves and billing exceptions",
+    desc: "Queue walk-aways, empty-shelf flags and POS exceptions for human review. Uses your existing cameras.",
     image: "/images/retail-3d.jpg",
     accent: "from-indigo-600 to-violet-600",
     border: "border-indigo-200/80 hover:border-indigo-400",
   },
   {
-    badge: "Business 2 · Restaurants & Kitchens",
-    title: "Dispute-Proof Delivery & Hygiene",
-    desc: "Swiggy/Zomato packing video proof, FSSAI hairnet & glove checks, Petpooja void guard, and rider handover SLA alerts.",
+    badge: "Restaurants & kitchens",
+    title: "Rush hours, counters and handovers",
+    desc: "Staffed-counter time, rush-hour staffing, cold-store door and rider handover times, with clips on demand.",
     image: "/images/restaurant-3d.jpg",
     accent: "from-amber-500 to-rose-500",
     border: "border-amber-200/80 hover:border-amber-400",
   },
   {
-    badge: "Business 3 · Factories & Warehouses",
-    title: "Zero-Accident Shop Floor & Dock",
-    desc: "ISO 45001 hardhat/vest detection, forklift near-miss radar, machine OEE idle cost tracking, and loading dock detention alerts.",
+    badge: "Factories, warehouses & gates",
+    title: "Gates, docks and after-hours entry",
+    desc: "Vehicle in/out and dock waiting time, after-hours entry and blocked fire exits, with evidence clips.",
     image: "/images/industrial-3d.jpg",
     accent: "from-cyan-500 to-blue-600",
     border: "border-cyan-200/80 hover:border-cyan-400",
-  },
-  {
-    badge: "Business 4 · 6 Service Sectors",
-    title: "Clinics, Schools, Societies & Fuel",
-    desc: "Privacy-blurred clinic triage, school curfew & bus safety, society ALPR tailgating, petrol pump drive-off & hotel valet SLAs.",
-    image: "/images/services-3d.jpg",
-    accent: "from-violet-600 to-fuchsia-600",
-    border: "border-fuchsia-200/80 hover:border-fuchsia-400",
-  },
-  {
-    badge: "Business 5 · Smart Farming & Agri",
-    title: "Protect Crops, Livestock & Cold-Rooms",
-    desc: "40 Agri AI checks: wild-animal deterrence, cattle calving & headcount, borewell pump watch, cold-storage door & mandi dispatch proof.",
-    image: "/images/farming-3d.jpg",
-    accent: "from-emerald-500 to-teal-600",
-    border: "border-emerald-200/80 hover:border-emerald-400",
   },
 ];
 
 export function LoginPage({ onAuth }) {
   const nav = useNavigate();
-  const [email, setEmail] = useState("demo@camtrack.local");
-  const [password, setPassword] = useState("demo1234");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -166,10 +150,12 @@ export function LoginPage({ onAuth }) {
               />
             </div>
 
-            <div className="rounded-2xl border border-cyan-200/80 bg-gradient-to-r from-cyan-50 to-indigo-50 px-4 py-3 text-xs text-slate-700">
-              <span className="font-extrabold text-indigo-700">Demo Account Pre-filled:</span>{" "}
-              <code className="font-bold">demo@camtrack.local</code> / <code className="font-bold">demo1234</code>
-            </div>
+            {import.meta.env.DEV && (
+              <div className="rounded-2xl border border-cyan-200/80 bg-gradient-to-r from-cyan-50 to-indigo-50 px-4 py-3 text-xs text-slate-700">
+                <span className="font-extrabold text-indigo-700">Local dev only:</span> run{" "}
+                <code className="font-bold">python -m backend.seed</code> to create a demo login.
+              </div>
+            )}
 
             {err && <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-600">{err}</p>}
 

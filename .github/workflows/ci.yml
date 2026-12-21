@@ -7,38 +7,80 @@ on:
     branches: [main]
 
 jobs:
-  backend-tests-and-security:
+  lint-and-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Lint (syntax errors, undefined names, unused imports)
+        run: ruff check --select E9,F63,F7,F82,F401 --target-version py311 backend edge_core edge-agent scripts tests
+      - name: Secrets scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  backend-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install Python dependencies
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Generate throwaway CI keys (never reuse a committed key)
+        run: |
+          echo "FERNET_KEY=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$GITHUB_ENV"
+          echo "JWT_SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" >> "$GITHUB_ENV"
+      - name: Full backend + edge test suite (truth gate included)
+        run: pytest -q -m "not integration"
+
+  migrations-mysql8:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_pw
+          MYSQL_DATABASE: camtrack_ci
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_root_pw"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      DATABASE_URL: "mysql+pymysql://root:ci_root_pw@127.0.0.1:3306/camtrack_ci"
+      FLASK_APP: "backend.wsgi:app"
+      SKIP_CREATE_ALL: "1"
+      ENABLE_SCHEDULER: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
-      - name: Syntax & lint check
+      - name: Generate throwaway CI keys
         run: |
-          python -m compileall -q backend edge_core edge-agent
-      - name: Secrets scan (no hardcoded live keys in tracked code)
-        run: |
-          ! grep -rnE "AIza[0-9A-Za-z_-]{35}|sk_live_[0-9a-zA-Z]{24}|rzp_live_[0-9a-zA-Z]{14}" backend/ edge_core/ edge-agent/ frontend/src/
-      - name: Run unit & security tests
-        run: |
-          pytest tests/test_step0_feature_registry.py tests/test_step1_security_and_migrations.py tests/test_operational_monitor.py -v
-      - name: Test Alembic upgrade & downgrade
-        env:
-          FERNET_KEY: "2EQeNeCS4376uMq93XSPGm7t-QlwRrsZpkXLU8RyjIM="
-          JWT_SECRET_KEY: "ci-jwt-secret-key-at-least-32-bytes-long!"
-          DATABASE_URL: "sqlite:///ci_migrations.db"
-          FLASK_APP: "backend.wsgi:app"
-          SKIP_CREATE_ALL: "1"
-          ENABLE_SCHEDULER: "false"
+          echo "FERNET_KEY=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$GITHUB_ENV"
+          echo "JWT_SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" >> "$GITHUB_ENV"
+      - name: Upgrade, downgrade to base, upgrade again, and check for model drift
         run: |
           flask db upgrade
           flask db downgrade base
           flask db upgrade
+          flask db check
 
   frontend-build:
     runs-on: ubuntu-latest

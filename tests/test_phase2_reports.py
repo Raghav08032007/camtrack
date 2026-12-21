@@ -47,13 +47,16 @@ def test_phase2_reports_reel_and_evidence_isolation(client):
     rep = rep_res.get_json()["report"]
     assert rep["organization_name"] == "Mart A"
     assert rep["event_summary"]["total_24h"] == 1
-    assert rep["event_summary"]["estimated_rupees_protected"] == 450
+    # No rupee value is invented for camera events
+    assert "estimated_rupees_protected" not in rep["event_summary"]
 
-    # 2. Money-Leakage Score
+    # 2. Event-cause counts (money only from POS data)
     leak_res = client.get("/api/reports/leakage-score", headers=hdr_a)
     assert leak_res.status_code == 200
-    assert leak_res.get_json()["total_rupees_at_risk"] == 450
-    assert leak_res.get_json()["leakage_score"] > 0
+    leak = leak_res.get_json()
+    assert leak["events_24h"] == 1
+    assert leak["top_causes"][0]["count"] == 1
+    assert leak["pos_exceptions_rupees"] == 0
 
     # 3. 60s Highlights Reel MP4
     reel_res = client.get("/api/reports/highlights-reel", headers=hdr_a)

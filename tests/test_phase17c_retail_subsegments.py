@@ -77,19 +77,12 @@ def test_retail_subsegment_workflows_and_isolation(client):
     assert dl["short_delivery_dispute"] is True
     assert dl["dispute_value_rupees"] == 1000.0
 
-    # 4. Pharmacy Schedule-H breach
-    ph = json.loads(client.post(f"/api/cameras/{c1}/restricted-cabinet", headers=_auth(t1), json={"cabinet_opened": True, "pharmacist_present": False}).data)
-    assert ph["schedule_h_breach"] is True
-
-    # 5. Jewellery unattended tray + vault dual control
-    jw = json.loads(client.post(f"/api/cameras/{c1}/jewellery-security", headers=_auth(t1), json={"tray_on_counter": True, "unattended_seconds": 45, "staff_count": 0, "vault_opened": True}).data)
-    assert set(jw["alerts"]) == {"unattended_jewellery_tray", "vault_dual_control_breach"}
-
-    # 6. WhatsApp Morning P&L Leak Card in EN / TA / HI
-    for lang in ("en", "ta", "hi"):
-        card_res = client.get(f"/api/retail/whatsapp-pnl-card?lang={lang}", headers=_auth(t1))
-        assert card_res.status_code == 200
-        assert json.loads(card_res.data)["language"] == lang
+    # 4. Measured inputs are never invented: a missing value is a 400, not a default
+    miss = client.post(f"/api/cameras/{c1}/delivery-count", headers=_auth(t1), json={"counted_crates": 8})
+    assert miss.status_code == 400
+    assert json.loads(miss.data)["field"] == "expected_crates"
+    no_val = json.loads(client.post(f"/api/cameras/{c1}/delivery-count", headers=_auth(t1), json={"counted_crates": 8, "expected_crates": 10}).data)
+    assert no_val["dispute_value_rupees"] is None
 
     # Cross-org isolation
-    assert client.post(f"/api/cameras/{c1}/jewellery-security", headers=_auth(t2), json={"tray_on_counter": True}).status_code == 404
+    assert client.post(f"/api/cameras/{c1}/opening-check", headers=_auth(t2), json={"actual_open_minute": 1, "scheduled_open_minute": 1, "staff_present": 1}).status_code == 404

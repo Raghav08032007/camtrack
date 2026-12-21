@@ -22,7 +22,7 @@ import yaml
 
 from analyzers import AnalyzerPipeline
 from buffer import PostEventClipRecorder, RollingClipBuffer
-from detector import MockDetector, OnnxDetector
+from detector import OnnxDetector
 from queue_db import EventRetryQueue
 from tracker import ByteTracker
 from zones import crossed_line, is_within_schedule, point_in_polygon
@@ -124,10 +124,9 @@ class CameraWorker(threading.Thread):
                         self.error_count += 1
                         logger.error("Cam %s inference failed: %s", self.camera_id, type(exc).__name__)
                         break
-                    if not isinstance(self.detector, MockDetector):
-                        emitted = self.analyzer_pipeline.run(frame, detections, tracked, self.zones)
-                        if emitted:
-                            self._emit_analyzer_events(cap, frame, tracked, emitted)
+                    emitted = self.analyzer_pipeline.run(frame, detections, tracked, self.zones)
+                    if emitted:
+                        self._emit_analyzer_events(cap, frame, tracked, emitted)
 
                 elapsed = time.time() - t0
                 if elapsed < interval:
@@ -234,11 +233,8 @@ def run_agent(config_path: str) -> None:
             model_path=det_cfg["onnx_model_path"],
             conf_threshold=float(det_cfg.get("confidence_threshold", 0.45)),
         )
-    elif det_cfg.get("type") == "mock" and cfg.get("allow_test_detector") is True:
-        detector = MockDetector()
-        logger.warning("Test detector enabled: no live analytics events will be uploaded")
     else:
-        raise ValueError("Configure an actual ONNX detector; mock mode requires allow_test_detector: true")
+        raise ValueError("Configure an ONNX detector (detector.type: onnx, detector.onnx_model_path)")
 
     queue_db = EventRetryQueue(cfg.get("queue_db_path", "edge_queue.db"))
 

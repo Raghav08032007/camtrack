@@ -1,4 +1,4 @@
-"""Motion detection, zone overlap math, and frame annotation (no Flask imports)."""
+"""Motion regions, zone geometry and frame annotation helpers (no model inference here; see edge-agent/detector.py)."""
 
 from typing import Any, Optional
 import cv2

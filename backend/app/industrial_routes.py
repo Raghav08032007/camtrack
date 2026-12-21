@@ -1,10 +1,10 @@
 """Phase 21: Factory, Workshop & Warehouse Endpoints (PPE, Downtime, Forklift, Dock Detention, Fire-Exit, Audit)."""
 
-from datetime import timedelta
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, jwt_required
 
 from backend.app.extensions import db
+from backend.app.validation import need, optional_float
 from backend.app.models import Camera, Event, Organization
 from edge_core.industrial_ops import (
     analyze_dock_detention,
@@ -23,10 +23,10 @@ def _org_id() -> int:
 
 
 def _default_cam_id(org_id: int, cam_id=None):
-    if cam_id:
-        cam = Camera.query.filter_by(id=int(cam_id), organization_id=org_id).first()
-        return cam.id if cam else None
-    cam = Camera.query.filter_by(organization_id=org_id).first()
+    """Camera the reading came from. No camera given -> no event is attached to a guessed camera."""
+    if not cam_id:
+        return None
+    cam = Camera.query.filter_by(id=int(cam_id), organization_id=org_id).first()
     return cam.id if cam else None
 
 
@@ -44,7 +44,10 @@ def industrial_command_center():
     dock_b = sum(1 for e in events if e.type == "dock_detention_breach")
     exit_b = sum(1 for e in events if e.type == "fire_exit_blocked")
     idle_alerts = sum(1 for e in events if e.type == "machine_idle_alert")
-    downtime_rs = round(idle_alerts * 1500.0, 2)
+    # Only owner-costed idle events carry a rupee value; nothing is assumed.
+    costed = [(e.meta_json or {}).get("estimated_downtime_rupees") for e in events if e.type == "machine_idle_alert"]
+    costed = [float(v) for v in costed if v is not None]
+    downtime_rs = round(sum(costed), 2) if costed else None
 
     actions = []
     if exit_b > 0:
@@ -83,10 +86,10 @@ def industrial_ppe_audit():
     org_id = _org_id()
     p = request.get_json(silent=True) or {}
     res = evaluate_factory_ppe_compliance(
-        workers_checked=int(p.get("workers_checked", 10)),
-        helmet_ok=int(p.get("helmet_ok", 9)),
-        vest_ok=int(p.get("vest_ok", 8)),
-        gloves_ok=int(p.get("gloves_ok", 7)),
+        workers_checked=need(p, "workers_checked", int),
+        helmet_ok=need(p, "helmet_ok", int),
+        vest_ok=need(p, "vest_ok", int),
+        gloves_ok=need(p, "gloves_ok", int),
     )
     cid = _default_cam_id(org_id, p.get("camera_id"))
     if res["violations_count"] > 0 and cid:
@@ -103,9 +106,9 @@ def industrial_machine_downtime():
     org_id = _org_id()
     p = request.get_json(silent=True) or {}
     res = analyze_machine_downtime(
-        idle_minutes=float(p.get("idle_minutes", 60.0)),
+        idle_minutes=need(p, "idle_minutes", float),
         shift_minutes=float(p.get("shift_minutes", 480.0)),
-        cost_per_idle_hour_rupees=float(p.get("cost_per_idle_hour_rupees", 1500.0)),
+        cost_per_idle_hour_rupees=optional_float(p, "cost_per_idle_hour_rupees"),
     )
     cid = _default_cam_id(org_id, p.get("camera_id"))
     if res["alert_triggered"] and cid:
@@ -121,8 +124,8 @@ def industrial_machine_downtime():
 def industrial_forklift_proximity():
     org_id = _org_id()
     p = request.get_json(silent=True) or {}
-    fx, fy = p.get("forklift_xy") or [0.5, 0.5]
-    peds = [tuple(pt) for pt in (p.get("pedestrians_xy") or [[0.55, 0.52]])]
+    fx, fy = need(p, "forklift_xy")
+    peds = [tuple(pt) for pt in need(p, "pedestrians_xy")]
     res = check_forklift_proximity((float(fx), float(fy)), [(float(a), float(b)) for a, b in peds])
     cid = _default_cam_id(org_id, p.get("camera_id"))
     if res["near_miss_detected"] and cid:
@@ -139,7 +142,7 @@ def industrial_dock_detention():
     org_id = _org_id()
     p = request.get_json(silent=True) or {}
     res = analyze_dock_detention(
-        truck_wait_minutes=[float(x) for x in (p.get("truck_wait_minutes") or [30, 75])],
+        truck_wait_minutes=[float(x) for x in need(p, "truck_wait_minutes")],
         sla_minutes=float(p.get("sla_minutes", 45.0)),
     )
     cid = _default_cam_id(org_id, p.get("camera_id"))
@@ -156,7 +159,7 @@ def industrial_dock_detention():
 def industrial_fire_exit_check():
     org_id = _org_id()
     p = request.get_json(silent=True) or {}
-    res = check_fire_exit_clear(float(p.get("obstruction_pct", 25.0)))
+    res = check_fire_exit_clear(need(p, "obstruction_pct", float))
     cid = _default_cam_id(org_id, p.get("camera_id"))
     if res["fire_exit_blocked"] and cid:
         evt = Event(organization_id=org_id, camera_id=cid, type="fire_exit_blocked", severity="high", meta_json=res)

@@ -5,12 +5,10 @@ import tempfile
 
 import cv2
 import numpy as np
-import pytest
 from cryptography.fernet import Fernet
 
 from backend.app import create_app
 from edge_core.bytetrack import ByteTracker
-from edge_core.repo_integrations import get_repo_feature_map
 
 # Import edge-agent modules cleanly
 import sys
@@ -98,7 +96,7 @@ def test_realtime_multiple_sample_videos_end_to_end():
             assert len(mp4_bytes) > 0
 
 
-def test_repo_map_endpoint_and_live_sample_mjpeg():
+def test_live_sample_mjpeg_stream():
     key = Fernet.generate_key().decode()
     with tempfile.TemporaryDirectory() as tmp_dir:
         app = create_app({
@@ -118,12 +116,6 @@ def test_repo_map_endpoint_and_live_sample_mjpeg():
         })
         tok = reg.get_json()["access_token"]
         headers = {"Authorization": f"Bearer {tok}"}
-
-        rmap = client.get("/api/vision/repo-map", headers=headers)
-        assert rmap.status_code == 200
-        data = rmap.get_json()
-        assert data["total_repos"] >= 11
-        assert data["colibri_hardware_verdict"]["can_run_local_vlm"] is True
 
         # Live MJPEG stream from real mp4 sample file
         sample_vid = os.path.join(tmp_dir, "live_sample.mp4")

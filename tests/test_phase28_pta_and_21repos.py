@@ -35,7 +35,7 @@ def _make_scenario_video(path: str, mode: str, frames: int = 6) -> None:
     w.release()
 
 
-def test_21_repos_and_people_things_actions_multi_video_datasets():
+def test_people_things_actions_multi_video_datasets():
     key = Fernet.generate_key().decode()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp_dir:
         app = create_app({
@@ -54,10 +54,6 @@ def test_21_repos_and_people_things_actions_multi_video_datasets():
             "password": "password123",
         })
         hdr = {"Authorization": f"Bearer {reg.get_json()['access_token']}"}
-
-        # 1. Verify all 21 GitHub repos mapped
-        rmap = c.get("/api/vision/repo-map", headers=hdr).get_json()
-        assert rmap["total_repos"] == 21
 
         det = OnnxDetector(os.path.join(_EDGE_DIR, "models", "yolox_s.onnx"), conf_threshold=0.3)
 

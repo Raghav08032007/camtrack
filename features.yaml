@@ -1,278 +1,299 @@
-# CamTrack Machine-Readable Feature Registry (Step 0 Truth Audit)
-# Allowed statuses: REAL | BETA | EXPERIMENTAL | DISABLED | NOT_FEASIBLE
-# Rule: Every feature starts at EXPERIMENTAL or DISABLED and is promoted only with
-# measured real-video or real-data evidence meeting Step 6 gates.
-# Any feature returning simulated/RNG values in production is DISABLED.
+# CamTrack feature registry (read by backend/app/__init__.py and frontend/src/App.jsx)
+#
+# Statuses: REAL | BETA | EXPERIMENTAL | DISABLED | NOT_FEASIBLE
+#   REAL          precision >= 85%, <= 5 false alerts / camera / day on real footage, passing E2E test
+#   BETA          precision >= 70% on real footage
+#   EXPERIMENTAL  works in code and unit tests only; off by default in the UI, shown with a badge
+#   DISABLED      unreachable: backend answers 404, UI hides the route
+#   NOT_FEASIBLE  out of policy or scope; never built
+#
+# Nothing here is REAL or BETA yet: no feature has been measured on real, labelled
+# customer footage. Each feature lists the build-plan phase whose test gate must
+# measure it (plan_phase) before it can be promoted.
+#
+# input_source: detector | tracker | zone | pos_csv | webhook | manual | frame | telemetry | none
 
-version: "1.0"
-updated_at: "2026-12-05"
+version: "2.0"
+updated_at: "2026-12-21"
 
 features:
-  # ── Core Platform & Camera Pipeline ──────────────────────────────────────────
+  # ── Core platform ──────────────────────────────────────────────────────────
   - id: multi_tenant_auth_rbac
-    name: Multi-Tenant Auth, JWT & RBAC
+    name: Multi-tenant auth, JWT and roles
     vertical: core
-    input_needed: user credentials & JWT claims
+    input_needed: user credentials
     input_source: manual
     status: EXPERIMENTAL
-    backend_prefix: /api/auth
+    plan_phase: 7
+    backend_prefixes: [/api/auth, /api/users]
     frontend_route: /login
     test_evidence: tests/test_phase9_rbac_cases.py
-    known_limits: Config.JWT_SECRET_KEY currently has an insecure dev fallback; pyotp missing from requirements.txt.
+    known_limits: Tenant isolation covered by unit tests only; Phase 7 security gate (auth bypass, IDOR, injection) not run yet.
 
   - id: mfa_totp
-    name: TOTP Multi-Factor Authentication
+    name: TOTP multi-factor authentication
     vertical: core
     input_needed: TOTP 6-digit code
     input_source: manual
     status: EXPERIMENTAL
-    backend_prefix: /api/mfa
-    frontend_route: /settings
+    plan_phase: 7
+    backend_prefix: /api/auth/mfa
+    frontend_route: null
     test_evidence: tests/test_phase10a_mfa_fire_forecast.py
-    known_limits: pyotp is missing from backend/requirements.txt (Step 1 fix).
+    known_limits: Unit-tested with pyotp; no recovery codes.
+
+  - id: edge_agent_ingest
+    name: Edge agent registration, heartbeat and event ingest
+    vertical: core
+    input_needed: per-site agent API key
+    input_source: telemetry
+    status: EXPERIMENTAL
+    plan_phase: 1
+    backend_prefixes: [/api/edge, /api/edge-agents, /api/installer]
+    frontend_route: /settings
+    test_evidence: tests/test_edge_and_events.py
+    known_limits: No pairing code yet (Phase 1). Agent is configured by pasting an API key.
 
   - id: camera_connection_wizard
-    name: RTSP/HTTP Camera Connection, ONVIF Discovery & Health
+    name: Camera connection, RTSP presets, ONVIF discovery and health
     vertical: core
-    input_needed: RTSP/HTTP URL or ONVIF probe
+    input_needed: RTSP/HTTP URL, ONVIF probe, camera password
     input_source: manual
     status: EXPERIMENTAL
-    backend_prefix: /api/cameras
+    plan_phase: 1
+    backend_prefixes: [/api/sites, /api/cameras, /api/brands]
     frontend_route: /cameras/new
     test_evidence: tests/test_phase10b_hls_presets_copilot_openapi.py
-    known_limits: Requires MediaMTX for browser HLS; CPU-bound OpenCV snapshot grab.
+    known_limits: Not yet tested on any physical camera or NVR. The MediaMTX integration test needs a running relay.
 
-  - id: zone_intrusion_and_line_cross
-    name: Zone Intrusion, Line Crossing & Counting
+  - id: zones_and_line_cross
+    name: Zones, intrusion and line-crossing counting
     vertical: core
     input_needed: video frames + polygon/line zones
     input_source: detector
     status: EXPERIMENTAL
-    backend_prefix: /api/cameras
+    plan_phase: 2
+    backend_prefix: /api/zones
     frontend_route: /cameras/:id/zones
-    test_evidence: tests/test_phase1_edge.py
-    known_limits: edge-agent uses CentroidTracker and MockDetector/COCO-80; no real-video precision/recall benchmark yet.
+    test_evidence: tests/test_edge_and_events.py
+    known_limits: YOLOX COCO weights + ByteTrack; no precision/recall measured on labelled real footage.
 
-  - id: rolling_clip_evidence
-    name: Rolling Pre/Post Event MP4 Clip & Snapshot Storage
+  - id: events_and_clips
+    name: Events, pre/post-roll clips, snapshots and storage
     vertical: core
-    input_needed: video frames + event trigger
+    input_needed: detector events + video frames
     input_source: detector
     status: EXPERIMENTAL
-    backend_prefix: /api/storage
+    plan_phase: 3
+    backend_prefixes: [/api/events, /api/storage]
     frontend_route: /events
-    test_evidence: tests/test_phase2_reports.py
-    known_limits: Local filesystem storage only; no disk-full quota eviction yet.
+    test_evidence: tests/test_phase2_nonblocking_clips_and_e2e.py
+    known_limits: Local filesystem storage; no disk-full eviction or retention enforcement yet.
 
   - id: clearcam_nvr_hub
-    name: ClearCam E2EE NVR Hub & Timeline
+    name: Encrypted clip vault, NVR timeline and segments
     vertical: core
-    input_needed: encrypted clips & event metadata
+    input_needed: encrypted clips + event metadata
     input_source: detector
     status: EXPERIMENTAL
+    plan_phase: 3
     backend_prefix: /api/clearcam
     frontend_route: /clearcam
     test_evidence: tests/test_phase26_clearcam_master.py
-    known_limits: Continuous 24/7 NVR scrubbing not wired to live RTSP recorder yet; staff HSV filter sensitive to lighting.
+    known_limits: Retention policy and floorplan are held in memory (lost on restart). Staff-uniform filter is an HSV colour heuristic.
 
-  - id: pta_gemini_vision
-    name: People-Things-Actions (PTA) & Cloud Gemini Copilot
+  - id: event_search
+    name: Plain-language search over event metadata
     vertical: core
-    input_needed: frame JPEG + detections + owner prompt
-    input_source: detector
+    input_needed: stored events
+    input_source: none
     status: EXPERIMENTAL
-    backend_prefix: /api/vision
-    frontend_route: /tools
-    test_evidence: tests/test_phase25_gemini_vision.py
-    known_limits: Cloud Gemini calls must be opt-in per organization and audit-logged when frames leave site.
+    plan_phase: 3
+    backend_prefix: /api/copilot
+    frontend_route: /events
+    test_evidence: tests/test_phase14_semantic_concealment_shelf_paths.py
+    known_limits: TF-IDF ranking; the 20-question ground-truth check has not been run.
 
-  - id: owner_daily_report
-    name: Multilingual Owner Daily Report (EN/TA/HI)
+  - id: alerts_telegram_webpush
+    name: Telegram and web push alerts with feedback
     vertical: core
-    input_needed: real DB events & camera health records
+    input_needed: Telegram bot token / browser push subscription
+    input_source: webhook
+    status: EXPERIMENTAL
+    plan_phase: 4
+    backend_prefixes: [/api/settings, /api/alerts]
+    frontend_route: /settings
+    test_evidence: tests/test_phase5_integrations.py
+    known_limits: No real Telegram token tested yet. Alert precision before/after feedback not measured.
+
+  - id: owner_reports
+    name: Owner daily/summary report (EN/TA/HI)
+    vertical: core
+    input_needed: stored events, camera health, POS exceptions
     input_source: telemetry
     status: EXPERIMENTAL
+    plan_phase: 4
     backend_prefix: /api/reports
     frontend_route: /reports
     test_evidence: tests/test_phase2_reports.py
-    known_limits: Must ensure zero simulated numbers appear in owner summaries.
+    known_limits: Counts come from stored events only; no rupee values are invented. Report-vs-event-log reconciliation test not run on real data.
 
-  - id: incident_cases_and_rules
-    name: Incident Cases & Custom Business Rules
+  - id: operational_service_monitor
+    name: Owner rules, prompt-to-rule and service-flow monitoring
     vertical: core
-    input_needed: events + manual rule definition
+    input_needed: queue/service/exit zones + detector, owner sentence
+    input_source: tracker
+    status: EXPERIMENTAL
+    plan_phase: 4
+    backend_prefixes: [/api/operational, /api/custom-rules]
+    frontend_route: /monitor
+    test_evidence: tests/test_operational_monitor.py
+    known_limits: Prompt-to-rule conversion not measured on the 20-prompt set. Single-camera anonymous journeys only.
+
+  - id: incident_cases
+    name: Incident cases, panic button and evidence packs
+    vertical: core
+    input_needed: events + manual case notes
     input_source: manual
     status: EXPERIMENTAL
-    backend_prefix: /api/cases
+    plan_phase: 6
+    backend_prefixes: [/api/cases, /api/panic, /api/access-control]
     frontend_route: /ops
     test_evidence: tests/test_phase9_rbac_cases.py
-    known_limits: Rule triggers need real edge-agent analyzer hookup.
+    known_limits: Human-review workflow only; nothing is auto-accused.
 
-  # ── Experimental Vision Hazards (until measured on real video) ───────────────
-  - id: fire_smoke_detection
-    name: Visual Fire & Smoke Detection
-    vertical: industrial
-    input_needed: video frame
+  - id: pos_exception_matching
+    name: POS CSV / Tally / Petpooja import and exception review
+    vertical: core
+    input_needed: POS CSV, Tally XML or Petpooja webhook
+    input_source: pos_csv
+    status: EXPERIMENTAL
+    plan_phase: 6
+    backend_prefixes: [/api/pos, /api/spot-checks, /api/benchmarks]
+    frontend_route: /ops
+    test_evidence: tests/test_phase5_ops.py
+    known_limits: Flags are for human review only; false-flag rate not measured on a real business day.
+
+  - id: cloud_ai_vision
+    name: Cloud AI (Gemini) frame Q&A, PTA report and alert summaries
+    vertical: core
+    input_needed: frame JPEG + owner question; organisation opt-in
     input_source: frame
     status: EXPERIMENTAL
-    backend_prefix: /api/cameras
-    frontend_route: /industrial
-    test_evidence: tests/test_phase10a_mfa_fire_forecast.py
-    known_limits: Heuristic color/motion detector; not validated against real fire/non-fire footage for false alarm rate.
+    plan_phase: 4
+    backend_prefix: /api/vision
+    frontend_route: /tools
+    test_evidence: tests/test_step1_security_and_migrations.py
+    known_limits: Off by default; every egress needs org opt-in and writes an audit-log entry. Model ID is configurable and must be verified in Google's docs.
 
-  - id: fall_detection_assistive
-    name: Assistive Fall Detection
-    vertical: services
-    input_needed: video frame / person bounding boxes
-    input_source: detector
-    status: EXPERIMENTAL
-    backend_prefix: /api/cameras
-    frontend_route: /services
-    test_evidence: tests/test_phase10c_bytetrack_anomaly_fall_kitchen.py
-    known_limits: Bounding-box aspect-ratio heuristic only; assistive only, not medical-grade.
-
-  - id: alpr_plate_ocr
-    name: Gate Vehicle Dwell & Plate OCR
-    vertical: industrial
-    input_needed: gate camera frame + vehicle bbox
-    input_source: detector
-    status: EXPERIMENTAL
-    backend_prefix: /api/cameras
-    frontend_route: /industrial
-    test_evidence: tests/test_phase12_benchmark_autotune_watcher_watchlist.py
-    known_limits: Plate region heuristic; OCR accuracy unmeasured on real night/glare plates.
-
-  # ── Vertical Packs (Disabled until wired to real video/data matching) ────────
-  - id: retail_cockpit
-    name: Retail Owner Cockpit (Queue, Counter, POS Match)
+  # ── Business packs (Phase 5 builds these properly) ────────────────────────
+  - id: retail_pack
+    name: Retail cockpit (queue walk-aways, shelf gaps, dwell, opening SLA, delivery count)
     vertical: retail
-    input_needed: person tracks, queue zones, POS CSV/webhook
-    input_source: pos_csv
+    input_needed: queue/shelf frames, owner-entered counts, POS data
+    input_source: frame
     status: EXPERIMENTAL
-    backend_prefix: /api/retail30
+    plan_phase: 5
+    backend_prefix: /api/retail
     frontend_route: /retail
-    test_evidence: tests/test_phase20_retail30_pack.py
-    known_limits: Pack endpoints currently accept pre-computed JSON inputs rather than live edge-agent analyzers.
+    test_evidence: tests/test_phase17_retail_nvr_cockpit.py
+    known_limits: Shelf-gap and queue checks are OpenCV heuristics; several checks still take owner-entered numbers rather than analyzer output.
 
-  - id: restaurant_cockpit
-    name: Restaurant & Kitchen Cockpit
+  - id: restaurant_pack
+    name: Restaurant cockpit (rush-hour staffing, table turnaround, cold-store door, rider handover)
     vertical: restaurant
-    input_needed: counter/kitchen zones, POS/order timestamps
-    input_source: pos_csv
+    input_needed: counter/kitchen zones, order timestamps, owner-entered values
+    input_source: manual
     status: EXPERIMENTAL
+    plan_phase: 5
     backend_prefix: /api/restaurant
     frontend_route: /restaurant
     test_evidence: tests/test_phase18_restaurant_cockpit.py
-    known_limits: Restaurant UI now uses operational service monitor. Legacy hygiene/packing endpoints still require site validation and manual/POS inputs.
+    known_limits: Most checks take owner-entered numbers; required inputs now return 400 when missing instead of using invented defaults.
 
-  - id: industrial_cockpit
-    name: Industrial & Warehouse Cockpit
+  - id: industrial_gate_pack
+    name: Industrial / gate cockpit (dock detention, vehicle plates, fire-exit, PPE colour check)
     vertical: industrial
-    input_needed: person/vehicle tracks, safety zones
+    input_needed: gate/dock frames, vehicle detections, owner-entered values
     input_source: detector
     status: EXPERIMENTAL
-    backend_prefix: /api/industrial30
+    plan_phase: 5
+    backend_prefixes: [/api/industrial, /api/tools]
     frontend_route: /industrial
-    test_evidence: tests/test_phase21b_industrial30_pack.py
-    known_limits: PPE/forklift/OEE modules accept pre-computed JSON inputs; no trained PPE ONNX weights yet.
+    test_evidence: tests/test_phase4_verticals.py
+    known_limits: Plate locator is morphology-only (no OCR accuracy measured). PPE check is an HSV colour heuristic, not a trained model.
 
-  - id: services_cockpit
-    name: Services & Campus Cockpit (6 Sectors)
-    vertical: services
-    input_needed: zone counts, dwell tracks
-    input_source: tracker
+  # ── Experimental hazards (never a safety guarantee) ───────────────────────
+  - id: fire_smoke_heuristic
+    name: Visual fire/smoke hint
+    vertical: core
+    input_needed: video frame
+    input_source: frame
     status: EXPERIMENTAL
-    backend_prefix: /api/services30
-    frontend_route: /services
-    test_evidence: tests/test_phase22b_services30_pack.py
-    known_limits: Needs edge-agent analyzer hookup; currently accepts pre-computed telemetry.
+    plan_phase: 5
+    backend_prefix: null
+    frontend_route: null
+    test_evidence: tests/test_phase10a_mfa_fire_forecast.py
+    known_limits: Colour/motion heuristic; false-alarm rate unmeasured. Not a fire alarm.
 
-  - id: farming_cockpit
-    name: Smart Farming & Agri-Ops Cockpit
-    vertical: farming
-    input_needed: perimeter detections, sensor webhooks
-    input_source: webhook
-    status: EXPERIMENTAL
-    backend_prefix: /api/farming40
-    frontend_route: /farming
-    test_evidence: tests/test_phase23_farming40.py
-    known_limits: 40 modules accept pre-computed inputs; wildlife/cattle ONNX weights not trained yet.
-
-  # ── DISABLED (Simulated/Fake in Production or Unverified) ─────────────────────
-  - id: vertical_ai_simulated_training
-    name: Vertical AI Studio (Training & Inference)
+  - id: fall_hint_assistive
+    name: Assistive fall hint
     vertical: core
-    input_needed: labeled real CCTV datasets + YOLOX/RF-DETR ONNX
-    input_source: manual
-    status: DISABLED
-    backend_prefix: /api/verticals
-    frontend_route: /vertical-ai
-    test_evidence: tests/test_phase29_vertical_training.py
-    known_limits: DISABLED — training_pipeline.py simulates curves with RNG & writes 1-byte stub .onnx; comments reference Ultralytics (AGPL).
-
-  - id: worker_efficiency_simulated
-    name: Worker Efficiency RNG Dashboard
-    vertical: core
-    input_needed: real zone dwell/counter activity + POS data
-    input_source: tracker
-    status: DISABLED
-    backend_prefix: /api/efficiency
-    frontend_route: /efficiency
-    test_evidence: tests/test_phase31_worker_efficiency.py
-    known_limits: DISABLED — worker_efficiency.py generates synthetic metrics with np.random.default_rng; per-employee scoring excluded by policy.
-
-  - id: pain_points_static_catalog
-    name: Static Pain Points & ROI Estimator
-    vertical: core
-    input_needed: organization telemetry
-    input_source: manual
-    status: DISABLED
-    backend_prefix: /api/pain-points
-    frontend_route: /pain-points
-    test_evidence: tests/test_phase30_pain_points.py
-    known_limits: DISABLED — static hardcoded ROI figures rather than measured customer telemetry.
-
-  - id: owner_watch_simulated_job
-    name: Owner Prompt Watch Background Job
-    vertical: core
-    input_needed: real camera frames + real detector events
+    input_needed: person bounding boxes or frame
     input_source: detector
-    status: DISABLED
-    backend_prefix: /api/owner-watch
-    frontend_route: /efficiency
-    test_evidence: tests/test_phase33_persistence_scheduler_tiers.py
-    known_limits: DISABLED — scheduler falls back to random numpy frame & fake person bbox when camera is offline, and calls WorkerEfficiencyEngine RNG.
+    status: EXPERIMENTAL
+    plan_phase: 5
+    backend_prefix: null
+    frontend_route: null
+    test_evidence: tests/test_phase10c_bytetrack_anomaly_fall_kitchen.py
+    known_limits: Box aspect-ratio heuristic only. Not medical-grade.
 
-  - id: billing_razorpay_whatsapp_live
-    name: Live Razorpay Billing & WhatsApp Cloud API
+  # ── Disabled until their phase ────────────────────────────────────────────
+  - id: billing_razorpay_whatsapp
+    name: Razorpay subscriptions and WhatsApp Cloud API
     vertical: core
-    input_needed: Razorpay keys + WhatsApp Business API token
+    input_needed: Razorpay sandbox keys, Meta Business verification
     input_source: webhook
     status: DISABLED
-    backend_prefix: /api/billing
+    plan_phase: 7
+    backend_prefixes: [/api/billing, /api/integrations/whatsapp-send, /api/integrations/whatsapp-bot]
     frontend_route: /pricing
     test_evidence: tests/test_production_readiness.py
-    known_limits: DISABLED — payload builders only; no live keys, webhook signature verification in production, or outbound delivery tested.
+    known_limits: Sandbox end-to-end test not run. Enabled in Phase 7.
 
-  # ── NOT_FEASIBLE / Out of Policy Scope ───────────────────────────────────────
+  # ── Not feasible / out of policy ──────────────────────────────────────────
   - id: face_recognition_reid
-    name: Face Recognition & Cross-Camera Re-ID
+    name: Face recognition and cross-camera re-identification
     vertical: core
-    input_needed: biometric face embeddings
+    input_needed: biometric embeddings
     input_source: detector
     status: NOT_FEASIBLE
+    plan_phase: null
     backend_prefix: null
     frontend_route: null
     test_evidence: null
-    known_limits: Excluded by privacy/scope policy (no face recognition, emotion/suspicion scoring, or cross-camera re-ID).
+    known_limits: Out of policy (build plan section 7).
 
-  - id: operational_service_monitor
-    name: Owner-configurable service flow monitoring
+  - id: per_employee_efficiency_score
+    name: Per-employee efficiency or productivity score
     vertical: core
-    input_needed: calibrated single-camera queue, service and exit zones plus ONNX detector
-    input_source: edge_tracker
-    status: EXPERIMENTAL
-    backend_prefix: /api/operational
-    frontend_route: /monitor
-    test_evidence: tests/test_operational_monitor.py
-    known_limits: Single-camera anonymous journey estimates; needs consented site validation, POS/KDS and CRM for transaction and repeat-customer metrics.
+    input_needed: n/a
+    input_source: none
+    status: NOT_FEASIBLE
+    plan_phase: null
+    backend_prefix: null
+    frontend_route: null
+    test_evidence: null
+    known_limits: Out of policy. Removed in Phase 0 (it returned random numbers). Phase 6 reports time-at-post only, with consent.
+
+  - id: shoplifting_intent_scoring
+    name: Shoplifting intent / concealment / sweethearting detection
+    vertical: retail
+    input_needed: n/a
+    input_source: none
+    status: NOT_FEASIBLE
+    plan_phase: null
+    backend_prefix: null
+    frontend_route: null
+    test_evidence: null
+    known_limits: Out of policy as an automated verdict. Removed in Phase 0. POS mismatches go to human review instead.

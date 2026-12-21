@@ -7,7 +7,7 @@ const TABS = [
   { id: "timeline", label: "24×7 Timeline & Visual Search" },
   { id: "e2ee", label: "E2EE Vault & Edge Bridge" },
   { id: "floorplan", label: "2D Floorplan & Cross-Cam Path" },
-  { id: "enterprise", label: "VLM Push, Staff Filter & Emergency Share" },
+  { id: "enterprise", label: "Web Push & Emergency Share" },
 ];
 
 export default function ClearCamHubPage() {
@@ -16,12 +16,12 @@ export default function ClearCamHubPage() {
   const [searchResults, setSearchResults] = useState(null);
   const [msg, setMsg] = useState("");
   const [shareUrl, setShareUrl] = useState("");
-  const [ownerReq, setOwnerReq] = useState("Monitor cash counter staff, customers, bags & safety");
-  const [ptaResult, setPtaResult] = useState(null);
+  const [shareCamId, setShareCamId] = useState("");
 
   const { data: timeline } = useQuery({ queryKey: ["cc-timeline"], queryFn: () => api.clearcamTimeline(24) });
   const { data: floorplan, refetch: refetchFp } = useQuery({ queryKey: ["cc-floorplan"], queryFn: api.clearcamFloorplan });
   const { data: crossPath } = useQuery({ queryKey: ["cc-crosspath"], queryFn: api.clearcamCrossPath });
+  const { data: camsData } = useQuery({ queryKey: ["cameras"], queryFn: api.listCameras });
 
   async function handlePinClick(e) {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -204,27 +204,18 @@ export default function ClearCamHubPage() {
       )}
 
       {tab === "enterprise" && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-4 space-y-3">
-            <h4 className="text-sm font-extrabold text-slate-900">VLM Alert Summary</h4>
-            <p className="text-xs text-slate-500">Auto-summarize alerts with Gemini / deterministic fallback.</p>
-            <button
-              onClick={async () => {
-                const r = await api.clearcamVlmSummarize("intrusion", "Main Gate");
-                setMsg(`VLM Summary (${r.provider}): ${r.summary}`);
-              }}
-              className="btn-3d w-full rounded-xl bg-indigo-600 py-2 text-xs font-extrabold text-white"
-            >
-              Run VLM Summary
-            </button>
-          </div>
+        <div className="grid gap-4 sm:grid-cols-2">
           <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-4 space-y-3">
             <h4 className="text-sm font-extrabold text-slate-900">Web Push (VAPID)</h4>
-            <p className="text-xs text-slate-500">Test mobile/desktop PWA push payload.</p>
+            <p className="text-xs text-slate-500">Build a test push payload and count this account's browser subscriptions.</p>
             <button
               onClick={async () => {
-                const r = await api.clearcamPushTest();
-                setMsg(`Web Push Ready: "${r.notification.title}" (${r.subscribers} subscribers)`);
+                try {
+                  const r = await api.clearcamPushTest();
+                  setMsg(`Web Push payload ready: "${r.notification.title}" (${r.subscribers} subscriber(s))`);
+                } catch (err) {
+                  setMsg(`Web Push test failed: ${err.message}`);
+                }
               }}
               className="btn-3d w-full rounded-xl bg-violet-600 py-2 text-xs font-extrabold text-white"
             >
@@ -232,79 +223,34 @@ export default function ClearCamHubPage() {
             </button>
           </div>
           <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-4 space-y-3">
-            <h4 className="text-sm font-extrabold text-slate-900">Unmanned Desk &amp; Staff Filter</h4>
-            <p className="text-xs text-slate-500">Check counter absence &amp; staff uniform exclusion.</p>
-            <button
-              onClick={async () => {
-                const u = await api.clearcamUnmannedDesk(0, 12);
-                const s = await api.clearcamStaffFilter();
-                setMsg(`Unmanned Alert=${u.alert} (${u.absent_minutes}m) | Staff Excluded=${s.staff_count}, Customers=${s.customer_count}`);
-              }}
-              className="btn-3d w-full rounded-xl bg-amber-600 py-2 text-xs font-extrabold text-white"
+            <h4 className="text-sm font-extrabold text-slate-900">Emergency Share</h4>
+            <p className="text-xs text-slate-500">Signed 30-minute view-only link to one camera, for first responders.</p>
+            <select
+              value={shareCamId}
+              onChange={(e) => setShareCamId(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
             >
-              Run Store Checks
-            </button>
-          </div>
-          <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-4 space-y-3">
-            <h4 className="text-sm font-extrabold text-slate-900">1-Click Emergency Share</h4>
-            <p className="text-xs text-slate-500">Signed 30-minute view-only link for first responders.</p>
+              <option value="">Choose a camera…</option>
+              {(camsData?.cameras || []).map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
             <button
+              disabled={!shareCamId}
               onClick={async () => {
-                const r = await api.clearcamEmergencyShare(1, 30);
-                setShareUrl(r.share_url);
-                setMsg(`Emergency Share Link Created (30m TTL): ${r.share_url}`);
+                try {
+                  const r = await api.clearcamEmergencyShare(Number(shareCamId), 30);
+                  setShareUrl(r.share_url);
+                  setMsg(`Emergency share link created (30 min): ${r.share_url}`);
+                } catch (err) {
+                  setMsg(`Could not create link: ${err.message}`);
+                }
               }}
-              className="btn-3d w-full rounded-xl bg-rose-600 py-2 text-xs font-extrabold text-white"
+              className="btn-3d w-full rounded-xl bg-rose-600 py-2 text-xs font-extrabold text-white disabled:opacity-50"
             >
               Generate Share Link
             </button>
             {shareUrl && <p className="truncate text-[10px] font-mono text-rose-700">{shareUrl}</p>}
-          </div>
-
-          <div className="glass-panel card-3d rounded-2xl border border-indigo-200 p-4 space-y-3 sm:col-span-2 lg:col-span-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h4 className="text-sm font-extrabold text-slate-900">People + Things + Actions &rarr; Owner Requirement Report</h4>
-                <p className="text-xs text-slate-500">
-                  Evaluates People, Objects/OCR/Spills, and Actions against your custom business requirement (powered by Gemini / local edge).
-                </p>
-              </div>
-              <button
-                onClick={async () => {
-                  const res = await api.ptaAnalyze({
-                    business_type: "retail",
-                    owner_requirement: ownerReq,
-                    detections: [
-                      { label: "person", confidence: 0.94 },
-                      { label: "backpack", confidence: 0.86 },
-                    ],
-                    actions: ["hand_reach_cash_drawer"],
-                    language: "en",
-                    use_gemini: true,
-                  });
-                  setPtaResult(res);
-                  setMsg(`Owner Report (${res.provider}): ${res.owner_report}`);
-                }}
-                className="btn-3d rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 px-4 py-2 text-xs font-extrabold text-white"
-              >
-                Generate Owner Report
-              </button>
-            </div>
-            <input
-              type="text"
-              value={ownerReq}
-              onChange={(e) => setOwnerReq(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium"
-              placeholder="Enter business owner requirement..."
-            />
-            {ptaResult && (
-              <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-3 text-xs text-slate-800 space-y-1">
-                <p className="font-extrabold text-indigo-800">
-                  People: {ptaResult.pta?.people_count} · Things: {ptaResult.pta?.things_count} · Actions: {(ptaResult.pta?.actions || []).join(", ")}
-                </p>
-                <p>{ptaResult.owner_report}</p>
-              </div>
-            )}
           </div>
         </div>
       )}

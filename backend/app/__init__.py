@@ -11,29 +11,19 @@ from backend.app.billing_routes import billing_bp
 from backend.app.clearcam_routes import clearcam_bp
 from backend.app.config import Config
 from backend.app.edge_routes import edge_bp
-from backend.app.efficiency_routes import efficiency_bp
 from backend.app.enterprise_routes import enterprise_bp
 from backend.app.extensions import db, jwt, migrate, scheduler as bg_scheduler
-from backend.app.farming40_routes import farming40_bp
-from backend.app.industrial30_routes import industrial30_bp
 from backend.app.industrial_routes import industrial_bp
 from backend.app.mfa_routes import mfa_bp
 from backend.app.openapi_routes import openapi_bp
 from backend.app.ops_routes import ops_bp
-from backend.app.owner_watch_routes import owner_watch_bp
-from backend.app.pack20_routes import pack20_bp
 from backend.app.partner_routes import partner_bp
 from backend.app.report_routes import reports_bp
-from backend.app.retail30_routes import retail30_bp
 from backend.app.routes import api_bp
 from backend.app.scheduler import mark_stale_cameras_offline
 from backend.app.operational_routes import operational_bp
-from backend.app.services30_routes import services30_bp
-from backend.app.services_routes import services_bp
 from backend.app.storage import LocalStorageBackend
-from backend.app.pain_routes import pain_bp
 from backend.app.vertical_routes import vertical_bp
-from backend.app.verticals_routes import verticals_bp
 
 
 def create_app(test_config: Optional[dict] = None) -> Flask:
@@ -62,27 +52,28 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(auth_bp)
     app.register_blueprint(mfa_bp)
     app.register_blueprint(edge_bp)
-    app.register_blueprint(efficiency_bp)
     app.register_blueprint(api_bp)
     app.register_blueprint(reports_bp)
-    app.register_blueprint(pain_bp)
     app.register_blueprint(vertical_bp)
-    app.register_blueprint(verticals_bp)
     app.register_blueprint(ops_bp)
-    app.register_blueprint(owner_watch_bp)
     app.register_blueprint(operational_bp)
     app.register_blueprint(partner_bp)
     app.register_blueprint(billing_bp)
     app.register_blueprint(enterprise_bp)
     app.register_blueprint(openapi_bp)
-    app.register_blueprint(pack20_bp)
-    app.register_blueprint(retail30_bp)
     app.register_blueprint(industrial_bp)
-    app.register_blueprint(industrial30_bp)
-    app.register_blueprint(services_bp)
-    app.register_blueprint(services30_bp)
-    app.register_blueprint(farming40_bp)
     app.register_blueprint(clearcam_bp)
+
+    from backend.app.validation import MissingInput
+
+    @app.errorhandler(MissingInput)
+    def _missing_input(err: MissingInput):
+        from flask import jsonify
+        return jsonify({
+            "error": f"'{err.field}' is required (no default is assumed for measured or owner-supplied values)",
+            "reason_code": "MISSING_INPUT",
+            "field": err.field,
+        }), 400
 
     _rate_buckets: dict[str, list[float]] = {}
 
@@ -113,19 +104,17 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         if app.config.get("TESTING", False) and not app.config.get("ENFORCE_FEATURE_REGISTRY", False):
             return None
         from flask import jsonify, request
-        from edge_core.feature_registry import load_feature_registry, VISIBLE_STATUSES
+        from edge_core.feature_registry import disabled_feature_for_path
 
-        path = request.path
-        for feat in load_feature_registry()["features"]:
-            prefix = feat.get("backend_prefix")
-            st = str(feat.get("status", "DISABLED")).upper()
-            if prefix and path.startswith(prefix) and st not in VISIBLE_STATUSES:
-                return jsonify({
-                    "error": f"Feature '{feat['name']}' is currently {st}.",
-                    "reason_code": "FEATURE_DISABLED",
-                    "feature_id": feat["id"],
-                    "status": st,
-                }), 403
+        feat = disabled_feature_for_path(request.path)
+        if feat is not None:
+            # DISABLED / NOT_FEASIBLE features are unreachable: answer exactly like a missing route.
+            return jsonify({
+                "error": "Not found",
+                "reason_code": "FEATURE_DISABLED",
+                "feature_id": feat["id"],
+                "status": str(feat.get("status", "DISABLED")).upper(),
+            }), 404
         return None
 
     @app.before_request

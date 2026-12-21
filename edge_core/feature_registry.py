@@ -12,6 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 FEATURES_YAML_PATH = REPO_ROOT / "features.yaml"
 
 VISIBLE_STATUSES = {"REAL", "BETA", "EXPERIMENTAL"}
+ALL_STATUSES = VISIBLE_STATUSES | {"DISABLED", "NOT_FEASIBLE"}
 
 
 @lru_cache(maxsize=1)
@@ -23,6 +24,30 @@ def load_feature_registry(path: str | None = None) -> dict[str, Any]:
     data = yaml.safe_load(target.read_text(encoding="utf-8")) or {}
     features = data.get("features") or []
     return {"version": str(data.get("version", "1.0")), "updated_at": data.get("updated_at", ""), "features": features}
+
+
+def feature_prefixes(feat: dict[str, Any]) -> list[str]:
+    """Backend path prefixes owned by a feature (``backend_prefix`` or ``backend_prefixes``)."""
+    out: list[str] = []
+    if feat.get("backend_prefix"):
+        out.append(str(feat["backend_prefix"]))
+    out.extend(str(p) for p in (feat.get("backend_prefixes") or []) if p)
+    return out
+
+
+def _path_matches(path: str, prefix: str) -> bool:
+    prefix = prefix.rstrip("/")
+    return path == prefix or path.startswith(prefix + "/")
+
+
+def disabled_feature_for_path(path: str) -> dict[str, Any] | None:
+    """Return the DISABLED/NOT_FEASIBLE feature that owns ``path``, if any."""
+    for feat in load_feature_registry()["features"]:
+        if str(feat.get("status", "DISABLED")).upper() in VISIBLE_STATUSES:
+            continue
+        if any(_path_matches(path, p) for p in feature_prefixes(feat)):
+            return feat
+    return None
 
 
 def get_feature(feature_id: str) -> dict[str, Any] | None:

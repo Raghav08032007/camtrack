@@ -1,5 +1,6 @@
 """End-to-end tests for Phase 4: Retail Queue Walk-Away, Factory PPE Safety, Warehouse ALPR, ONVIF, and Privacy Blur."""
 
+from tests.fixtures import synthetic_frames as sf
 
 def test_phase4_vertical_packs_and_privacy_isolation(client):
     org_a = client.post(
@@ -18,11 +19,15 @@ def test_phase4_vertical_packs_and_privacy_isolation(client):
     cam_id = cam["id"]
 
     # 1. Retail Queue Walk-Away Counter
-    q_res = client.post(f"/api/cameras/{cam_id}/queue-check", headers=hdr_a, json={"simulate_queue": True})
+    q_res = client.post(f"/api/cameras/{cam_id}/queue-check", headers=hdr_a, json={"frames_b64": [sf.to_b64(f) for f in sf.generate_simulated_queue_frames()]})
     assert q_res.status_code == 201
     q_data = q_res.get_json()
     assert q_data["queue_metrics"]["walkaway_count"] == 2
-    assert q_data["queue_metrics"]["estimated_lost_rupees"] == 500
+    # Money only when the owner supplies their average ticket value
+    assert q_data["queue_metrics"]["estimated_lost_rupees"] is None
+    q2 = client.post(f"/api/cameras/{cam_id}/queue-check", headers=hdr_a,
+                     json={"frames_b64": [sf.to_b64(f) for f in sf.generate_simulated_queue_frames()], "avg_ticket_rupees": 300}).get_json()
+    assert q2["queue_metrics"]["estimated_lost_rupees"] == 600
     assert client.get(q_data["event"]["snapshot_url"]).status_code == 401
     assert client.get(q_data["event"]["snapshot_url"], headers=hdr_a).status_code == 200
     assert client.get(q_data["event"]["snapshot_url"], headers=hdr_b).status_code == 404
@@ -31,7 +36,7 @@ def test_phase4_vertical_packs_and_privacy_isolation(client):
     s_fail = client.post(
         f"/api/cameras/{cam_id}/safety-check",
         headers=hdr_a,
-        json={"simulate_safety": True, "missing_ppe": True},
+        json={"image_b64": sf.to_b64(sf.generate_simulated_safety_frame(missing_ppe=True))},
     )
     assert s_fail.status_code == 201
     assert s_fail.get_json()["safety"]["ppe_detected"] is False
@@ -40,14 +45,14 @@ def test_phase4_vertical_packs_and_privacy_isolation(client):
     s_ok = client.post(
         f"/api/cameras/{cam_id}/safety-check",
         headers=hdr_a,
-        json={"simulate_safety": True, "missing_ppe": False},
+        json={"image_b64": sf.to_b64(sf.generate_simulated_safety_frame(missing_ppe=False))},
     )
     assert s_ok.status_code == 201
     assert s_ok.get_json()["safety"]["ppe_detected"] is True
     assert s_ok.get_json()["event"]["type"] == "safety_ok"
 
     # 3. Warehouse ALPR Plate Locator & ONVIF LAN Discovery
-    alpr = client.post("/api/tools/alpr-ocr", headers=hdr_a, json={"sample_text": "MH 12 AB 9999"})
+    alpr = client.post("/api/tools/alpr-ocr", headers=hdr_a, json={"image_b64": sf.to_b64(sf.generate_sample_plate_image("MH 12 AB 9999"))})
     assert alpr.status_code == 200
     assert alpr.get_json()["candidates_found"] >= 1
 
@@ -56,5 +61,5 @@ def test_phase4_vertical_packs_and_privacy_isolation(client):
     assert onvif.get_json()["probe_sent"] is True
 
     # 4. Cross-org isolation on vertical checks
-    assert client.post(f"/api/cameras/{cam_id}/queue-check", headers=hdr_b, json={"simulate_queue": True}).status_code == 404
-    assert client.post(f"/api/cameras/{cam_id}/safety-check", headers=hdr_b, json={"simulate_safety": True}).status_code == 404
+    assert client.post(f"/api/cameras/{cam_id}/queue-check", headers=hdr_b, json={"frames_b64": [sf.to_b64(f) for f in sf.generate_simulated_queue_frames()]}).status_code == 404
+    assert client.post(f"/api/cameras/{cam_id}/safety-check", headers=hdr_b, json={"image_b64": sf.to_b64(sf.generate_simulated_safety_frame())}).status_code == 404

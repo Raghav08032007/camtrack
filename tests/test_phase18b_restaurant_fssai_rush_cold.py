@@ -71,12 +71,5 @@ def test_restaurant_rush_hour_cold_storage_and_fssai_audit(client):
     assert cs["alert_triggered"] is True
     assert "event_id" in cs
 
-    # 3. FSSAI Audit reflects cold-storage alert
-    aud = client.get("/api/restaurant/fssai-audit", headers=_auth(t1))
-    assert aud.status_code == 200
-    body = json.loads(aud.data)
-    assert body["checks"]["cold_storage_alerts"] == 1
-    assert body["fssai_compliance_score"] == 80
-
     # Cross-org isolation
     assert client.post(f"/api/cameras/{c1}/cold-storage-check", headers=_auth(t2), json={"door_open_seconds": 180}).status_code == 404

@@ -3,7 +3,6 @@
 import os
 import sys
 import tempfile
-import threading
 import time
 from pathlib import Path
 
@@ -66,7 +65,7 @@ def test_nonblocking_post_event_clip_recorder_produces_full_mp4():
 
 def test_camera_worker_nonblocking_emit_on_real_sample_frames():
     from agent import CameraWorker
-    from detector import MockDetector
+    from tests.fixtures.contour_detector import MockDetector
     from queue_db import EventRetryQueue
 
     with tempfile.TemporaryDirectory(dir=str(ROOT), ignore_cleanup_errors=True) as td:

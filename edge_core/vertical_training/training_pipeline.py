@@ -7,9 +7,7 @@ NO Ultralytics/YOLOv8 (AGPL-3.0). Supports YOLOX (Apache-2.0) or RF-DETR
 
 from __future__ import annotations
 
-import json
 import subprocess
-from pathlib import Path
 from typing import Any
 
 from edge_core.vertical_training.annotation_schema import get_class_names

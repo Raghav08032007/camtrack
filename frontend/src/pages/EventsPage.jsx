@@ -42,7 +42,7 @@ export default function EventsPage() {
         {precisionData && (
           <div className="glass-panel rounded-2xl border border-emerald-200 px-4 py-2 text-xs">
             <span className="text-slate-500">Site Precision: </span>
-            <span className="font-extrabold text-emerald-700">{precisionData.precision_pct}%</span>
+            <span className="font-extrabold text-emerald-700">{precisionData.precision_pct == null ? "Not rated yet" : `${precisionData.precision_pct}%`}</span>
             <span className="ml-2 text-slate-400">({precisionData.tuning_recommendation})</span>
           </div>
         )}

@@ -1,16 +1,15 @@
 """Queue counting, footfall, and walk-away loss estimation (no Flask imports)."""
 
 from typing import Any, Optional
-import cv2
 import numpy as np
 
-from edge_core.detector import annotate_frame, box_overlaps_zone, detect_motion_regions
+from edge_core.motion import annotate_frame, box_overlaps_zone, detect_motion_regions
 
 
 def analyze_queue_and_walkaways(
     frames: list[np.ndarray],
     queue_polygon: Optional[list[dict[str, float]]] = None,
-    avg_ticket_rupees: int = 250,
+    avg_ticket_rupees: float | None = None,
 ) -> dict[str, Any]:
     """Analyze a sequence of frames to count queue length, walk-aways, and estimated lost sales."""
     if len(frames) < 2:
@@ -32,7 +31,8 @@ def analyze_queue_and_walkaways(
     peak_queue = max(counts) if counts else 0
     current_queue = counts[-1] if counts else 0
     walkaway_count = max(0, peak_queue - current_queue) if peak_queue >= 2 else 0
-    estimated_lost_rupees = walkaway_count * avg_ticket_rupees
+    # Money is only estimated when the owner supplies their own average ticket value.
+    estimated_lost_rupees = round(walkaway_count * avg_ticket_rupees, 2) if avg_ticket_rupees is not None else None
 
     zones_to_draw = (
         [{"name": "Queue Zone", "polygon": queue_polygon}]
@@ -51,20 +51,3 @@ def analyze_queue_and_walkaways(
     }
 
 
-def generate_simulated_queue_frames(width: int = 320, height: int = 240) -> list[np.ndarray]:
-    """Generate 3 synthetic frames simulating 4 people in a queue and 2 walking away."""
-    bg = np.full((height, width, 3), 42, dtype=np.uint8)
-
-    # Frame 1: 4 people in queue
-    f_peak = bg.copy()
-    for idx in range(4):
-        x1 = 45 + idx * 55
-        cv2.rectangle(f_peak, (x1, 70), (x1 + 32, 175), (30, 200, 140), -1)
-
-    # Frame 2: 2 people left the queue
-    f_after = bg.copy()
-    for idx in range(2):
-        x1 = 45 + idx * 55
-        cv2.rectangle(f_after, (x1, 70), (x1 + 32, 175), (30, 200, 140), -1)
-
-    return [bg, f_peak, f_after]

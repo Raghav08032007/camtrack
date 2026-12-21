@@ -33,7 +33,7 @@ export default function OwnerReportPage() {
   }
 
   const r = repData?.report;
-  const leak = leakData || { leakage_score: 0, total_rupees_at_risk: 0, top_causes: [] };
+  const leak = leakData || { top_causes: [], pos_exceptions_count: 0, pos_exceptions_rupees: 0 };
   if (!r) return null;
 
   async function handleDownloadReel() {
@@ -82,15 +82,13 @@ export default function OwnerReportPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-5">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Est. Value Protected</p>
-          <p className="mt-2 text-3xl font-extrabold text-emerald-600">
-            ₹{r.event_summary.estimated_rupees_protected}
-          </p>
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">High-Severity (24h)</p>
+          <p className="mt-2 text-3xl font-extrabold text-emerald-600">{r.event_summary.high_severity}</p>
         </div>
         <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-5">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Money-Leakage Score</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">POS Exceptions (24h)</p>
           <p className="mt-2 text-3xl font-extrabold text-rose-600">
-            {leak.leakage_score} <span className="text-sm font-semibold text-slate-400">/ 100</span>
+            {leak.pos_exceptions_count} <span className="text-sm font-semibold text-slate-400">· ₹{leak.pos_exceptions_rupees}</span>
           </p>
         </div>
         <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-5">
@@ -118,9 +116,9 @@ export default function OwnerReportPage() {
         </div>
 
         <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-6">
-          <h3 className="text-base font-extrabold text-slate-900">Top Leakage Causes (24h)</h3>
+          <h3 className="text-base font-extrabold text-slate-900">Most Frequent Events (24h)</h3>
           {leak.top_causes.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">No leakage events recorded in the last 24h.</p>
+            <p className="mt-3 text-sm text-slate-500">No events recorded in the last 24h.</p>
           ) : (
             <ul className="mt-3 space-y-2">
               {leak.top_causes.map((c, idx) => (
@@ -128,7 +126,6 @@ export default function OwnerReportPage() {
                   <span className="text-slate-700">
                     {c.cause} ({c.count}x)
                   </span>
-                  <span className="text-rose-600">₹{c.rupees}</span>
                 </li>
               ))}
             </ul>

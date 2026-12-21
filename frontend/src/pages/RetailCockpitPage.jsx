@@ -6,6 +6,17 @@ import MarqueeTicker from "../components/MarqueeTicker.jsx";
 export default function RetailCockpitPage() {
   const qc = useQueryClient();
   const [msg, setMsg] = useState("");
+
+  async function runCheck(camName, label, call, describe) {
+    setMsg(`${camName} ${label}: grabbing a live frame...`);
+    try {
+      const r = await call();
+      setMsg(`${camName} ${label}: ${describe(r)}`);
+      refetch();
+    } catch (err) {
+      setMsg(`${camName} ${label} failed: ${err.message}. Check the camera is online and reachable.`);
+    }
+  }
   const [nvrBrand, setNvrBrand] = useState("hikvision");
   const [nvrIp, setNvrIp] = useState("192.168.1.108");
   const [nvrUser, setNvrUser] = useState("admin");
@@ -85,9 +96,9 @@ export default function RetailCockpitPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="glass-panel card-3d cursor-pointer rounded-2xl border border-indigo-200/80 p-4">
           <div className="mb-2 h-1 w-12 rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" />
-          <p className="text-xs font-bold text-slate-500">Money-Leakage Score</p>
-          <p className="mt-1 text-3xl font-extrabold text-indigo-700">{cockpit?.money_leakage_score ?? 0} / 100</p>
-          <p className="mt-1 text-xs text-slate-500">Est. ₹{cockpit?.estimated_total_leak_rupees ?? 0} at risk (24h)</p>
+          <p className="text-xs font-bold text-slate-500">Events (24h)</p>
+          <p className="mt-1 text-3xl font-extrabold text-indigo-700">{cockpit?.events_24h ?? 0}</p>
+          <p className="mt-1 text-xs text-slate-500">Counts from stored camera events only</p>
         </div>
         <div className="glass-panel card-3d cursor-pointer rounded-2xl border border-amber-200/80 p-4">
           <div className="mb-2 h-1 w-12 rounded-full bg-gradient-to-r from-amber-400 to-orange-500" />
@@ -99,7 +110,7 @@ export default function RetailCockpitPage() {
           <div className="mb-2 h-1 w-12 rounded-full bg-gradient-to-r from-rose-400 to-pink-500" />
           <p className="text-xs font-bold text-slate-500">Queue Walk-Aways</p>
           <p className="mt-1 text-3xl font-extrabold text-rose-600">{cockpit?.queue_walkaways ?? 0}</p>
-          <p className="mt-1 text-xs text-slate-500">Concealment alerts: {cockpit?.concealment_alerts ?? 0}</p>
+          <p className="mt-1 text-xs text-slate-500">From queue checks in the last 24h</p>
         </div>
         <div className="glass-panel card-3d cursor-pointer rounded-2xl border border-emerald-200/80 p-4">
           <div className="mb-2 h-1 w-12 rounded-full bg-gradient-to-r from-emerald-400 to-teal-500" />
@@ -213,44 +224,18 @@ export default function RetailCockpitPage() {
                 <span className="text-xs font-bold text-slate-800">{cam.name}</span>
                 <div className="flex gap-1.5">
                   <button
-                    onClick={async () => {
-                      const r = await api.queueCheck(cam.id, true);
-                      setMsg(`${cam.name} Queue: ${r.queue_metrics.walkaway_count} walk-away(s), ₹${r.queue_metrics.estimated_lost_rupees}`);
-                      refetch();
-                    }}
+                    onClick={() => runCheck(cam.name, "Queue", () => api.queueCheck(cam.id), (r) =>
+                      `${r.queue_metrics.walkaway_count} walk-away(s), current queue ${r.queue_metrics.current_queue}`)}
                     className="rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800"
                   >
                     Queue
                   </button>
                   <button
-                    onClick={async () => {
-                      const r = await api.concealmentCheck(cam.id, true);
-                      setMsg(`${cam.name} Concealment: ${r.concealment_detected ? "SUSPECT FLAGGED" : "Clear"}`);
-                      refetch();
-                    }}
-                    className="rounded-lg bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-800"
-                  >
-                    Concealment
-                  </button>
-                  <button
-                    onClick={async () => {
-                      const r = await api.shelfGapCheck(cam.id, true);
-                      setMsg(`${cam.name} Shelf: ${r.empty_slots_pct}% empty (${r.restock_needed ? "Restock needed" : "OK"})`);
-                      refetch();
-                    }}
+                    onClick={() => runCheck(cam.name, "Shelf", () => api.shelfGapCheck(cam.id), (r) =>
+                      `${r.empty_slots_pct}% empty (${r.restock_needed ? "restock needed" : "OK"})`)}
                     className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800"
                   >
                     Shelf Gap
-                  </button>
-                  <button
-                    onClick={async () => {
-                      const r = await api.cashDrawerCheck(cam.id, true, false);
-                      setMsg(`${cam.name} Cash Drawer: ${r.alert_triggered ? `NO-BILL OPEN FLAGGED (₹${r.estimated_rupees_at_risk})` : "OK"}`);
-                      refetch();
-                    }}
-                    className="rounded-lg bg-indigo-100 px-2.5 py-1 text-[11px] font-bold text-indigo-800"
-                  >
-                    Cash Drawer
                   </button>
                 </div>
               </div>

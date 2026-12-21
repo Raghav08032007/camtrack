@@ -3,21 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-
-def point_in_polygon(px: float, py: float, polygon: list[dict[str, float]]) -> bool:
-    """Ray-casting point-in-polygon check for normalized [0..1] coordinates."""
-    if len(polygon) < 3:
-        return False
-    inside = False
-    n = len(polygon)
-    j = n - 1
-    for i in range(n):
-        xi, yi = float(polygon[i]["x"]), float(polygon[i]["y"])
-        xj, yj = float(polygon[j]["x"]), float(polygon[j]["y"])
-        if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / ((yj - yi) or 1e-9) + xi):
-            inside = not inside
-        j = i
-    return inside
+from edge_core.motion import point_in_polygon  # noqa: F401  (single shared implementation)
 
 
 def _ccw(a: tuple[float, float], b: tuple[float, float], c: tuple[float, float]) -> bool:

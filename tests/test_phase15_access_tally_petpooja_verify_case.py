@@ -8,7 +8,6 @@ from cryptography.fernet import Fernet
 
 from backend.app import create_app
 from backend.app.extensions import db as _db
-from backend.app.models import Camera, Event
 
 
 @pytest.fixture()

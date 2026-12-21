@@ -10,7 +10,7 @@ from cryptography.fernet import Fernet
 from backend.app import create_app
 from backend.app.extensions import db as _db
 from backend.app.models import Camera, Event
-from edge_core.retail_vision import detect_concealment_gesture
+from tests.fixtures import synthetic_frames as sf
 
 
 @pytest.fixture()
@@ -80,30 +80,20 @@ def test_semantic_vector_search_ranks_relevant_events(client, app):
     assert results[0]["semantic_score"] > 0
 
 
-def test_concealment_gesture_and_shelf_gap_api(client):
-    normal = detect_concealment_gesture([
-        {"hand_x": 0.2, "hand_y": 0.4, "bag_or_pocket_x": 0.5, "bag_or_pocket_y": 0.55},
-        {"hand_x": 0.22, "hand_y": 0.42, "bag_or_pocket_x": 0.5, "bag_or_pocket_y": 0.55},
-    ])
-    assert normal["concealment_detected"] is False
-
+def test_shelf_gap_api_and_isolation(client):
     t1 = _register_and_login(client, "ret1")
     t2 = _register_and_login(client, "ret2")
     s1 = json.loads(client.post("/api/sites", headers=_auth(t1), json={"name": "Mart"}).data)["id"]
     c1 = json.loads(client.post("/api/cameras", headers=_auth(t1), json={"site_id": s1, "name": "Aisle 1", "rtsp_url": "rtsp://192.168.1.82:554/s1"}).data)["id"]
 
-    c_res = client.post(f"/api/cameras/{c1}/concealment-check", headers=_auth(t1), json={"simulate_concealment": True})
-    assert c_res.status_code == 200
-    assert json.loads(c_res.data)["concealment_detected"] is True
-
-    sg_res = client.post(f"/api/cameras/{c1}/shelf-gap", headers=_auth(t1), json={"simulate_empty_shelf": True})
+    sg_res = client.post(f"/api/cameras/{c1}/shelf-gap", headers=_auth(t1), json={"image_b64": sf.to_b64(sf.half_empty_shelf_frame())})
     assert sg_res.status_code == 200
     sg_body = json.loads(sg_res.data)
     assert sg_body["restock_needed"] is True
     assert sg_body["empty_slots_pct"] >= 25.0
 
     # Cross-org isolation
-    assert client.post(f"/api/cameras/{c1}/shelf-gap", headers=_auth(t2), json={"simulate_empty_shelf": True}).status_code == 404
+    assert client.post(f"/api/cameras/{c1}/shelf-gap", headers=_auth(t2), json={"image_b64": sf.to_b64(sf.half_empty_shelf_frame())}).status_code == 404
 
 
 def test_multi_camera_anonymized_visitor_paths(client, app):

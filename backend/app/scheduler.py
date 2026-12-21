@@ -1,14 +1,12 @@
 """Background job to mark cameras offline if no heartbeat/frames for 90 seconds."""
 
 from datetime import datetime, timedelta, timezone
-import logging
 
 from flask import Flask
 
 from backend.app.extensions import db
 from backend.app.models import Camera
 
-logger = logging.getLogger(__name__)
 
 
 def utcnow() -> datetime:
@@ -31,7 +29,3 @@ def mark_stale_cameras_offline(app: Flask) -> int:
         return len(stale)
 
 
-def evaluate_owner_watches_job(app: Flask) -> int:
-    """Legacy simulated job is retired. Live rules are evaluated at edge-event ingestion."""
-    logger.info("Legacy owner-watch simulation is disabled; use OperationalRule")
-    return 0

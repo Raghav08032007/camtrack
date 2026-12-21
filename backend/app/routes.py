@@ -3,13 +3,13 @@
 from datetime import datetime, timedelta, timezone
 import secrets
 import time
-from typing import Any
 
 import cv2
 from flask import Blueprint, Response, current_app, jsonify, request, send_file
 from flask_jwt_extended import decode_token, get_jwt, get_jwt_identity, jwt_required, verify_jwt_in_request
 
 from backend.app.edge_routes import hash_api_key
+from backend.app.cloud_ai import require_cloud_ai_opt_in
 from backend.app.extensions import db
 from backend.app.models import (
     AlertChannel,
@@ -29,9 +29,8 @@ from edge_core.gemini_vision import analyze_cctv_frame_with_gemini, ask_gemini_c
 from edge_core.paths import list_brands
 from edge_core.pta_analyzer import analyze_people_things_actions, build_owner_requirement_report
 from edge_core.privacy import blur_faces
-from edge_core.repo_integrations import get_repo_feature_map
 from edge_core.stream import RTSP_PRESETS, build_rtsp_url, encode_jpeg, grab_snapshot, test_connection, validate_rtsp_url
-from edge_core.vertical_training.market_tiers import get_tier_info
+from edge_core.plans import get_tier_info
 
 api_bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -575,7 +574,6 @@ def search_events_metadata():
             scored.append((hits, d))
     scored.sort(key=lambda x: x[0], reverse=True)
     return jsonify({"query": q, "events": [d for _, d in scored[:50]], "mode": "metadata"})
-    return jsonify({"events": [e.to_dict() for e in events]})
 
 
 @api_bp.get("/events/<int:event_id>")
@@ -822,12 +820,6 @@ def list_audit_logs():
     return jsonify({"audit_logs": [l.to_dict() for l in logs]})
 
 
-@api_bp.get("/vision/repo-map")
-@jwt_required()
-def vision_repo_map():
-    return jsonify(get_repo_feature_map())
-
-
 @api_bp.post("/vision/colibri-verify")
 @jwt_required()
 def vision_colibri_verify():
@@ -869,19 +861,6 @@ def vision_colibri_copilot():
     return jsonify(ask_colibri_copilot(question, context_summary, language=language))
 
 
-def _require_cloud_ai_opt_in(detail: str):
-    """Ensure organization explicitly opted into Cloud AI and audit-log egress."""
-    org = db.session.get(Organization, _org_id())
-    if not org or not getattr(org, "cloud_ai_opt_in", False):
-        return jsonify({
-            "error": "Cloud AI is disabled by default for privacy. Opt in via PATCH /api/org/cloud-ai-opt-in.",
-            "reason_code": "CLOUD_AI_OPT_IN_REQUIRED",
-        }), 403
-    _audit("cloud_ai_frame_egress", detail)
-    db.session.commit()
-    return None
-
-
 @api_bp.patch("/org/cloud-ai-opt-in")
 @jwt_required()
 def set_cloud_ai_opt_in():
@@ -905,7 +884,7 @@ def vision_gemini_analyze():
     import base64
 
     p = request.get_json(silent=True) or {}
-    blocked = _require_cloud_ai_opt_in(f"gemini-analyze camera_id={p.get('camera_id')} vertical={p.get('vertical', 'general')}")
+    blocked = require_cloud_ai_opt_in(f"gemini-analyze camera_id={p.get('camera_id')} vertical={p.get('vertical', 'general')}")
     if blocked is not None:
         return blocked
     question = str(p.get("question") or "Describe people, objects, safety hazards, or issues in this CCTV frame.")
@@ -934,7 +913,7 @@ def vision_gemini_analyze():
 @api_bp.post("/vision/gemini-copilot")
 @jwt_required()
 def vision_gemini_copilot():
-    blocked = _require_cloud_ai_opt_in("gemini-copilot")
+    blocked = require_cloud_ai_opt_in("gemini-copilot")
     if blocked is not None:
         return blocked
     p = request.get_json(silent=True) or {}
@@ -960,7 +939,7 @@ def vision_pta_analyze():
     language = str(p.get("language") or "en")
     use_gemini = bool(p.get("use_gemini", False))
     if use_gemini:
-        blocked = _require_cloud_ai_opt_in(f"pta-analyze business_type={business_type}")
+        blocked = require_cloud_ai_opt_in(f"pta-analyze business_type={business_type}")
         if blocked is not None:
             return blocked
 

@@ -1,6 +1,5 @@
 """Step 1: Foundation & Security Tests (JWT prod guard, Cloud AI opt-in + audit log, rate limit, headers, pyotp)."""
 
-import os
 import pytest
 from cryptography.fernet import Fernet
 

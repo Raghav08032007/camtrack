@@ -1,5 +1,6 @@
 """End-to-end tests for Phase 5: POS Exception Matching, AI SOP Spot Checks, and Multi-Branch Benchmarks."""
 
+from tests.fixtures import synthetic_frames as sf
 
 def test_phase5_pos_sop_benchmarks_and_isolation(client):
     org_a = client.post(
@@ -40,7 +41,7 @@ def test_phase5_pos_sop_benchmarks_and_isolation(client):
     sc_pass = client.post(
         "/api/spot-checks/run",
         headers=hdr_a,
-        json={"camera_id": cam["id"], "check_name": "Morning Open", "expected_state": "open", "simulate_spot_check": True, "simulate_bright": True},
+        json={"camera_id": cam["id"], "check_name": "Morning Open", "expected_state": "open", "image_b64": sf.to_b64(sf.flat_frame(165))},
     )
     assert sc_pass.status_code == 201
     assert sc_pass.get_json()["spot_check"]["status"] == "pass"
@@ -48,7 +49,7 @@ def test_phase5_pos_sop_benchmarks_and_isolation(client):
     sc_fail = client.post(
         "/api/spot-checks/run",
         headers=hdr_a,
-        json={"camera_id": cam["id"], "check_name": "Night Lights", "expected_state": "closed", "simulate_spot_check": True, "simulate_bright": True},
+        json={"camera_id": cam["id"], "check_name": "Night Lights", "expected_state": "closed", "image_b64": sf.to_b64(sf.flat_frame(165))},
     )
     assert sc_fail.status_code == 201
     assert sc_fail.get_json()["spot_check"]["status"] == "fail"
@@ -62,4 +63,4 @@ def test_phase5_pos_sop_benchmarks_and_isolation(client):
     # 4. Cross-org isolation
     assert client.get("/api/pos/exceptions", headers=hdr_b).get_json()["exceptions"] == []
     assert client.get("/api/spot-checks", headers=hdr_b).get_json()["spot_checks"] == []
-    assert client.post("/api/spot-checks/run", headers=hdr_b, json={"camera_id": cam["id"], "simulate_spot_check": True}).status_code == 404
+    assert client.post("/api/spot-checks/run", headers=hdr_b, json={"camera_id": cam["id"], "image_b64": sf.to_b64(sf.flat_frame(165))}).status_code == 404

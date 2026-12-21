@@ -5,7 +5,7 @@ import { api } from "../api.js";
 
 const field = "w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm";
 const display = (v, suffix = "") => v == null ? "—" : `${v}${suffix}`;
-const options = { restaurant: "Restaurant / café", retail: "Retail / showroom", industrial: "Factory / warehouse", services: "Services / reception", farming: "Agriculture / packhouse" };
+const options = { restaurant: "Restaurant / café", retail: "Retail / showroom", industrial: "Factory / warehouse" };
 
 export default function OperationalMonitorPage() {
   const qc = useQueryClient();

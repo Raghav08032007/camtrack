@@ -8,6 +8,7 @@ from cryptography.fernet import Fernet
 
 from backend.app import create_app
 from backend.app.extensions import db as _db
+from tests.fixtures import synthetic_frames as sf
 
 
 @pytest.fixture()
@@ -66,7 +67,7 @@ def test_restaurant_complete_workflows_and_isolation(client):
     assert "event_id" in tt
 
     # 2. Waste monitor
-    wm = json.loads(client.post(f"/api/cameras/{c1}/waste-monitor", headers=_auth(t1), json={"simulate_overflow": True}).data)
+    wm = json.loads(client.post(f"/api/cameras/{c1}/waste-monitor", headers=_auth(t1), json={"image_b64": sf.to_b64(sf.cluttered_bin_frame())}).data)
     assert wm["waste_overflow"] is True
     assert "event_id" in wm
 

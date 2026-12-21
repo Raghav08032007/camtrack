@@ -9,7 +9,6 @@ const AddCameraWizardPage = lazy(() => import("./pages/AddCameraWizardPage.jsx")
 const ClearCamHubPage = lazy(() => import("./pages/ClearCamHubPage.jsx"));
 const DashboardPage = lazy(() => import("./pages/DashboardPage.jsx"));
 const EventsPage = lazy(() => import("./pages/EventsPage.jsx"));
-const FarmingCockpitPage = lazy(() => import("./pages/FarmingCockpitPage.jsx"));
 const IndustrialCockpitPage = lazy(() => import("./pages/IndustrialCockpitPage.jsx"));
 const OperationalMonitorPage = lazy(() => import("./pages/OperationalMonitorPage.jsx"));
 const OperationsPage = lazy(() => import("./pages/OperationsPage.jsx"));
@@ -17,13 +16,9 @@ const OwnerReportPage = lazy(() => import("./pages/OwnerReportPage.jsx"));
 const PricingPage = lazy(() => import("./pages/PricingPage.jsx"));
 const RestaurantCockpitPage = lazy(() => import("./pages/RestaurantCockpitPage.jsx"));
 const RetailCockpitPage = lazy(() => import("./pages/RetailCockpitPage.jsx"));
-const ServicesCockpitPage = lazy(() => import("./pages/ServicesCockpitPage.jsx"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage.jsx"));
 const SitesCamerasPage = lazy(() => import("./pages/SitesCamerasPage.jsx"));
 const VisionToolsPage = lazy(() => import("./pages/VisionToolsPage.jsx"));
-const PainPointsPage = lazy(() => import("./pages/PainPointsPage.jsx"));
-const VerticalAIPage = lazy(() => import("./pages/VerticalAIPage.jsx"));
-const WorkerEfficiencyPage = lazy(() => import("./pages/WorkerEfficiencyPage.jsx"));
 const ZoneEditorPage = lazy(() => import("./pages/ZoneEditorPage.jsx"));
 
 function RequireAuth({ children }) {
@@ -36,20 +31,15 @@ function RequireAuth({ children }) {
 const NAV = [
   { to: "/", label: "Dashboard", group: "Overview" },
   { to: "/monitor", label: "Live service monitor", group: "Overview" },
-  { to: "/restaurant", label: "Restaurant & kitchen", group: "Business solutions" },
-  { to: "/retail", label: "Retail lab", group: "Industry labs" },
-  { to: "/industrial", label: "Factory & warehouse lab", group: "Industry labs" },
-  { to: "/services", label: "Services & campus lab", group: "Industry labs" },
-  { to: "/farming", label: "Farming & agriculture lab", group: "Industry labs" },
+  { to: "/retail", label: "Retail", group: "Business packs" },
+  { to: "/restaurant", label: "Restaurant & kitchen", group: "Business packs" },
+  { to: "/industrial", label: "Factory, warehouse & gate", group: "Business packs" },
   { to: "/sites", label: "Sites & cameras", group: "Monitoring" },
   { to: "/clearcam", label: "Video recordings", group: "Monitoring" },
   { to: "/events", label: "Events & alerts", group: "Monitoring" },
   { to: "/reports", label: "Owner reports", group: "Insights" },
   { to: "/ops", label: "Operations", group: "Insights" },
   { to: "/tools", label: "Vision tools", group: "Insights" },
-  { to: "/vertical-ai", label: "Vertical AI", group: "Insights" },
-  { to: "/pain-points", label: "Pain points", group: "Insights" },
-  { to: "/efficiency", label: "Efficiency AI", group: "Insights" },
   { to: "/settings", label: "Settings", group: "Account" },
   { to: "/pricing", label: "Pricing", group: "Account" },
 ];
@@ -86,7 +76,8 @@ export default function App() {
     staleTime: 60000,
   });
 
-  const disabledRoutes = new Set(regData?.disabled_routes || ["/vertical-ai", "/pain-points", "/efficiency"]);
+  // Until the registry loads, hide nothing extra; the backend still answers 404 for disabled features.
+  const disabledRoutes = new Set(regData?.disabled_routes || []);
   const routeBadges = regData?.route_badges || {};
   const visibleNav = NAV.filter((n) => !disabledRoutes.has(n.to));
   const currentBadge = routeBadges[loc.pathname];
@@ -175,7 +166,7 @@ export default function App() {
               <span className="mr-2 rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-black uppercase text-amber-900">
                 {currentBadge === "EXPERIMENTAL" ? "Experimental" : "Beta"}
               </span>
-              {["/retail","/industrial","/services","/farming"].includes(loc.pathname) ? "Industry lab: legacy manual and simulated checks are not live observations. Use Live service monitor for evidence-backed metrics." : "This workspace is under active validation; experimental metrics are not certified."}
+              {["/retail","/restaurant","/industrial"].includes(loc.pathname) ? "Business pack: counts come from recorded camera events and owner-entered values; accuracy is not yet measured on real footage." : "Experimental: works in code and tests, not yet measured on real footage."}
             </span>
           </div>
         )}
@@ -230,26 +221,10 @@ export default function App() {
                   }
                 />
                 <Route
-                  path="/farming"
-                  element={
-                    <RequireAuth>
-                      <FarmingCockpitPage />
-                    </RequireAuth>
-                  }
-                />
-                <Route
                   path="/clearcam"
                   element={
                     <RequireAuth>
                       <ClearCamHubPage />
-                    </RequireAuth>
-                  }
-                />
-                <Route
-                  path="/services"
-                  element={
-                    <RequireAuth>
-                      <ServicesCockpitPage />
                     </RequireAuth>
                   }
                 />
@@ -314,30 +289,6 @@ export default function App() {
                   element={
                     <RequireAuth>
                       <SettingsPage />
-                    </RequireAuth>
-                  }
-                />
-                <Route
-                  path="/vertical-ai"
-                  element={
-                    <RequireAuth>
-                      <VerticalAIPage />
-                    </RequireAuth>
-                  }
-                />
-                <Route
-                  path="/pain-points"
-                  element={
-                    <RequireAuth>
-                      <PainPointsPage />
-                    </RequireAuth>
-                  }
-                />
-                <Route
-                  path="/efficiency"
-                  element={
-                    <RequireAuth>
-                      <WorkerEfficiencyPage />
                     </RequireAuth>
                   }
                 />

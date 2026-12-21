@@ -1,7 +1,7 @@
 backend_url: "http://localhost:5050"
 api_key: "REPLACE_WITH_EDGE_AGENT_API_KEY"
 detector:
-  type: "onnx" # mock is test-only and emits no live events
+  type: "onnx" # only ONNX (YOLOX / RF-DETR, Apache-2.0) is supported
   onnx_model_path: "edge-agent/models/yolox_nano.onnx"
   confidence_threshold: 0.45
 sample_fps: 5.0

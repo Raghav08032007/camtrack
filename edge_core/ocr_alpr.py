@@ -6,18 +6,6 @@ import cv2
 import numpy as np
 
 
-def generate_sample_plate_image(plate_text: str = "KA 01 AB 1234") -> np.ndarray:
-    """Create a synthetic vehicle rear-view image with a crisp high-contrast license plate."""
-    img = np.full((300, 480, 3), 75, dtype=np.uint8)
-    # Vehicle bumper
-    cv2.rectangle(img, (60, 70), (420, 240), (50, 58, 72), -1)
-    # White license plate
-    cv2.rectangle(img, (140, 130), (340, 185), (245, 245, 245), -1)
-    cv2.rectangle(img, (140, 130), (340, 185), (25, 25, 25), 2)
-    cv2.putText(img, plate_text, (152, 168), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (15, 15, 15), 2)
-    return img
-
-
 def detect_plate_regions(frame: np.ndarray) -> dict[str, Any]:
     """Locate rectangular license plate / signage candidate regions using morphological gradients."""
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)

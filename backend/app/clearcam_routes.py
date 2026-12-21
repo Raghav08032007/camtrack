@@ -5,13 +5,14 @@ import base64
 from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import get_jwt, jwt_required
 
+from backend.app.cloud_ai import require_cloud_ai_opt_in
+from backend.app.validation import need
 from backend.app.models import Camera, Event
 from edge_core.clearcam_nvr import (
     build_cross_camera_path,
     build_nvr_timeline,
     check_unmanned_desk,
     create_emergency_share_token,
-    dispatch_ptz_command,
     filter_staff_uniform,
     get_floorplan,
     get_retention_policy,
@@ -50,6 +51,10 @@ def cc_e2ee_roundtrip():
 @jwt_required()
 def cc_visual_search():
     p = request.get_json(silent=True) or {}
+    if p.get("image_base64"):
+        blocked = require_cloud_ai_opt_in("clearcam visual-search reference image")
+        if blocked:
+            return blocked
     events = [
         e.to_dict()
         for e in Event.query.filter_by(organization_id=_org_id()).order_by(Event.occurred_at.desc()).limit(100).all()
@@ -67,6 +72,10 @@ def cc_visual_search():
 def cc_vlm_summarize():
     p = request.get_json(silent=True) or {}
     img_bytes = base64.b64decode(p["image_base64"]) if p.get("image_base64") else None
+    if img_bytes:
+        blocked = require_cloud_ai_opt_in(f"clearcam vlm-summarize event_type={p.get('event_type')}")
+        if blocked:
+            return blocked
     return jsonify(summarize_alert_with_vlm(
         snapshot_bytes=img_bytes,
         event_type=str(p.get("event_type") or "intrusion"),
@@ -111,8 +120,8 @@ def cc_nvr_timeline():
 def cc_unmanned_desk():
     p = request.get_json(silent=True) or {}
     return jsonify(check_unmanned_desk(
-        person_count=int(p.get("person_count", 0)),
-        absent_minutes=float(p.get("absent_minutes", 12.0)),
+        person_count=need(p, "person_count", int),
+        absent_minutes=need(p, "absent_minutes", float),
         threshold_minutes=float(p.get("threshold_minutes", 5.0)),
     ))
 
@@ -121,7 +130,7 @@ def cc_unmanned_desk():
 @jwt_required()
 def cc_staff_filter():
     p = request.get_json(silent=True) or {}
-    dets = p.get("detections") or [{"is_staff": True}, {"is_staff": False}, {"is_staff": False}]
+    dets = need(p, "detections")
     return jsonify(filter_staff_uniform(None, dets))
 
 
@@ -157,7 +166,9 @@ def cc_cross_cam_path():
 @jwt_required()
 def cc_create_emergency_share():
     p = request.get_json(silent=True) or {}
-    cam_id = int(p.get("camera_id") or 1)
+    cam_id = need(p, "camera_id", int)
+    if not Camera.query.filter_by(id=cam_id, organization_id=_org_id()).first():
+        return jsonify({"error": "Camera not found"}), 404
     ttl = int(p.get("ttl_minutes") or 30)
     secret = current_app.config["JWT_SECRET_KEY"]
     return jsonify(create_emergency_share_token(_org_id(), cam_id, secret, ttl_minutes=ttl))
@@ -193,32 +204,6 @@ def cc_set_retention():
 @jwt_required()
 def cc_get_retention():
     return jsonify(get_retention_policy(_org_id()))
-
-
-@clearcam_bp.post("/ptz-control")
-@jwt_required()
-def cc_ptz_control():
-    p = request.get_json(silent=True) or {}
-    return jsonify(dispatch_ptz_command(
-        camera_id=int(p.get("camera_id", 1)),
-        action=str(p.get("action", "preset")),
-        preset_id=int(p.get("preset_id", 1)),
-        pan=float(p.get("pan", 0.0)),
-        tilt=float(p.get("tilt", 0.0)),
-        zoom=float(p.get("zoom", 1.0)),
-    ))
-
-
-@clearcam_bp.get("/pipeline-status")
-@jwt_required()
-def cc_pipeline_status():
-    return jsonify({
-        "detectors": ["YOLOX-S (640x640)", "YOLOX-Nano (416x416)", "MOG2 Motion"],
-        "trackers": ["ByteTrack", "CentroidTracker"],
-        "vlm_providers": ["Gemini (gemini-3.5-flash-lite)", "Colibri (coli serve)"],
-        "streaming": ["Direct MJPEG", "MediaMTX HLS/WebRTC"],
-        "security": ["Fernet E2EE Clip Vault", "JWT + TOTP MFA"],
-    })
 
 
 @clearcam_bp.get("/nvr-segments")

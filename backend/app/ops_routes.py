@@ -6,17 +6,15 @@ import io
 from typing import Any
 import uuid
 
-import cv2
-import numpy as np
 from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import get_jwt, jwt_required
 
 from backend.app.extensions import db
+from backend.app.frames import frame_from_request
 from backend.app.models import Camera, Event, PosException, Site, SpotCheck
-from edge_core.crypto import decrypt_secret
 from edge_core.health import compute_brightness
 from edge_core.pos_connectors import parse_petpooja_webhook, parse_tally_vouchers_xml
-from edge_core.stream import encode_jpeg, grab_snapshot
+from edge_core.stream import encode_jpeg
 
 ops_bp = Blueprint("ops", __name__, url_prefix="/api")
 
@@ -132,16 +130,9 @@ def run_spot_check():
     check_name = (payload.get("check_name") or "Morning Shutter Open").strip()
     expected_state = (payload.get("expected_state") or "open").strip()
 
-    if payload.get("simulate_spot_check"):
-        sim_bright = bool(payload.get("simulate_bright", expected_state != "closed"))
-        val = 165 if sim_bright else 14
-        frame = np.full((240, 320, 3), val, dtype=np.uint8)
-        cv2.putText(frame, f"SOP: {check_name}", (16, 36), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2)
-    else:
-        rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
-        frame, res = grab_snapshot(rtsp_url, timeout_seconds=8.0)
-        if not res.success or frame is None:
-            return jsonify(res.to_dict()), 502
+    frame, err = frame_from_request(cam, payload)
+    if err:
+        return err
 
     brightness = round(compute_brightness(frame), 1)
     if expected_state == "open":
@@ -184,7 +175,7 @@ def list_spot_checks():
     org_id = _org_id()
     checks = SpotCheck.query.filter_by(organization_id=org_id).order_by(SpotCheck.checked_at.desc()).limit(50).all()
     passed = sum(1 for c in checks if c.status == "pass")
-    pass_rate = round((passed / len(checks)) * 100.0, 1) if checks else 100.0
+    pass_rate = round((passed / len(checks)) * 100.0, 1) if checks else None
     return jsonify({"spot_checks": [c.to_dict() for c in checks], "pass_rate_pct": pass_rate})
 
 
@@ -199,16 +190,15 @@ def site_benchmarks():
     for s in sites:
         cams = Camera.query.filter_by(organization_id=org_id, site_id=s.id).all()
         online = sum(1 for c in cams if c.status == "online")
-        uptime_pct = round((online / len(cams)) * 100.0, 1) if cams else 100.0
+        uptime_pct = round((online / len(cams)) * 100.0, 1) if cams else None
 
         checks = SpotCheck.query.filter_by(organization_id=org_id, site_id=s.id).all()
         passed = sum(1 for ch in checks if ch.status == "pass")
-        sop_pct = round((passed / len(checks)) * 100.0, 1) if checks else 100.0
+        sop_pct = round((passed / len(checks)) * 100.0, 1) if checks else None
 
         pos_items = PosException.query.filter_by(organization_id=org_id, site_id=s.id).all()
         pos_rupees = round(sum(p.amount_rupees for p in pos_items), 2)
 
-        score = max(0, min(100, round(0.4 * uptime_pct + 0.6 * sop_pct - min(30.0, pos_rupees / 100.0), 1)))
         ranked.append(
             {
                 "site_id": s.id,
@@ -218,11 +208,12 @@ def site_benchmarks():
                 "uptime_pct": uptime_pct,
                 "sop_pass_pct": sop_pct,
                 "pos_exceptions_rupees": pos_rupees,
-                "overall_score": score,
             }
         )
 
-    ranked.sort(key=lambda x: x["overall_score"], reverse=True)
+    # Ranked by measured values only; sites without data sort last. No blended score is invented.
+    ranked.sort(key=lambda x: (x["sop_pass_pct"] is not None, x["sop_pass_pct"] or 0.0,
+                               x["uptime_pct"] is not None, x["uptime_pct"] or 0.0), reverse=True)
     return jsonify({"benchmarks": ranked})
 
 

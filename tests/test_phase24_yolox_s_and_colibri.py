@@ -1,7 +1,6 @@
 """Phase 24 tests: YOLOX-S ONNX (640x640) upgrade & Colibri local VLM/Copilot integration."""
 
 import base64
-import json
 import os
 import sys
 import tempfile

@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet
 
 from backend.app import create_app
 from backend.app.extensions import db as _db
-from backend.app.models import Camera, Event, Site
+from backend.app.models import Camera, Event
 
 
 @pytest.fixture()
@@ -80,20 +80,10 @@ def test_multi_cam_sync_replay_and_isolation(client, app):
     assert denied.status_code == 404
 
 
-def test_active_deterrence_and_panic_mode(client):
+def test_panic_mode_opens_case(client):
     token = _register_and_login(client, "det")
     s1 = json.loads(client.post("/api/sites", headers=_auth(token), json={"name": "Vault"}).data)["id"]
     c1 = json.loads(client.post("/api/cameras", headers=_auth(token), json={"site_id": s1, "name": "Gate Cam", "rtsp_url": "rtsp://192.168.1.73:554/s1"}).data)["id"]
-
-    d_res = client.post(
-        f"/api/cameras/{c1}/deterrence",
-        headers=_auth(token),
-        json={"action": "talk_down", "message": "Please step back from counter"},
-    )
-    assert d_res.status_code == 200
-    d_body = json.loads(d_res.data)
-    assert d_body["action"] == "talk_down"
-    assert "event_id" in d_body
 
     p_res = client.post(
         "/api/panic",
@@ -107,19 +97,3 @@ def test_active_deterrence_and_panic_mode(client):
     assert p_body["event_id"] is not None
 
 
-def test_audio_event_classification_samples(client):
-    token = _register_and_login(client, "aud")
-    s1 = json.loads(client.post("/api/sites", headers=_auth(token), json={"name": "Jewellery"}).data)["id"]
-    c1 = json.loads(client.post("/api/cameras", headers=_auth(token), json={"site_id": s1, "name": "Showroom", "rtsp_url": "rtsp://192.168.1.74:554/s1"}).data)["id"]
-
-    for sim_type, expected_detected in [("glass_break", True), ("alarm_siren", True), ("scream_shout", True), ("normal", False)]:
-        r = client.post(
-            f"/api/cameras/{c1}/audio-check",
-            headers=_auth(token),
-            json={"simulate_type": sim_type},
-        )
-        assert r.status_code == 200
-        data = json.loads(r.data)
-        assert data["detected"] is expected_detected
-        if expected_detected:
-            assert data["event_type"] == sim_type

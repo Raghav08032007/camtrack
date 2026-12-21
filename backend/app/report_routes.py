@@ -9,9 +9,9 @@ from flask import Blueprint, Response, current_app, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 
 from backend.app.extensions import db
+from backend.app.frames import frame_from_request
 from backend.app.models import AuditLog, Camera, CustomRule, Event, Organization, PosException, SpotCheck
 from edge_core.anomaly import detect_baseline_anomalies
-from edge_core.benchmark import run_multi_sample_benchmark
 from edge_core.copilot import answer_shop_question
 from edge_core.crypto import decrypt_secret
 from edge_core.evidence import build_evidence_pack_zip, build_highlights_reel_mp4
@@ -25,9 +25,6 @@ from edge_core.stream import grab_snapshot
 from edge_core.voice_note import build_shift_handover_script, synthesize_voice_wav_bytes
 
 reports_bp = Blueprint("reports", __name__, url_prefix="/api")
-
-SEVERITY_RUPEE_IMPACT = {"high": 450, "medium": 180, "low": 50}
-
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -65,7 +62,6 @@ def daily_owner_report():
     online = sum(1 for c in cameras if c.status == "online")
     offline = sum(1 for c in cameras if c.status != "online")
     valid_events = [e for e in events if e.feedback != "down"]
-    est_rupees = sum(SEVERITY_RUPEE_IMPACT.get(e.severity, 100) for e in valid_events)
 
     recommendations: list[str] = []
     if offline > 0:
@@ -86,7 +82,6 @@ def daily_owner_report():
                 "event_summary": {
                     "total_24h": len(events),
                     "high_severity": high_count,
-                    "estimated_rupees_protected": est_rupees,
                 },
                 "recommendations": recommendations,
                 "top_events": [e.to_dict() for e in events[:5]],
@@ -103,19 +98,23 @@ def leakage_score():
     events = Event.query.filter(Event.organization_id == org_id, Event.occurred_at >= cutoff).all()
     valid = [e for e in events if e.feedback != "down"]
 
+    # Counts only. Rupee figures come solely from imported POS exceptions (real billing data).
     causes: dict[str, dict[str, Any]] = {}
     for e in valid:
-        rs = SEVERITY_RUPEE_IMPACT.get(e.severity, 100)
         if e.type not in causes:
-            causes[e.type] = {"cause": e.type.replace("_", " ").title(), "count": 0, "rupees": 0}
+            causes[e.type] = {"cause": e.type.replace("_", " ").title(), "count": 0}
         causes[e.type]["count"] += 1
-        causes[e.type]["rupees"] += rs
+    top_causes = sorted(causes.values(), key=lambda x: x["count"], reverse=True)[:3]
 
-    top_causes = sorted(causes.values(), key=lambda x: (x["rupees"], x["count"]), reverse=True)[:3]
-    total_rupees = sum(c["rupees"] for c in causes.values())
-    score = min(100, int(round(total_rupees / 25.0))) if total_rupees > 0 else 0
+    pos_items = PosException.query.filter(PosException.organization_id == org_id, PosException.occurred_at >= cutoff).all()
+    pos_rupees = round(sum(p.amount_rupees for p in pos_items), 2)
 
-    return jsonify({"leakage_score": score, "total_rupees_at_risk": total_rupees, "top_causes": top_causes})
+    return jsonify({
+        "events_24h": len(valid),
+        "top_causes": top_causes,
+        "pos_exceptions_count": len(pos_items),
+        "pos_exceptions_rupees": pos_rupees,
+    })
 
 
 @reports_bp.get("/reports/highlights-reel")
@@ -198,9 +197,9 @@ def learning_precision():
     rated = [e for e in events if e.feedback in ("up", "down")]
     up_count = sum(1 for e in rated if e.feedback == "up")
     down_count = sum(1 for e in rated if e.feedback == "down")
-    precision_pct = round((up_count / len(rated)) * 100.0, 1) if rated else 100.0
+    precision_pct = round((up_count / len(rated)) * 100.0, 1) if rated else None
 
-    if len(rated) >= 3 and precision_pct < 70.0:
+    if len(rated) >= 3 and precision_pct is not None and precision_pct < 70.0:
         tuning = "Raise confidence threshold (+0.10) to reduce false alarms"
     elif len(rated) >= 3:
         tuning = "Thresholds well-calibrated for this site"
@@ -241,12 +240,12 @@ def multi_level_summary():
     ).all()
 
     valid_cur = [e for e in cur_events if e.feedback != "down"]
-    rupees_cur = sum(SEVERITY_RUPEE_IMPACT.get(e.severity, 100) for e in valid_cur)
     high_cur = sum(1 for e in valid_cur if e.severity == "high")
     delta_events = len(cur_events) - len(prev_events)
 
     sop_checks = SpotCheck.query.filter(SpotCheck.organization_id == org_id, SpotCheck.checked_at >= cur_start).all()
-    sop_pass_pct = round((sum(1 for s in sop_checks if s.status == "pass") / len(sop_checks)) * 100.0, 1) if sop_checks else 100.0
+    # No spot checks -> no compliance figure (never report 100% for "no data").
+    sop_pass_pct = round((sum(1 for s in sop_checks if s.status == "pass") / len(sop_checks)) * 100.0, 1) if sop_checks else None
 
     pos_rupees = round(
         sum(
@@ -261,8 +260,9 @@ def multi_level_summary():
     narrative = (
         f"{org.name if org else 'Business'} ({period.title()} Summary): "
         f"{len(cur_events)} events ({'+' if delta_events >= 0 else ''}{delta_events} vs prior {period}), "
-        f"{high_cur} high-severity, ₹{rupees_cur} camera risk protected, "
-        f"SOP compliance {sop_pass_pct}%, POS exceptions ₹{pos_rupees}."
+        f"{high_cur} high-severity, "
+        f"SOP compliance {f'{sop_pass_pct}%' if sop_pass_pct is not None else 'not measured (no spot checks)'}, "
+        f"POS exceptions ₹{pos_rupees}."
     )
 
     if fmt == "csv":
@@ -286,7 +286,6 @@ def multi_level_summary():
                 "total_events": len(cur_events),
                 "delta_vs_prior": delta_events,
                 "high_severity": high_cur,
-                "rupees_protected": rupees_cur,
                 "sop_pass_pct": sop_pass_pct,
                 "pos_exceptions_rupees": pos_rupees,
                 "active_custom_rules": active_rules,
@@ -298,9 +297,7 @@ def multi_level_summary():
 @reports_bp.post("/cameras/<int:camera_id>/placement-coach")
 @jwt_required()
 def camera_placement_coach(camera_id: int):
-    """Phase 8: Evaluate camera mounting, lighting, glare, and sharpness."""
-    import numpy as np
-    import cv2
+    """Evaluate camera mounting, lighting, glare, and sharpness from a real frame."""
 
     org_id = _org_id()
     cam = Camera.query.filter_by(id=camera_id, organization_id=org_id).first()
@@ -308,23 +305,9 @@ def camera_placement_coach(camera_id: int):
         return jsonify({"error": "Camera not found"}), 404
 
     payload = request.get_json(silent=True) or {}
-    if payload.get("simulate_sample"):
-        mode = payload.get("mode", "good")
-        if mode == "glare":
-            frame = np.full((720, 1280, 3), 252, dtype=np.uint8)
-        elif mode == "dark":
-            frame = np.full((720, 1280, 3), 12, dtype=np.uint8)
-        else:
-            frame = np.full((720, 1280, 3), 120, dtype=np.uint8)
-            for y in range(0, 720, 40):
-                for x in range(0, 1280, 40):
-                    if ((x + y) // 40) % 2 == 0:
-                        cv2.rectangle(frame, (x, y), (x + 40, y + 40), (200, 210, 220), -1)
-    else:
-        rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
-        frame, res = grab_snapshot(rtsp_url, timeout_seconds=8.0)
-        if not res.success or frame is None:
-            return jsonify(res.to_dict()), 502
+    frame, err = frame_from_request(cam, payload)
+    if err:
+        return err
 
     return jsonify(analyze_camera_placement(frame))
 
@@ -561,13 +544,6 @@ def shift_voice_note():
 
 
 # ── Multi-Sample Accuracy Benchmark & Per-Site Auto-Tuner ──────────────────────
-
-@reports_bp.get("/reports/accuracy-benchmark")
-@jwt_required()
-def accuracy_benchmark():
-    """Run multi-sample precision/recall/F1/latency benchmark across vision modules."""
-    return jsonify(run_multi_sample_benchmark())
-
 
 @reports_bp.post("/reports/learning/auto-tune")
 @jwt_required()

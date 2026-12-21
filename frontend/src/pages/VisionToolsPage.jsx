@@ -2,20 +2,10 @@ import React, { useState } from "react";
 import { api } from "../api.js";
 
 export default function VisionToolsPage() {
-  const [sampleText, setSampleText] = useState("KA 01 AB 1234");
   const [alprResult, setAlprResult] = useState(null);
   const [alprLoading, setAlprLoading] = useState(false);
   const [onvifResult, setOnvifResult] = useState(null);
   const [onvifLoading, setOnvifLoading] = useState(false);
-
-  async function handleSampleAlpr() {
-    setAlprLoading(true);
-    try {
-      setAlprResult(await api.alprOcr({ sample_text: sampleText }));
-    } finally {
-      setAlprLoading(false);
-    }
-  }
 
   function handleFileUpload(e) {
     const file = e.target.files?.[0];
@@ -25,6 +15,8 @@ export default function VisionToolsPage() {
       setAlprLoading(true);
       try {
         setAlprResult(await api.alprOcr({ image_b64: reader.result }));
+      } catch (err) {
+        setAlprResult({ error: err.message });
       } finally {
         setAlprLoading(false);
       }
@@ -55,22 +47,9 @@ export default function VisionToolsPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="glass-panel card-3d rounded-3xl border border-slate-200 p-6 space-y-4">
           <h3 className="text-lg font-extrabold text-slate-900">License Plate &amp; Signage Locator</h3>
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="text"
-              value={sampleText}
-              onChange={(e) => setSampleText(e.target.value)}
-              className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs"
-            />
-            <button
-              type="button"
-              onClick={handleSampleAlpr}
-              disabled={alprLoading}
-              className="btn-3d rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-bold text-white"
-            >
-              {alprLoading ? "Scanning..." : "Test Sample Plate"}
-            </button>
-          </div>
+          <p className="text-xs text-slate-500">
+            Upload a real gate-camera frame. This locates plate-shaped regions only; plate reading (OCR) accuracy has not been measured.
+          </p>
           <input
             type="file"
             accept="image/*"
@@ -79,9 +58,13 @@ export default function VisionToolsPage() {
           />
           {alprResult && (
             <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs">
-              <p className="font-bold text-emerald-700">
-                {alprResult.engine} · {alprResult.candidates_found} region(s) found
-              </p>
+              {alprResult.error ? (
+                <p className="font-bold text-rose-700">{alprResult.error}</p>
+              ) : (
+                <p className="font-bold text-emerald-700">
+                  {alprResult.engine} · {alprResult.candidates_found} region(s) found
+                </p>
+              )}
               {alprResult.annotated_b64 && (
                 <img
                   src={`data:image/jpeg;base64,${alprResult.annotated_b64}`}

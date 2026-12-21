@@ -12,6 +12,8 @@ from edge_core.crypto import encrypt_secret, mask_rtsp_url
 
 
 def seed() -> None:
+    if os.getenv("FLASK_ENV") != "development" and os.getenv("CAMTRACK_ALLOW_DEMO_SEED") != "1":
+        raise SystemExit("Refusing to seed demo users: set FLASK_ENV=development (local only).")
     app = create_app({"ENABLE_SCHEDULER": False})
     with app.app_context():
         existing = User.query.filter_by(email="demo@camtrack.local").first()

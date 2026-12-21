@@ -12,6 +12,7 @@ from edge_core.anomaly import detect_baseline_anomalies
 from edge_core.bytetrack import ByteTracker
 from edge_core.fall_detection import analyse_fall_from_boxes
 from edge_core.hospitality import analyze_rider_handover
+from tests.fixtures import synthetic_frames as sf
 
 
 @pytest.fixture()
@@ -117,7 +118,7 @@ def test_fall_detection_samples_and_api(client):
     api_res = client.post(
         f"/api/cameras/{c1}/fall-check",
         headers=_auth(token),
-        json={"simulate_fall": True},
+        json={"image_b64": sf.to_b64(sf.fallen_person_frame())},
     )
     assert api_res.status_code == 200
     data = json.loads(api_res.data)
@@ -145,7 +146,7 @@ def test_rider_handover_and_kitchen_hygiene_api(client):
     res = client.post(
         f"/api/cameras/{c1}/kitchen-check",
         headers=_auth(t1),
-        json={"simulate_kitchen": True, "rider_wait_seconds": [80, 110, 210]},
+        json={"image_b64": sf.to_b64(sf.kitchen_hygiene_frame()), "rider_wait_seconds": [80, 110, 210]},
     )
     assert res.status_code == 200
     body = json.loads(res.data)
@@ -156,6 +157,6 @@ def test_rider_handover_and_kitchen_hygiene_api(client):
     denied = client.post(
         f"/api/cameras/{c1}/kitchen-check",
         headers=_auth(t2),
-        json={"simulate_kitchen": True},
+        json={"image_b64": sf.to_b64(sf.kitchen_hygiene_frame())},
     )
     assert denied.status_code == 404

@@ -8,6 +8,7 @@ from cryptography.fernet import Fernet
 
 from backend.app import create_app
 from backend.app.extensions import db as _db
+from tests.fixtures import synthetic_frames as sf
 
 
 @pytest.fixture()
@@ -68,18 +69,15 @@ def test_nvr_multi_channel_import_and_retail_cockpit(client):
     cam1_id = imp_body["cameras"][0]["id"]
 
     # Trigger retail checks on channel 1
-    client.post(f"/api/cameras/{cam1_id}/queue-check", headers=_auth(t1), json={"simulate_queue": True})
-    client.post(f"/api/cameras/{cam1_id}/concealment-check", headers=_auth(t1), json={"simulate_concealment": True})
-    client.post(f"/api/cameras/{cam1_id}/shelf-gap", headers=_auth(t1), json={"simulate_empty_shelf": True})
+    client.post(f"/api/cameras/{cam1_id}/queue-check", headers=_auth(t1), json={"frames_b64": [sf.to_b64(f) for f in sf.generate_simulated_queue_frames()]})
+    client.post(f"/api/cameras/{cam1_id}/shelf-gap", headers=_auth(t1), json={"image_b64": sf.to_b64(sf.half_empty_shelf_frame())})
 
     # Retail Command Center reflects all metrics
     cc = client.get("/api/retail/command-center", headers=_auth(t1))
     assert cc.status_code == 200
     data = json.loads(cc.data)
     assert data["cameras_total"] == 4
-    assert data["concealment_alerts"] >= 1
     assert data["shelf_restock_alerts"] >= 1
-    assert data["estimated_total_leak_rupees"] > 0
     assert len(data["recommended_actions"]) >= 1
 
     # Org 2 must see 0 cameras

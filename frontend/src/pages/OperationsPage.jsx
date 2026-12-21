@@ -39,8 +39,6 @@ export default function OperationsPage() {
         camera_id: Number(camId),
         check_name: checkName,
         expected_state: expectedState,
-        simulate_spot_check: true,
-        simulate_bright: expectedState !== "closed",
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["spotChecks"] });
@@ -98,7 +96,6 @@ export default function OperationsPage() {
                 <th className="py-2">Uptime</th>
                 <th className="py-2">SOP Pass</th>
                 <th className="py-2">POS Exceptions</th>
-                <th className="py-2">Score</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-semibold text-slate-700">
@@ -107,10 +104,9 @@ export default function OperationsPage() {
                   <td className="py-2.5 font-extrabold text-indigo-600">#{i + 1}</td>
                   <td className="py-2.5">{b.site_name}</td>
                   <td className="py-2.5">{b.cameras_count}</td>
-                  <td className="py-2.5">{b.uptime_pct}%</td>
-                  <td className="py-2.5">{b.sop_pass_pct}%</td>
+                  <td className="py-2.5">{b.uptime_pct == null ? "No data" : `${b.uptime_pct}%`}</td>
+                  <td className="py-2.5">{b.sop_pass_pct == null ? "No data" : `${b.sop_pass_pct}%`}</td>
                   <td className="py-2.5 text-rose-600">₹{b.pos_exceptions_rupees}</td>
-                  <td className="py-2.5 font-extrabold text-emerald-600">{b.overall_score}</td>
                 </tr>
               ))}
             </tbody>
@@ -164,7 +160,7 @@ export default function OperationsPage() {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-base font-extrabold text-slate-900">Scheduled AI SOP Spot Checks</h3>
-              <p className="text-xs text-slate-500">Pass rate: {sopData?.pass_rate_pct ?? 100}%</p>
+              <p className="text-xs text-slate-500">Pass rate: {sopData?.pass_rate_pct == null ? "No data" : `${sopData?.pass_rate_pct}%`}</p>
             </div>
           </div>
           <div className="grid gap-2 sm:grid-cols-3">

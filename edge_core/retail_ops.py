@@ -56,7 +56,7 @@ def analyze_aisle_dwell(
 def verify_vendor_delivery(
     counted_crates: int,
     expected_crates: int,
-    unit_value_rupees: float = 400.0,
+    unit_value_rupees: float | None = None,
 ) -> dict[str, Any]:
     """Compare camera-counted unloaded crates vs supplier invoice quantity."""
     shortage = max(0, expected_crates - counted_crates)
@@ -66,7 +66,7 @@ def verify_vendor_delivery(
         "expected_crates": expected_crates,
         "shortage_crates": shortage,
         "short_delivery_dispute": dispute,
-        "dispute_value_rupees": round(shortage * unit_value_rupees, 2),
+        "dispute_value_rupees": round(shortage * unit_value_rupees, 2) if unit_value_rupees is not None else None,
         "severity": "high" if dispute else "low",
     }
 

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T14:20:55.455097+00:00",
+  "generated_at": "2026-12-21T08:47:16.446731+00:00",
   "video": "samples/test.mp4",
   "frames_decoded": 25,
   "resolution": "640x360",
@@ -8,10 +8,10 @@
       "providers": [
         "CPUExecutionProvider"
       ],
-      "avg_ms_mean": 13.55,
-      "avg_ms_stdev": 1.45,
-      "fps_mean": 74.4,
-      "fps_stdev": 8.11,
+      "avg_ms_mean": 13.6,
+      "avg_ms_stdev": 0.88,
+      "fps_mean": 73.73,
+      "fps_stdev": 4.85,
       "streams_at_5fps": 14,
       "detections_across_10_frames": [
         0,
@@ -34,11 +34,11 @@
       "providers": [
         "CPUExecutionProvider"
       ],
-      "avg_ms_mean": 91.86,
-      "avg_ms_stdev": 1.95,
-      "fps_mean": 10.89,
-      "fps_stdev": 0.23,
-      "streams_at_5fps": 2,
+      "avg_ms_mean": 138.78,
+      "avg_ms_stdev": 17.41,
+      "fps_mean": 7.28,
+      "fps_stdev": 0.94,
+      "streams_at_5fps": 1,
       "detections_across_10_frames": [
         1,
         1,

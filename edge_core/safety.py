@@ -5,21 +5,6 @@ import cv2
 import numpy as np
 
 
-def generate_simulated_safety_frame(missing_ppe: bool = True) -> np.ndarray:
-    """Create a synthetic factory/workshop frame with or without a high-vis vest."""
-    img = np.full((240, 320, 3), 50, dtype=np.uint8)
-    # Worker silhouette
-    cv2.circle(img, (160, 65), 18, (200, 180, 160), -1)
-    if missing_ppe:
-        # Plain dark shirt (no high-vis vest/helmet)
-        cv2.rectangle(img, (135, 85), (185, 175), (70, 70, 85), -1)
-    else:
-        # Yellow safety helmet + bright orange high-vis vest
-        cv2.ellipse(img, (160, 52), (20, 12), 0, 180, 360, (0, 230, 255), -1)
-        cv2.rectangle(img, (135, 85), (185, 175), (0, 140, 255), -1)
-    return img
-
-
 def evaluate_safety_ppe(frame: np.ndarray, min_hivis_ratio: float = 0.015) -> dict[str, Any]:
     """Check for high-visibility PPE (yellow/green/orange) in HSV space."""
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)

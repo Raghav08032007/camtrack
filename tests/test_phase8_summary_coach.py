@@ -1,5 +1,6 @@
 """End-to-end tests for Phase 8: Multi-Level Executive Summarizer and Camera Placement Coach."""
 
+from tests.fixtures import synthetic_frames as sf
 
 def test_phase8_summary_and_placement_coach(client):
     reg = client.post(
@@ -30,14 +31,14 @@ def test_phase8_summary_and_placement_coach(client):
     assert b"Event ID,Camera,Type,Severity" in csv_res.data
 
     # 2. Camera Placement Coach (good vs glare vs dark)
-    good = client.post(f"/api/cameras/{cam['id']}/placement-coach", headers=hdr, json={"simulate_sample": True, "mode": "good"}).get_json()
+    good = client.post(f"/api/cameras/{cam['id']}/placement-coach", headers=hdr, json={"image_b64": sf.to_b64(sf.checkerboard_frame())}).get_json()
     assert good["placement_score"] == 100
     assert good["verdict"] == "EXCELLENT"
 
-    glare = client.post(f"/api/cameras/{cam['id']}/placement-coach", headers=hdr, json={"simulate_sample": True, "mode": "glare"}).get_json()
+    glare = client.post(f"/api/cameras/{cam['id']}/placement-coach", headers=hdr, json={"image_b64": sf.to_b64(sf.flat_frame(252, 720, 1280))}).get_json()
     assert glare["placement_score"] < 80
     assert any("glare" in a.lower() for a in glare["advice"])
 
-    dark = client.post(f"/api/cameras/{cam['id']}/placement-coach", headers=hdr, json={"simulate_sample": True, "mode": "dark"}).get_json()
+    dark = client.post(f"/api/cameras/{cam['id']}/placement-coach", headers=hdr, json={"image_b64": sf.to_b64(sf.flat_frame(12, 720, 1280))}).get_json()
     assert dark["placement_score"] < 80
     assert any("dark" in a.lower() for a in dark["advice"])

@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
-import json
 from typing import Any
 
 import cv2
@@ -169,14 +168,3 @@ def get_retention_policy(org_id: int) -> dict[str, Any]:
     return _RETENTION_POLICIES.get(org_id, {"org_id": org_id, "retention_days": 30, "max_storage_gb": 50.0, "auto_prune_enabled": True})
 
 
-def dispatch_ptz_command(camera_id: int, action: str = "preset", preset_id: int = 1, pan: float = 0.0, tilt: float = 0.0, zoom: float = 1.0) -> dict[str, Any]:
-    """Agent DVR / ZoneMinder-style PTZ command dispatcher."""
-    return {
-        "camera_id": camera_id,
-        "action": action,
-        "preset_id": preset_id,
-        "pan": pan,
-        "tilt": tilt,
-        "zoom": zoom,
-        "dispatched": True,
-    }

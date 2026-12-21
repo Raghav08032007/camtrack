@@ -1,0 +1,10 @@
+# gitleaks config: default rules plus an allowlist for test-only fixture secrets.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures use fixed throwaway JWT secrets; they protect nothing."
+paths = ['''^tests/''']
+# The CI workflow once hard-coded a Fernet key (commit 3669704). That key must be treated as
+# public: it is allowlisted here only so history scans pass, and must never be used for real data.
+commits = ["3669704220d0680cca1b5e5fad3b1d5e503d4f8d"]

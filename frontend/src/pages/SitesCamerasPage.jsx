@@ -34,23 +34,25 @@ export default function SitesCamerasPage() {
   });
 
   const queueMut = useMutation({
-    mutationFn: (camId) => api.queueCheck(camId, true),
+    mutationFn: (camId) => api.queueCheck(camId),
     onSuccess: (res) => {
-      setActionMsg(`Queue Check: ${res.queue_metrics.walkaway_count} walk-away(s), est. ₹${res.queue_metrics.estimated_lost_rupees} lost`);
+      setActionMsg(`Queue Check (live frames): ${res.queue_metrics.walkaway_count} walk-away(s), queue now ${res.queue_metrics.current_queue}`);
       qc.invalidateQueries({ queryKey: ["events"] });
     },
+    onError: (err) => setActionMsg(`Queue Check failed: ${err.message}`),
   });
 
   const safetyMut = useMutation({
-    mutationFn: (camId) => api.safetyCheck(camId, true, true),
+    mutationFn: (camId) => api.safetyCheck(camId),
     onSuccess: (res) => {
-      setActionMsg(`Safety Check: ${res.event.type} logged`);
+      setActionMsg(`Safety Check (live frame): ${res.event.type} logged`);
       qc.invalidateQueries({ queryKey: ["events"] });
     },
+    onError: (err) => setActionMsg(`Safety Check failed: ${err.message}`),
   });
 
   const coachMut = useMutation({
-    mutationFn: (camId) => api.placementCoach(camId, false),
+    mutationFn: (camId) => api.placementCoach(camId),
     onSuccess: (res) => {
       setActionMsg(`Placement Coach (${res.verdict} · ${res.placement_score}/100): ${res.advice.join(" ")}`);
     },

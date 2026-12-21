@@ -28,11 +28,11 @@ def evaluate_factory_ppe_compliance(
 def analyze_machine_downtime(
     idle_minutes: float,
     shift_minutes: float = 480.0,
-    cost_per_idle_hour_rupees: float = 1500.0,
+    cost_per_idle_hour_rupees: float | None = None,
 ) -> dict[str, Any]:
     """Track machine idle time and estimate lost production cost (₹)."""
     utilization = round(max(0.0, (shift_minutes - idle_minutes) / max(1.0, shift_minutes)) * 100.0, 1)
-    idle_cost = round((idle_minutes / 60.0) * cost_per_idle_hour_rupees, 2)
+    idle_cost = round((idle_minutes / 60.0) * cost_per_idle_hour_rupees, 2) if cost_per_idle_hour_rupees is not None else None
     return {
         "idle_minutes": idle_minutes,
         "utilization_pct": utilization,
@@ -91,10 +91,11 @@ def build_industrial_summary_card(
     ppe_violations: int,
     near_misses: int,
     dock_breaches: int,
-    downtime_rupees: float,
+    downtime_rupees: float | None,
     lang: str = "en",
 ) -> str:
     l = (lang or "en").lower()
+    downtime_rupees = downtime_rupees if downtime_rupees is not None else "—"
     if l == "ta":
         return (
             f"🏭 *{org_name} — தொழிற்சாலை & கிடங்கு அறிக்கை*\n"

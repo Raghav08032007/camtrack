@@ -1,4 +1,4 @@
-"""Unit tests for edge-agent zone geometry and swappable MockDetector."""
+"""Unit tests for edge-agent zone geometry and the test-only contour detector."""
 
 import importlib.util
 from pathlib import Path
@@ -41,7 +41,9 @@ def test_mock_detector_interface():
     mask = np.zeros((240, 320), dtype=np.uint8)
     cv2.rectangle(mask, (80, 60), (160, 180), 255, -1)
 
-    det = det_mod.MockDetector()
+    from tests.fixtures.contour_detector import MockDetector
+
+    det = MockDetector()
     out = det.detect(frame, motion_mask=mask)
     assert len(out) == 1
     assert out[0]["label"] == "person"

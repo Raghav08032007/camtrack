@@ -67,7 +67,7 @@ export default function IndustrialCockpitPage() {
         <div className="glass-panel card-3d cursor-pointer rounded-2xl border border-amber-200/80 p-4">
           <div className="mb-2 h-1 w-12 rounded-full bg-gradient-to-r from-amber-400 to-orange-500" />
           <p className="text-xs font-bold text-slate-500">Idle Machine Cost</p>
-          <p className="mt-1 text-3xl font-extrabold text-amber-600">₹{cockpit?.idle_downtime_rupees ?? 0}</p>
+          <p className="mt-1 text-3xl font-extrabold text-amber-600">{cockpit?.idle_downtime_rupees == null ? "Not costed" : `₹${cockpit.idle_downtime_rupees}`}</p>
           <p className="mt-1 text-xs text-slate-500">Dock breaches: {cockpit?.dock_detention_breaches ?? 0}</p>
         </div>
         <div className="glass-panel card-3d cursor-pointer rounded-2xl border border-cyan-200/80 p-4">
@@ -124,63 +124,13 @@ export default function IndustrialCockpitPage() {
         </div>
       </div>
 
-      <div className="glass-panel rounded-2xl border border-slate-200 p-5 space-y-3">
-        <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">Industrial AI Floor Checks</h3>
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={async () => {
-              const r = await api.industrialPpeAudit();
-              setMsg(`PPE Audit: ${r.ppe_compliance_pct}% (${r.violations_count} violation(s))`);
-              refetch();
-              refetchAudit();
-            }}
-            className="btn-3d rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
-          >
-            Run PPE Audit
-          </button>
-          <button
-            onClick={async () => {
-              const r = await api.industrialDowntime();
-              setMsg(`Machine Downtime: ${r.idle_minutes}m idle (₹${r.estimated_downtime_rupees} est. loss)`);
-              refetch();
-            }}
-            className="btn-3d rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white"
-          >
-            Check Machine Idle
-          </button>
-          <button
-            onClick={async () => {
-              const r = await api.industrialForklift();
-              setMsg(`Forklift Safety: ${r.near_miss_detected ? `NEAR MISS (${r.pedestrians_at_risk} at risk)` : "Safe"}`);
-              refetch();
-              refetchAudit();
-            }}
-            className="btn-3d rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white"
-          >
-            Forklift Proximity
-          </button>
-          <button
-            onClick={async () => {
-              const r = await api.industrialDock();
-              setMsg(`Dock Detention: ${r.detention_breaches} breach(es), ₹${r.detention_rupees} penalty`);
-              refetch();
-            }}
-            className="btn-3d rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
-          >
-            Dock Detention
-          </button>
-          <button
-            onClick={async () => {
-              const r = await api.industrialFireExit();
-              setMsg(`Fire Exit: ${r.fire_exit_blocked ? `BLOCKED (${r.obstruction_pct}%)` : "Clear"}`);
-              refetch();
-              refetchAudit();
-            }}
-            className="btn-3d rounded-xl bg-slate-800 px-4 py-2 text-xs font-bold text-white"
-          >
-            Fire-Exit Check
-          </button>
-        </div>
+      <div className="glass-panel rounded-2xl border border-amber-200 bg-amber-50/60 p-5 space-y-2">
+        <h3 className="text-sm font-extrabold uppercase tracking-wider text-amber-800">Floor checks · Experimental</h3>
+        <p className="text-xs text-amber-900">
+          PPE, machine-idle, forklift, dock and fire-exit checks need a measured reading from a camera analyzer or an
+          owner entry. They are not run from this page until the Industrial pack is wired to live analyzers (build plan
+          Phase 5). The counts above come only from events already recorded for your cameras.
+        </p>
       </div>
 
       <div className="glass-panel rounded-2xl border border-slate-200 p-5 space-y-2">

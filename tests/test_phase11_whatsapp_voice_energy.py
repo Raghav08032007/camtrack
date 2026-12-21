@@ -3,13 +3,11 @@
 import json
 import tempfile
 
-import numpy as np
 import pytest
 from cryptography.fernet import Fernet
 
 from backend.app import create_app
 from backend.app.extensions import db as _db
-from edge_core.energy import analyze_energy_waste
 
 
 @pytest.fixture()
@@ -93,40 +91,3 @@ def test_shift_voice_note_multilingual_and_wav(client):
     assert wav_res.data[:4] == b"RIFF"
 
 
-def test_energy_saving_alerts_and_isolation(client):
-    bright_frame = np.full((120, 160, 3), 210, dtype=np.uint8)
-    waste = analyze_energy_waste(bright_frame, people_count=0, hours_idle=2.0)
-    assert waste["energy_waste_detected"] is True
-    assert waste["estimated_wasted_rupees"] > 0
-
-    occupied = analyze_energy_waste(bright_frame, people_count=3, hours_idle=2.0)
-    assert occupied["energy_waste_detected"] is False
-
-    t1 = _register_and_login(client, "en1")
-    t2 = _register_and_login(client, "en2")
-    s1 = json.loads(client.post("/api/sites", headers=_auth(t1), json={"name": "Store"}).data)["id"]
-    c1 = json.loads(
-        client.post(
-            "/api/cameras",
-            headers=_auth(t1),
-            json={"site_id": s1, "name": "Aisle 2", "rtsp_url": "rtsp://192.168.1.45:554/stream1"},
-        ).data
-    )["id"]
-
-    r = client.post(
-        f"/api/cameras/{c1}/energy-check",
-        headers=_auth(t1),
-        json={"simulate_waste": True, "people_count": 0, "hours_idle": 2.0},
-    )
-    assert r.status_code == 200
-    body = json.loads(r.data)
-    assert body["energy_waste_detected"] is True
-    assert "event_id" in body
-
-    # Cross-org isolation
-    denied = client.post(
-        f"/api/cameras/{c1}/energy-check",
-        headers=_auth(t2),
-        json={"simulate_waste": True},
-    )
-    assert denied.status_code == 404

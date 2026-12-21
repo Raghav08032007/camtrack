@@ -3,7 +3,6 @@
 import base64
 import json
 import tempfile
-import os
 
 import numpy as np
 import pytest

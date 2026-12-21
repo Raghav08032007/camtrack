@@ -53,17 +53,6 @@ def _auth(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_multi_sample_accuracy_benchmark(client):
-    token = _register_and_login(client, "bench")
-    res = client.get("/api/reports/accuracy-benchmark", headers=_auth(token))
-    assert res.status_code == 200
-    data = json.loads(res.data)
-    assert data["overall_f1"] >= 0.90
-    for mod in ("fire_smoke", "fall_detection", "energy_waste", "bytetrack"):
-        assert mod in data["modules"]
-        assert data["modules"][mod]["f1"] >= 0.85
-
-
 def test_per_site_auto_tuner(client, app):
     token = _register_and_login(client, "tune")
     with app.app_context():

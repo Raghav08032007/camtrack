@@ -9,7 +9,6 @@ measures latency, FPS, variance, and writes docs/test_results.json + docs/TEST_R
 from __future__ import annotations
 
 import json
-import os
 import statistics
 import sys
 import time
@@ -28,7 +27,7 @@ if str(EDGE_DIR) not in sys.path:
 
 from analyzers import AnalyzerPipeline  # noqa: E402
 from detector import OnnxDetector  # noqa: E402
-from tracker import CentroidTracker  # noqa: E402
+from edge_core.bytetrack import ByteTracker  # noqa: E402
 
 
 def _load_frames(video_path: Path, max_frames: int = 30) -> list[np.ndarray]:
@@ -83,7 +82,7 @@ def run_evaluation() -> dict:
         hard_case_results = {}
         for case_name, case_frames in variants.items():
             pipe = AnalyzerPipeline(cooldown_seconds=0.0)
-            tracker = CentroidTracker()
+            tracker = ByteTracker()
             emitted_types: dict[str, int] = {}
             for idx, fr in enumerate(case_frames[:5]):
                 d_out = det.detect(fr)
@@ -115,7 +114,7 @@ def run_evaluation() -> dict:
     (ROOT / "docs" / "test_results.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
     md = [
-        "# CamTrack Measured Test & Real-Video Evaluation Results",
+        "# CamTrack detector speed and capacity (sample clip)",
         "",
         f"- **Generated:** {payload['generated_at']}",
         f"- **Footage:** `{payload['video']}` ({payload['frames_decoded']} frames @ {payload['resolution']})",
@@ -134,10 +133,10 @@ def run_evaluation() -> dict:
         )
     md.extend([
         "",
-        "## 2. Promotion Gate Decision (Step 6)",
-        "- **Core Platform, Auth/RBAC, Registry, Alembic Migrations, NVR Ring Buffer, Metadata Search:** Verified by automated tests.",
-        "- **YOLOX COCO-80 (`yolox_nano`, `yolox_s`) + Core 7 Analyzers:** Kept at `EXPERIMENTAL` / `BETA` until multi-hour RTSP MediaMTX soak test and ground-truth precision/recall >= 85% across labeled customer clips are completed.",
-        "- **Vertical-Specific Classifiers, RNG Worker Efficiency, Static ROI:** Remain `DISABLED` (no labeled held-out vertical dataset >= 70% yet).",
+        "## 2. What this does and does not show",
+        "- Measures detector **speed and capacity** on this machine only, using the bundled sample clip.",
+        "- It does **not** measure accuracy: the sample has no ground-truth labels, so no precision/recall is claimed.",
+        "- Accuracy gates (precision >= 70% BETA, >= 85% REAL) need labelled real customer footage (build plan Phase 2).",
     ])
     (ROOT / "docs" / "TEST_RESULTS.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     return payload
