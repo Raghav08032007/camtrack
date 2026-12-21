@@ -4,6 +4,8 @@ from datetime import datetime, timezone, timedelta
 import hashlib
 import json
 import logging
+import secrets
+import time
 from typing import Any, Optional
 from urllib import request as urlrequest
 import uuid
@@ -13,11 +15,14 @@ from flask import Blueprint, current_app, jsonify, request
 from backend.app.extensions import db
 from sqlalchemy.exc import IntegrityError
 from backend.app.operational_logic import FLOW_TYPES, validate_flow, evaluate_rules
-from backend.app.models import AlertChannel, Camera, EdgeAgent, Event, Organization, Zone
+from backend.app.models import AlertChannel, Camera, EdgeAgent, Event, Organization, PairingCode, Zone
 from edge_core.crypto import decrypt_secret
 
 edge_bp = Blueprint("edge", __name__, url_prefix="/api/edge")
 logger = logging.getLogger(__name__)
+_PAIR_ATTEMPTS: dict[str, list[float]] = {}
+_PAIR_MAX_PER_WINDOW = 10
+_PAIR_WINDOW_SECONDS = 300
 
 SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3}
 
@@ -347,3 +352,97 @@ def ingest_clearcam_event():
     db.session.add(evt)
     db.session.commit()
     return jsonify({"event": evt.to_dict(), "bridge_source": source, "e2ee": encrypt_media}), 201
+
+
+@edge_bp.post("/pair")
+def pair_edge_agent():
+    """Exchange a single-use 6-char pairing code for a revocable per-site edge API key."""
+    ip = (request.remote_addr or "unknown").strip()
+    now_mono = time.monotonic()
+    recent = [t for t in _PAIR_ATTEMPTS.get(ip, []) if now_mono - t < _PAIR_WINDOW_SECONDS]
+    if len(recent) >= _PAIR_MAX_PER_WINDOW:
+        _PAIR_ATTEMPTS[ip] = recent
+        return (
+            jsonify(
+                {
+                    "error": "Too many pairing attempts. Wait 5 minutes before trying again.",
+                    "error_code": "RATE_LIMITED",
+                }
+            ),
+            429,
+        )
+    recent.append(now_mono)
+    _PAIR_ATTEMPTS[ip] = recent
+
+    payload = request.get_json(silent=True) or {}
+    raw_code = str(payload.get("code") or "").strip().upper().replace("-", "").replace(" ", "")
+    agent_name = str(payload.get("agent_name") or "Site Edge Box").strip()[:120] or "Site Edge Box"
+
+    if len(raw_code) != 6 or not raw_code.isalnum():
+        return (
+            jsonify(
+                {
+                    "error": "Enter the 6-character pairing code shown in CamTrack.",
+                    "error_code": "INVALID_FORMAT",
+                }
+            ),
+            400,
+        )
+
+    record = PairingCode.query.filter_by(code_hash=hash_api_key(raw_code)).first()
+    if record is None:
+        return (
+            jsonify(
+                {
+                    "error": "Pairing code not recognized. Double-check the 6 characters or generate a new code.",
+                    "error_code": "INVALID_CODE",
+                }
+            ),
+            401,
+        )
+    if record.used_at is not None:
+        return (
+            jsonify(
+                {
+                    "error": "This pairing code has already been used. Generate a new code for another device.",
+                    "error_code": "CODE_ALREADY_USED",
+                }
+            ),
+            410,
+        )
+    if record.expires_at < _utcnow():
+        return (
+            jsonify(
+                {
+                    "error": "This pairing code expired (codes last 15 minutes). Generate a new code and try again.",
+                    "error_code": "CODE_EXPIRED",
+                }
+            ),
+            410,
+        )
+
+    raw_key = f"ct_{secrets.token_urlsafe(32)}"
+    agent = EdgeAgent(
+        organization_id=record.organization_id,
+        site_id=record.site_id,
+        name=agent_name,
+        api_key_hash=hash_api_key(raw_key),
+    )
+    db.session.add(agent)
+    db.session.flush()
+    record.used_at = _utcnow()
+    record.edge_agent_id = agent.id
+    db.session.commit()
+
+    return (
+        jsonify(
+            {
+                "agent_id": agent.id,
+                "agent_name": agent.name,
+                "site_id": agent.site_id,
+                "organization_id": agent.organization_id,
+                "api_key": raw_key,
+            }
+        ),
+        201,
+    )

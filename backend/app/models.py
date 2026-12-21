@@ -112,6 +112,29 @@ class EdgeAgent(db.Model):
         }
 
 
+class PairingCode(db.Model):
+    """Single-use, hashed 6-character pairing code for one-code edge agent onboarding."""
+    __tablename__ = "pairing_codes"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    site_id = db.Column(
+        db.Integer, db.ForeignKey("sites.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_by_user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    code_hash = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    used_at = db.Column(db.DateTime, nullable=True)
+    edge_agent_id = db.Column(
+        db.Integer, db.ForeignKey("edge_agents.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
 class Camera(db.Model):
     __tablename__ = "cameras"
 

@@ -64,6 +64,7 @@ export const api = {
   listSites: () => request("/sites"),
   createSite: (payload) => request("/sites", { method: "POST", body: JSON.stringify(payload) }),
   deleteSite: (id) => request(`/sites/${id}`, { method: "DELETE" }),
+  issuePairingCode: (siteId) => request(`/sites/${siteId}/pairing-code`, { method: "POST", body: JSON.stringify({}) }),
   listCameras: () => request("/cameras"),
   getCamera: (id) => request(`/cameras/${id}`),
   createCamera: (payload) => request("/cameras", { method: "POST", body: JSON.stringify(payload) }),

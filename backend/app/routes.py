@@ -18,6 +18,7 @@ from backend.app.models import (
     EdgeAgent,
     Event,
     Organization,
+    PairingCode,
     Site,
     Zone,
 )
@@ -152,6 +153,46 @@ def delete_site(site_id: int):
     _audit("DELETE_SITE", f"Deleted site #{site_id}")
     db.session.commit()
     return jsonify({"deleted": True})
+
+
+@api_bp.post("/sites/<int:site_id>/pairing-code")
+@jwt_required()
+def issue_site_pairing_code(site_id: int):
+    """Issue a single-use 6-character pairing code (15-min expiry, stored hashed)."""
+    role = str(get_jwt().get("role") or "owner")
+    if role not in ("owner", "manager"):
+        return jsonify({"error": "Only owners or managers can generate pairing codes."}), 403
+
+    site = Site.query.filter_by(id=site_id, organization_id=_org_id()).first()
+    if not site:
+        return jsonify({"error": "Site not found"}), 404
+
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # excludes ambiguous 0/O/1/I
+    raw_code = "".join(secrets.choice(alphabet) for _ in range(6))
+    expires_at = _utcnow() + timedelta(minutes=15)
+    record = PairingCode(
+        organization_id=_org_id(),
+        site_id=site.id,
+        created_by_user_id=_user_id(),
+        code_hash=hash_api_key(raw_code),
+        expires_at=expires_at,
+    )
+    db.session.add(record)
+    _audit("ISSUE_PAIRING_CODE", f"Issued 15-min pairing code for site #{site.id}")
+    db.session.commit()
+    return (
+        jsonify(
+            {
+                "code": raw_code,
+                "site_id": site.id,
+                "site_name": site.name,
+                "expires_at": expires_at.isoformat() + "Z",
+                "expires_in_seconds": 900,
+                "qr_payload": f"camtrack://pair?code={raw_code}&site={site.id}",
+            }
+        ),
+        201,
+    )
 
 
 # --- Cameras ---

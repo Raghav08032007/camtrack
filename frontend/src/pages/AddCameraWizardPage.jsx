@@ -21,7 +21,27 @@ export default function AddCameraWizardPage() {
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedCamId, setSavedCamId] = useState(null);
+  const [pairing, setPairing] = useState(null);
+  const [pairingBusy, setPairingBusy] = useState(false);
   const [err, setErr] = useState("");
+
+  async function handleGeneratePairing() {
+    const sid = siteId || sites[0]?.id;
+    if (!sid) {
+      setErr("Create a site first before generating a pairing code.");
+      return;
+    }
+    setPairingBusy(true);
+    setErr("");
+    try {
+      const res = await api.issuePairingCode(sid);
+      setPairing(res);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setPairingBusy(false);
+    }
+  }
 
   async function handleTest() {
     setTesting(true);
@@ -62,9 +82,40 @@ export default function AddCameraWizardPage() {
       <div>
         <h2 className="text-2xl font-extrabold text-slate-900">Add Camera Wizard</h2>
         <p className="text-sm text-slate-500">
-          Enter your RTSP stream URL, test connectivity, preview live snapshot, and save.
+          Pair your site edge box with one 6-character code, or enter your RTSP stream URL to test and save.
         </p>
       </div>
+
+      <section className="glass-panel card-3d rounded-3xl border border-indigo-200 p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+              One-Code Edge Pairing
+            </span>
+            <h3 className="mt-1 text-base font-extrabold text-slate-900">Pair a shop PC or edge box</h3>
+          </div>
+          <button
+            type="button"
+            disabled={pairingBusy || !sites.length}
+            onClick={handleGeneratePairing}
+            className="btn-3d rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+          >
+            {pairingBusy ? "Generating…" : "Generate 6-char code"}
+          </button>
+        </div>
+        {pairing && (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-emerald-800">Single-use pairing code (expires in 15 min)</p>
+              <p className="mt-1 font-mono text-3xl font-extrabold tracking-widest text-emerald-900">{pairing.code}</p>
+              <p className="mt-1 text-[11px] text-emerald-700">QR payload: <code>{pairing.qr_payload}</code></p>
+            </div>
+            <p className="text-xs text-emerald-800 max-w-xs">
+              Enter this code in the CamTrack edge agent on your site PC to exchange it for a revocable API key.
+            </p>
+          </div>
+        )}
+      </section>
 
       <form onSubmit={handleSave} className="glass-panel card-3d rounded-3xl border border-slate-200 p-6 space-y-4">
         <div>
