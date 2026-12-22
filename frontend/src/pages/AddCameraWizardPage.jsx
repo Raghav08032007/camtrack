@@ -23,7 +23,59 @@ export default function AddCameraWizardPage() {
   const [savedCamId, setSavedCamId] = useState(null);
   const [pairing, setPairing] = useState(null);
   const [pairingBusy, setPairingBusy] = useState(false);
+  const [qrScanResult, setQrScanResult] = useState(null);
+  const [qrBusy, setQrBusy] = useState(false);
   const [err, setErr] = useState("");
+
+  async function handleQrFile(file) {
+    if (!file) return;
+    setQrBusy(true);
+    setErr("");
+    setQrScanResult(null);
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Failed to read QR image"));
+        reader.readAsDataURL(file);
+      });
+      const res = await api.scanCameraQr({
+        image_b64: dataUrl,
+        site_id: siteId || (sites[0]?.id ?? null),
+        auto_add: true,
+      });
+      setQrScanResult(res);
+      if (res.parsed?.rtsp_url) setRtspUrl(res.parsed.rtsp_url);
+      if (res.parsed?.name && !name) setName(res.parsed.name);
+      if (res.camera?.id) {
+        setSavedCamId(res.camera.id);
+      }
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setQrBusy(false);
+    }
+  }
+
+  async function handleScanFromRtsp() {
+    setQrBusy(true);
+    setErr("");
+    setQrScanResult(null);
+    try {
+      const res = await api.scanCameraQr({
+        rtsp_url: rtspUrl,
+        site_id: siteId || (sites[0]?.id ?? null),
+        auto_add: false,
+      });
+      setQrScanResult(res);
+      if (res.parsed?.rtsp_url) setRtspUrl(res.parsed.rtsp_url);
+      if (res.parsed?.name && !name) setName(res.parsed.name);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setQrBusy(false);
+    }
+  }
 
   async function handleGeneratePairing() {
     const sid = siteId || sites[0]?.id;
@@ -104,17 +156,44 @@ export default function AddCameraWizardPage() {
           </button>
         </div>
         {pairing && (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold text-emerald-800">Single-use pairing code (expires in 15 min)</p>
-              <p className="mt-1 font-mono text-3xl font-extrabold tracking-widest text-emerald-900">{pairing.code}</p>
-              <p className="mt-1 text-[11px] text-emerald-700">QR payload: <code>{pairing.qr_payload}</code></p>
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-emerald-800">Single-use pairing code &amp; scannable QR (expires in 15 min)</p>
+              <p className="font-mono text-3xl font-extrabold tracking-widest text-emerald-900">{pairing.code}</p>
+              <p className="text-[11px] text-emerald-700">QR payload: <code>{pairing.qr_payload}</code></p>
+              <p className="text-xs text-emerald-800 max-w-xs">
+                Scan this QR with your phone/edge device, or hold it in front of a camera running <code>edge-agent --scan-qr</code>.
+              </p>
             </div>
-            <p className="text-xs text-emerald-800 max-w-xs">
-              Enter this code in the CamTrack edge agent on your site PC to exchange it for a revocable API key.
-            </p>
+            {pairing.qr_svg && (
+              <div
+                className="rounded-xl bg-white p-2 border border-emerald-200 shadow-sm [&>svg]:h-32 [&>svg]:w-32"
+                aria-label="Edge Pairing QR Code"
+                dangerouslySetInnerHTML={{ __html: pairing.qr_svg }}
+              />
+            )}
           </div>
         )}
+        <div className="border-t border-indigo-100 pt-3 flex flex-wrap items-center gap-3 text-xs">
+          <label className="cursor-pointer rounded-xl border border-slate-300 bg-white px-3 py-2 font-bold text-slate-800 hover:bg-slate-50">
+            {qrBusy ? "Scanning QR…" : "Scan Camera QR Image / Sticker"}
+            <input type="file" accept="image/*" className="hidden" onChange={(e) => handleQrFile(e.target.files?.[0])} />
+          </label>
+          <button
+            type="button"
+            disabled={qrBusy || !rtspUrl.trim()}
+            onClick={handleScanFromRtsp}
+            className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 font-bold text-indigo-800 disabled:opacity-40"
+          >
+            Scan QR Held in Front of Camera
+          </button>
+          {qrScanResult?.decoded && (
+            <span className="font-semibold text-emerald-700">
+              QR decoded ({qrScanResult.parsed?.kind})
+              {qrScanResult.camera ? ` — Added Camera #${qrScanResult.camera.id}!` : ""}
+            </span>
+          )}
+        </div>
       </section>
 
       <form onSubmit={handleSave} className="glass-panel card-3d rounded-3xl border border-slate-200 p-6 space-y-4">

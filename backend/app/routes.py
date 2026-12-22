@@ -30,6 +30,7 @@ from edge_core.gemini_vision import analyze_cctv_frame_with_gemini, ask_gemini_c
 from edge_core.paths import list_brands
 from edge_core.pta_analyzer import analyze_people_things_actions, build_owner_requirement_report
 from edge_core.privacy import blur_faces
+from edge_core.qr_onboarding import decode_qr_from_frame, parse_qr_payload, render_qr_svg
 from edge_core.stream import RTSP_PRESETS, build_rtsp_url, encode_jpeg, grab_snapshot, test_connection, validate_rtsp_url
 from edge_core.plans import get_tier_info
 
@@ -180,6 +181,7 @@ def issue_site_pairing_code(site_id: int):
     db.session.add(record)
     _audit("ISSUE_PAIRING_CODE", f"Issued 15-min pairing code for site #{site.id}")
     db.session.commit()
+    qr_payload = f"camtrack://pair?code={raw_code}&site={site.id}"
     return (
         jsonify(
             {
@@ -188,7 +190,8 @@ def issue_site_pairing_code(site_id: int):
                 "site_name": site.name,
                 "expires_at": expires_at.isoformat() + "Z",
                 "expires_in_seconds": 900,
-                "qr_payload": f"camtrack://pair?code={raw_code}&site={site.id}",
+                "qr_payload": qr_payload,
+                "qr_svg": render_qr_svg(qr_payload),
             }
         ),
         201,
@@ -251,6 +254,66 @@ def test_raw_rtsp_url():
     rtsp_url = (payload.get("rtsp_url") or "").strip()
     res = test_connection(rtsp_url, timeout_seconds=8.0)
     return jsonify(res.to_dict())
+
+
+@api_bp.post("/cameras/scan-qr")
+@jwt_required()
+def scan_camera_qr():
+    """Decode a QR code from an uploaded image/webcam frame or live RTSP camera frame."""
+    from backend.app.frames import decode_image_b64
+
+    org_id = _org_id()
+    payload = request.get_json(silent=True) or {}
+    frame = None
+
+    if payload.get("image_b64"):
+        frame = decode_image_b64(payload["image_b64"])
+        if frame is None:
+            return jsonify({"error": "Invalid image data"}), 400
+    elif payload.get("rtsp_url"):
+        fr, res = grab_snapshot(str(payload["rtsp_url"]).strip(), timeout_seconds=6.0)
+        if not res.success or fr is None:
+            return jsonify(res.to_dict()), 502
+        frame = fr
+    else:
+        return jsonify({"error": "Provide image_b64 or rtsp_url to scan for a QR code"}), 400
+
+    raw_text = decode_qr_from_frame(frame)
+    if not raw_text:
+        return jsonify({"decoded": False, "error": "No readable QR code found in frame. Hold the QR steady in good light and retry."}), 422
+
+    parsed = parse_qr_payload(raw_text)
+    created_camera = None
+
+    if bool(payload.get("auto_add")) and parsed.get("rtsp_url"):
+        rtsp_url = parsed["rtsp_url"]
+        ok_url, err_url = validate_rtsp_url(rtsp_url, allow_private_ips=current_app.config.get("ALLOW_PRIVATE_RTSP_IPS", True))
+        if not ok_url:
+            return jsonify({"decoded": True, "parsed": parsed, "error": err_url}), 400
+        site_id = payload.get("site_id")
+        site = (
+            Site.query.filter_by(id=int(site_id), organization_id=org_id).first()
+            if site_id
+            else Site.query.filter_by(organization_id=org_id).first()
+        )
+        if not site:
+            site = Site(organization_id=org_id, name="Main Site")
+            db.session.add(site)
+            db.session.flush()
+        cam = Camera(
+            organization_id=org_id,
+            site_id=site.id,
+            name=str(payload.get("name") or parsed.get("name") or "QR Camera")[:120],
+            rtsp_url_encrypted=encrypt_secret(rtsp_url, current_app.config["FERNET_KEY"]),
+            rtsp_url_masked=mask_rtsp_url(rtsp_url),
+            status="offline",
+        )
+        db.session.add(cam)
+        _audit("CREATE_CAMERA_QR", f"Added camera '{cam.name}' from scanned QR")
+        db.session.commit()
+        created_camera = cam.to_dict()
+
+    return jsonify({"decoded": True, "parsed": parsed, "camera": created_camera})
 
 
 @api_bp.post("/cameras/nvr-import")

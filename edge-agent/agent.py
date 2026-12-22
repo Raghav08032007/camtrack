@@ -310,9 +310,56 @@ def run_agent(config_path: str) -> None:
         time.sleep(2.0)
 
 
+def scan_qr_and_pair(source: str, config_path: str, backend_url: str = "http://127.0.0.1:5050") -> dict[str, Any]:
+    """Read a CamTrack pairing or RTSP QR code from a camera/webcam frame and pair automatically."""
+    from edge_core.qr_onboarding import decode_qr_from_frame, parse_qr_payload
+
+    src: int | str = int(source) if source.isdigit() else source
+    cap = cv2.VideoCapture(src)
+    decoded_text = None
+    try:
+        for _ in range(30):
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                continue
+            decoded_text = decode_qr_from_frame(frame)
+            if decoded_text:
+                break
+            time.sleep(0.2)
+    finally:
+        cap.release()
+
+    if not decoded_text:
+        raise RuntimeError(f"No QR code detected from source '{source}'.")
+
+    parsed = parse_qr_payload(decoded_text)
+    if parsed.get("kind") != "pairing" or not parsed.get("code"):
+        return {"decoded": True, "parsed": parsed}
+
+    cfg_file = Path(config_path).resolve()
+    cfg = yaml.safe_load(cfg_file.read_text(encoding="utf-8")) if cfg_file.exists() else {}
+    target_backend = (cfg.get("backend_url") or backend_url).rstrip("/")
+    resp = requests.post(
+        f"{target_backend}/api/edge/pair",
+        json={"code": parsed["code"], "agent_name": cfg.get("agent_name", "Edge QR Box")},
+        timeout=10,
+    )
+    resp.raise_for_status()
+    paired = resp.json()
+    cfg["backend_url"] = target_backend
+    cfg["api_key"] = paired["api_key"]
+    cfg_file.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    logger.info("Paired edge agent #%s via QR code and updated %s", paired["agent_id"], cfg_file)
+    return {"decoded": True, "paired": paired}
+
+
 if __name__ == "__main__":
     default_cfg = str(Path(__file__).resolve().parent / "config.yaml")
     parser = argparse.ArgumentParser(description="CamTrack Edge Agent")
     parser.add_argument("--config", default=default_cfg, help="Path to config.yaml")
+    parser.add_argument("--scan-qr", default=None, help="Webcam index (0) or RTSP URL to scan a pairing QR code")
     args = parser.parse_args()
-    run_agent(args.config)
+    if args.scan_qr is not None:
+        print(json.dumps(scan_qr_and_pair(args.scan_qr, args.config), indent=2))
+    else:
+        run_agent(args.config)

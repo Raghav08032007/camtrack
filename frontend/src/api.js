@@ -72,6 +72,7 @@ export const api = {
   createCamera: (payload) => request("/cameras", { method: "POST", body: JSON.stringify(payload) }),
   deleteCamera: (id) => request(`/cameras/${id}`, { method: "DELETE" }),
   testRawUrl: (rtsp_url) => request("/cameras/test-url", { method: "POST", body: JSON.stringify({ rtsp_url }) }),
+  scanCameraQr: (payload) => request("/cameras/scan-qr", { method: "POST", body: JSON.stringify(payload) }),
   testCamera: (id) => request(`/cameras/${id}/test`, { method: "POST" }),
   createZone: (camId, payload) => request(`/cameras/${camId}/zones`, { method: "POST", body: JSON.stringify(payload) }),
   deleteZone: (zoneId) => request(`/zones/${zoneId}`, { method: "DELETE" }),
