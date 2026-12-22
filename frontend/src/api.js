@@ -120,6 +120,9 @@ export const api = {
   listVerticals: () => request("/verticals"),
   applyVertical: (business_type, camera_id = null) =>
     request("/verticals/apply", { method: "PUT", body: JSON.stringify({ business_type, camera_id }) }),
+  verticalCatalogue: () => request("/verticals/catalogue"),
+  recommendMetrics: (payload) => request("/verticals/recommend", { method: "POST", body: JSON.stringify(payload) }),
+  applyLocationTemplate: (payload) => request("/verticals/location-template", { method: "POST", body: JSON.stringify(payload) }),
   securityStatus: () => request("/security/status"),
   listCustomRules: () => request("/custom-rules"),
   createCustomRule: (payload) => request("/custom-rules", { method: "POST", body: JSON.stringify(payload) }),

@@ -9,7 +9,7 @@ from flask_jwt_extended import get_jwt, jwt_required
 from backend.app.extensions import db
 from backend.app.validation import need, optional_float
 from backend.app.frames import decode_image_b64, frame_from_request
-from backend.app.models import AuditLog, Camera, Event, Organization, PosException, Zone
+from backend.app.models import AuditLog, Camera, Event, Organization, PosException, Site, Zone
 from edge_core.analytics import analyze_queue_and_walkaways
 from edge_core.crypto import decrypt_secret
 from edge_core.custom_watcher import evaluate_watch_prompt
@@ -17,7 +17,9 @@ from edge_core.fall_detection import analyse_fall_from_boxes, analyse_frame_for_
 from edge_core.hospitality import analyze_rider_handover, check_kitchen_hygiene
 from edge_core.ocr_alpr import detect_plate_regions
 from edge_core.onvif_discovery import discover_onvif_cameras
+from edge_core.placement import analyze_camera_placement
 from edge_core.privacy import blur_faces
+from edge_core.recommender import LOCATION_TEMPLATES, METRIC_CATALOGUE, recommend_metrics_quiz
 from edge_core.restaurant_ops import (
     analyze_table_turnaround,
     build_restaurant_summary_card,
@@ -710,5 +712,91 @@ def restaurant_cold_storage_check(camera_id: int):
         db.session.commit()
         res["event_id"] = evt.id
     return jsonify(res)
+
+
+@vertical_bp.get("/verticals/catalogue")
+@jwt_required()
+def verticals_metric_catalogue():
+    """Return the Phase 5 metric catalogue (with reliability grades), location templates, and core 3 packs."""
+    return jsonify(
+        {
+            "metrics": METRIC_CATALOGUE,
+            "location_templates": list(LOCATION_TEMPLATES.values()),
+            "packs": {k: VERTICAL_PACKS[k] for k in ("retail", "restaurant", "factory", "warehouse") if k in VERTICAL_PACKS},
+        }
+    )
+
+
+@vertical_bp.post("/verticals/recommend")
+@jwt_required()
+def recommend_vertical_metrics():
+    """Run onboarding quiz recommender (5-8 metrics) with optional camera-placement check."""
+    org_id = _org_id()
+    payload = request.get_json(silent=True) or {}
+
+    placement_result = None
+    cam_id = payload.get("camera_id")
+    if payload.get("image_b64"):
+        frame = decode_image_b64(payload["image_b64"])
+        if frame is None:
+            return jsonify({"error": "Invalid image data"}), 400
+        placement_result = analyze_camera_placement(frame)
+    elif cam_id is not None:
+        cam = Camera.query.filter_by(id=int(cam_id), organization_id=org_id).first()
+        if not cam:
+            return jsonify({"error": "Camera not found"}), 404
+        rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
+        fr, res = grab_snapshot(rtsp_url, timeout_seconds=5.0)
+        if res.success and fr is not None:
+            placement_result = analyze_camera_placement(fr)
+
+    rec = recommend_metrics_quiz(
+        business_type=str(payload.get("business_type") or "retail"),
+        goals=payload.get("goals") if isinstance(payload.get("goals"), list) else [],
+        camera_location=str(payload.get("camera_location") or "counter"),
+        lighting=str(payload.get("lighting") or "good"),
+        has_pos_csv=bool(payload.get("has_pos_csv", False)),
+        placement_result=placement_result,
+    )
+    loc_id = str(payload.get("location_template_id") or "").strip()
+    if loc_id in LOCATION_TEMPLATES:
+        rec["location_template"] = LOCATION_TEMPLATES[loc_id]
+    return jsonify(rec)
+
+
+@vertical_bp.post("/verticals/location-template")
+@jwt_required()
+def apply_location_template():
+    """Apply regional business hours, quiet hours, and site timezone from LOCATION_TEMPLATES."""
+    org_id = _org_id()
+    payload = request.get_json(silent=True) or {}
+    tid = str(payload.get("template_id") or "").strip()
+    if tid not in LOCATION_TEMPLATES:
+        return jsonify({"error": f"Unknown location template '{tid}'"}), 400
+
+    tpl = LOCATION_TEMPLATES[tid]
+    org = db.session.get(Organization, org_id)
+    if org:
+        org.quiet_hours_start = tpl["quiet_hours_start"]
+        org.quiet_hours_end = tpl["quiet_hours_end"]
+
+    site_id = payload.get("site_id")
+    updated_site = None
+    if site_id is not None:
+        site = Site.query.filter_by(id=int(site_id), organization_id=org_id).first()
+        if not site:
+            return jsonify({"error": "Site not found"}), 404
+        site.timezone = tpl["timezone"]
+        updated_site = site.to_dict()
+
+    db.session.add(
+        AuditLog(
+            organization_id=org_id,
+            action="APPLY_LOCATION_TEMPLATE",
+            detail=f"Applied location template '{tid}' ({tpl['timezone']}, lang={tpl['language']})",
+        )
+    )
+    db.session.commit()
+    return jsonify({"template": tpl, "organization": org.to_dict() if org else None, "site": updated_site})
 
 

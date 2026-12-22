@@ -24,6 +24,34 @@ export default function OperationsPage() {
   const { data: sopData } = useQuery({ queryKey: ["spotChecks"], queryFn: api.listSpotChecks });
   const { data: rulesData } = useQuery({ queryKey: ["customRules"], queryFn: api.listCustomRules });
   const { data: casesData } = useQuery({ queryKey: ["cases"], queryFn: () => api.listCases() });
+  const { data: catData } = useQuery({ queryKey: ["verticalCatalogue"], queryFn: api.verticalCatalogue });
+
+  const [quizBiz, setQuizBiz] = useState("retail");
+  const [quizLoc, setQuizLoc] = useState("counter");
+  const [quizLight, setQuizLight] = useState("good");
+  const [quizPos, setQuizPos] = useState(false);
+  const [quizGoals, setQuizGoals] = useState(["queue_wait", "after_hours"]);
+  const [locTpl, setLocTpl] = useState("in_tn");
+  const [locMsg, setLocMsg] = useState("");
+
+  const recMut = useMutation({
+    mutationFn: () =>
+      api.recommendMetrics({
+        business_type: quizBiz,
+        camera_location: quizLoc,
+        lighting: quizLight,
+        has_pos_csv: quizPos,
+        goals: quizGoals,
+        location_template_id: locTpl,
+      }),
+  });
+  const tplMut = useMutation({
+    mutationFn: () => api.applyLocationTemplate({ template_id: locTpl }),
+    onSuccess: (res) => {
+      setLocMsg(`Applied ${res.template.label} (quiet hours ${res.template.quiet_hours_start}:00–${res.template.quiet_hours_end}:00)`);
+      qc.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
 
   const importMut = useMutation({
     mutationFn: () => api.importPosCsv(csvText),
@@ -332,6 +360,120 @@ export default function OperationsPage() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* Phase 5: Business Pack, Location Template & Metric Recommender */}
+      <div className="glass-panel card-3d rounded-3xl border border-indigo-200 p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+              Phase 5 · Business Packs &amp; Metric Recommender
+            </span>
+            <h3 className="mt-1 text-base font-extrabold text-slate-900">
+              Onboarding Quiz, Location Templates &amp; Metric Reliability Catalogue
+            </h3>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <select
+              value={locTpl}
+              onChange={(e) => setLocTpl(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5"
+            >
+              {(catData?.location_templates || []).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => tplMut.mutate()}
+              disabled={tplMut.isPending}
+              className="rounded-xl bg-slate-800 px-3 py-1.5 font-bold text-white disabled:opacity-40"
+            >
+              Apply Location Template
+            </button>
+          </div>
+        </div>
+        {locMsg && <p className="text-xs font-semibold text-emerald-700">{locMsg}</p>}
+
+        <div className="grid gap-3 sm:grid-cols-4 text-xs">
+          <select value={quizBiz} onChange={(e) => setQuizBiz(e.target.value)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+            <option value="retail">Retail / Shop</option>
+            <option value="restaurant">Restaurant / Cafe</option>
+            <option value="industrial">Factory / Warehouse / Gate</option>
+          </select>
+          <select value={quizLoc} onChange={(e) => setQuizLoc(e.target.value)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+            <option value="counter">Counter / Billing</option>
+            <option value="entrance">Entrance / Door</option>
+            <option value="dining">Dining / Floor</option>
+            <option value="gate_dock">Loading Gate / Dock</option>
+          </select>
+          <select value={quizLight} onChange={(e) => setQuizLight(e.target.value)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+            <option value="good">Good Lighting</option>
+            <option value="low_light">Low Light / Night IR</option>
+          </select>
+          <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-semibold text-slate-700">
+            <input type="checkbox" checked={quizPos} onChange={(e) => setQuizPos(e.target.checked)} />
+            Have POS / KDS CSV
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {[
+            ["queue_wait", "Queue & Wait"],
+            ["footfall", "Footfall"],
+            ["after_hours", "After-Hours"],
+            ["staff_coverage", "Counter Coverage"],
+            ["pos_audit", "POS Correlation"],
+            ["safety_gate", "Gate & Safety"],
+          ].map(([gid, glabel]) => {
+            const active = quizGoals.includes(gid);
+            return (
+              <button
+                key={gid}
+                type="button"
+                onClick={() => setQuizGoals((prev) => (active ? prev.filter((x) => x !== gid) : [...prev, gid]))}
+                className={`rounded-lg border px-2.5 py-1 font-semibold ${active ? "border-indigo-600 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-600"}`}
+              >
+                {glabel}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => recMut.mutate()}
+            disabled={recMut.isPending}
+            className="ml-auto btn-3d rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white disabled:opacity-40"
+          >
+            {recMut.isPending ? "Recommending…" : "Recommend 5–8 Metrics"}
+          </button>
+        </div>
+
+        {recMut.data && (
+          <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs">
+            <p className="font-bold text-slate-900">
+              Recommended {recMut.data.recommended_count} metrics for {recMut.data.business_type}
+            </p>
+            <p className="text-amber-800">{recMut.data.honesty_note}</p>
+            {recMut.data.warnings?.map((w, i) => (
+              <p key={i} className="text-amber-700">⚠ {w}</p>
+            ))}
+            <div className="grid gap-2 sm:grid-cols-2">
+              {recMut.data.recommended_metrics.map((m) => (
+                <div key={m.id} className="rounded-xl border border-slate-200 bg-white p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900">{m.name}</span>
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                      {m.reliability_grade}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">{m.known_limits}</p>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
