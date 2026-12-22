@@ -21,6 +21,9 @@ class Organization(db.Model):
     privacy_blur_default = db.Column(db.Boolean, nullable=False, default=True)
     cloud_ai_opt_in = db.Column(db.Boolean, nullable=False, default=False)
     subscription_tier = db.Column(db.String(32), nullable=False, default="professional")
+    retention_days = db.Column(db.Integer, nullable=False, default=30)
+    max_storage_gb = db.Column(db.Float, nullable=False, default=50.0)
+    floorplan_json = db.Column(db.JSON, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     def to_dict(self) -> dict[str, Any]:

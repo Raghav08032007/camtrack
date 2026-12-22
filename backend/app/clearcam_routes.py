@@ -6,18 +6,15 @@ from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import get_jwt, jwt_required
 
 from backend.app.cloud_ai import require_cloud_ai_opt_in
+from backend.app.extensions import db
 from backend.app.validation import need
-from backend.app.models import Camera, Event
+from backend.app.models import Camera, Event, Organization
 from edge_core.clearcam_nvr import (
     build_cross_camera_path,
     build_nvr_timeline,
     check_unmanned_desk,
     create_emergency_share_token,
     filter_staff_uniform,
-    get_floorplan,
-    get_retention_policy,
-    save_floorplan,
-    set_retention_policy,
     verify_emergency_share_token,
 )
 from edge_core.semantic_search import visual_search_events
@@ -137,19 +134,29 @@ def cc_staff_filter():
 @clearcam_bp.get("/floorplan")
 @jwt_required()
 def cc_get_floorplan():
-    return jsonify(get_floorplan(_org_id()))
+    org = db.session.get(Organization, _org_id())
+    fp = (org.floorplan_json if org and org.floorplan_json else None) or {
+        "name": "Main Site Floorplan",
+        "image_url": "/images/hero-vision.jpg",
+        "pins": [],
+    }
+    return jsonify(fp)
 
 
 @clearcam_bp.post("/floorplan")
 @jwt_required()
 def cc_save_floorplan():
     p = request.get_json(silent=True) or {}
-    return jsonify(save_floorplan(
-        org_id=_org_id(),
-        name=str(p.get("name") or "Main Site Floorplan"),
-        pins=list(p.get("pins") or []),
-        image_url=str(p.get("image_url") or "/images/hero-vision.jpg"),
-    ))
+    org = db.session.get(Organization, _org_id())
+    fp = {
+        "name": str(p.get("name") or "Main Site Floorplan"),
+        "image_url": str(p.get("image_url") or "/images/hero-vision.jpg"),
+        "pins": list(p.get("pins") or []),
+    }
+    if org:
+        org.floorplan_json = fp
+        db.session.commit()
+    return jsonify(fp)
 
 
 @clearcam_bp.get("/cross-cam-path")
@@ -193,17 +200,38 @@ def cc_view_emergency_share(token: str):
 @jwt_required()
 def cc_set_retention():
     p = request.get_json(silent=True) or {}
-    return jsonify(set_retention_policy(
-        _org_id(),
-        retention_days=int(p.get("retention_days", 30)),
-        max_storage_gb=float(p.get("max_storage_gb", 50.0)),
-    ))
+    days = max(1, min(365, int(p.get("retention_days", 30))))
+    max_gb = max(0.001, min(10000.0, float(p.get("max_storage_gb", 50.0))))
+    org = db.session.get(Organization, _org_id())
+    if org:
+        org.retention_days = days
+        org.max_storage_gb = max_gb
+        db.session.commit()
+    return jsonify({"organization_id": _org_id(), "retention_days": days, "max_storage_gb": max_gb})
 
 
 @clearcam_bp.get("/retention-policy")
 @jwt_required()
 def cc_get_retention():
-    return jsonify(get_retention_policy(_org_id()))
+    org = db.session.get(Organization, _org_id())
+    return jsonify({
+        "organization_id": _org_id(),
+        "retention_days": org.retention_days if org else 30,
+        "max_storage_gb": org.max_storage_gb if org else 50.0,
+    })
+
+
+@clearcam_bp.post("/enforce-retention")
+@jwt_required()
+def cc_enforce_retention():
+    org = db.session.get(Organization, _org_id())
+    days = org.retention_days if org else 30
+    max_gb = org.max_storage_gb if org else 50.0
+    p = request.get_json(silent=True) or {}
+    max_bytes = int(p.get("max_bytes_override") or (max_gb * 1024 * 1024 * 1024))
+    storage = current_app.config["STORAGE"]
+    result = storage.enforce_retention(f"org_{_org_id()}", max_bytes=max_bytes, retention_days=days)
+    return jsonify({"organization_id": _org_id(), "retention_days": days, "max_storage_gb": max_gb, **result})
 
 
 @clearcam_bp.get("/nvr-segments")

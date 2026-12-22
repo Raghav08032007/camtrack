@@ -595,22 +595,55 @@ def list_events():
     return jsonify({"events": [e.to_dict() for e in events]})
 
 
+_SEARCH_STOPWORDS = {
+    "what", "when", "where", "were", "was", "the", "for", "did", "any", "there",
+    "show", "find", "all", "are", "have", "has", "had", "with", "from", "into",
+    "that", "this", "which", "who", "how", "many", "near", "about", "events", "event",
+}
+_SEARCH_SYNONYMS = {
+    "night": "after_hours",
+    "afterhours": "after_hours",
+    "intruder": "intrusion",
+    "break": "intrusion",
+    "trespass": "intrusion",
+    "vehicle": "vehicle_gate",
+    "car": "vehicle_gate",
+    "truck": "vehicle_gate",
+    "loiter": "loitering",
+    "dwell": "loitering",
+    "queue": "queue_surge",
+    "line": "line_cross",
+    "entry": "line_cross",
+    "exit": "line_cross",
+    "unstaffed": "counter_unstaffed",
+    "empty": "counter_unstaffed",
+    "dark": "camera_dark_blocked",
+    "blocked": "camera_dark_blocked",
+    "blur": "camera_blurred",
+    "blurred": "camera_blurred",
+    "critical": "high",
+    "urgent": "high",
+}
+
+
 @api_bp.get("/events/search")
 @jwt_required()
 def search_events_metadata():
     """Plain-language metadata search over real organization events (no cloud VLM required)."""
     org_id = _org_id()
     q = str(request.args.get("q") or "").strip().lower()
-    tokens = [t for t in q.split() if len(t) >= 2]
+    raw_tokens = [t.strip("?,!.") for t in q.split() if len(t.strip("?,!.")) >= 2]
+    tokens = [t for t in raw_tokens if t not in _SEARCH_STOPWORDS]
+    expanded = list(dict.fromkeys(tokens + [_SEARCH_SYNONYMS[t] for t in tokens if t in _SEARCH_SYNONYMS]))
     rows = Event.query.filter_by(organization_id=org_id).order_by(Event.occurred_at.desc()).limit(300).all()
-    if not tokens:
+    if not expanded:
         return jsonify({"query": q, "events": [r.to_dict() for r in rows[:50]], "mode": "metadata"})
 
     scored = []
     for r in rows:
         d = r.to_dict()
         hay = f"{d.get('type','')} {d.get('severity','')} {d.get('camera_name','')} {d.get('meta_json','')}".lower()
-        hits = sum(1 for tok in tokens if tok in hay)
+        hits = sum(1 for tok in expanded if tok in hay)
         if hits > 0:
             scored.append((hits, d))
     scored.sort(key=lambda x: x[0], reverse=True)

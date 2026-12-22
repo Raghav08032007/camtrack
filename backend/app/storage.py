@@ -60,3 +60,50 @@ class LocalStorageBackend(StorageBackend):
 
         raw = self._safe_path(key).read_bytes()
         return Fernet(fernet_key.encode("utf-8") if isinstance(fernet_key, str) else fernet_key).decrypt(raw)
+
+    def enforce_retention(
+        self, prefix: str, max_bytes: int, retention_days: int, now_ts: float | None = None
+    ) -> dict[str, int]:
+        """Delete files older than retention_days and evict oldest files if usage exceeds max_bytes."""
+        import time
+
+        target_dir = self._safe_path(prefix.strip("/\\"))
+        if not target_dir.exists():
+            return {"deleted_files": 0, "freed_bytes": 0, "remaining_bytes": 0}
+
+        now = now_ts if now_ts is not None else time.time()
+        cutoff = now - max(1, retention_days) * 86400.0
+        files = [
+            (p.stat().st_mtime, p.stat().st_size, p)
+            for p in target_dir.rglob("*")
+            if p.is_file()
+        ]
+        files.sort(key=lambda item: item[0])  # oldest first
+
+        deleted_files = 0
+        freed_bytes = 0
+        kept: list[tuple[float, int, Path]] = []
+
+        for mtime, size, path in files:
+            if mtime < cutoff:
+                path.unlink(missing_ok=True)
+                deleted_files += 1
+                freed_bytes += size
+            else:
+                kept.append((mtime, size, path))
+
+        total_bytes = sum(item[1] for item in kept)
+        idx = 0
+        while total_bytes > max_bytes and idx < len(kept):
+            _, size, path = kept[idx]
+            path.unlink(missing_ok=True)
+            deleted_files += 1
+            freed_bytes += size
+            total_bytes -= size
+            idx += 1
+
+        return {
+            "deleted_files": deleted_files,
+            "freed_bytes": freed_bytes,
+            "remaining_bytes": max(0, total_bytes),
+        }
