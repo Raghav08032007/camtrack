@@ -1,0 +1,24 @@
+{
+  "generated_at": "2026-12-22T09:44:24.677819+00:00",
+  "model": "yolox_nano.onnx",
+  "clips": [
+    {
+      "id": "samples_test_mp4",
+      "file": "samples/test.mp4",
+      "licence": "Internal-Repo-Sample",
+      "frames_decoded": 150,
+      "elapsed_ms": 42260.82,
+      "person_detections": 0,
+      "vehicle_detections": 0,
+      "unique_tracks": 0,
+      "in_count": 0,
+      "out_count": 0,
+      "events_by_type": {},
+      "counting_error": null,
+      "precision": null,
+      "recall": null,
+      "false_alerts_per_camera_per_day": null,
+      "ground_truth_status": "awaiting_ground_truth_labels"
+    }
+  ]
+}

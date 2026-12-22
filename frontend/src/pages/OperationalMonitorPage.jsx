@@ -21,6 +21,7 @@ export default function OperationalMonitorPage() {
   const cameras = cams?.cameras || [];
   const selected = camera || cameras[0]?.id || "";
   const {data: summary, error: summaryError, isFetching} = useQuery({queryKey:["operational-summary",selected], queryFn:()=>api.operationalSummary(selected),enabled:!!selected,refetchInterval:10000});
+  const {data: coreMetrics} = useQuery({queryKey:["operational-metrics",selected], queryFn:()=>api.operationalMetrics(selected),enabled:!!selected,refetchInterval:10000});
   const {data: correlation} = useQuery({queryKey:["operational-correlation",selected], queryFn:()=>api.operationalCorrelation(selected),enabled:!!selected,refetchInterval:15000});
   const {data: tuning} = useQuery({queryKey:["operational-tuning",selected], queryFn:()=>api.operationalRuleTuning(selected),enabled:!!selected,refetchInterval:20000});
   const tuningByRule = Object.fromEntries((tuning?.suggestions || []).map((s) => [s.rule_id, s]));
@@ -37,6 +38,7 @@ export default function OperationalMonitorPage() {
     mutationFn: () => api.runOperationalSample(selected, true),
     onSuccess: () => {
       qc.invalidateQueries({queryKey:["operational-summary"]});
+      qc.invalidateQueries({queryKey:["operational-metrics"]});
       qc.invalidateQueries({queryKey:["operational-rules"]});
       qc.invalidateQueries({queryKey:["operational-correlation"]});
     },
@@ -103,6 +105,17 @@ export default function OperationalMonitorPage() {
       {summary?.last_observation_at && <p className="text-xs text-slate-500">Last sample: {new Date(summary.last_observation_at).toLocaleString()}</p>}
     </section>}
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[["Currently waiting",latest?.queue_depth],["Longest current wait",latest?.longest_wait_seconds," s"],["People in staff zone",latest?.counter_zone_people],["Service-zone journeys (24h)",summary?.service_zone_journeys],["Potential missed journeys (24h)",summary?.potential_missed_journeys],["Unresolved journeys (24h)",summary?.unresolved_journeys],["Potential missed-service share",summary?.potential_missed_service_pct,"%"],["Average observed wait",summary?.average_wait_seconds," s"]].map(([label,value,suffix])=><div key={label} className="glass-panel rounded-2xl border border-slate-200 p-4"><p className="text-xs font-semibold text-slate-600">{label}</p><p className="mt-2 text-3xl font-bold text-slate-900">{display(value,suffix)}</p></div>)}</div>
+    {coreMetrics && <section className="glass-panel rounded-2xl p-5 space-y-3" aria-label="Core Detection and Traffic Metrics">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">Core detection &amp; traffic metrics (24h)</h3><span className="text-xs text-slate-500">Total core events: {coreMetrics.total_core_events}</span></div>
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6 text-xs">
+        <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-600">Entries (In)</p><p className="mt-1 text-2xl font-bold text-slate-900">{coreMetrics.in_count}</p></div>
+        <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-600">Exits (Out)</p><p className="mt-1 text-2xl font-bold text-slate-900">{coreMetrics.out_count}</p></div>
+        <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-600">Net Occupancy</p><p className="mt-1 text-2xl font-bold text-indigo-700">{coreMetrics.net_occupancy}</p></div>
+        <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-600">Peak Hour</p><p className="mt-1 text-2xl font-bold text-slate-900">{coreMetrics.peak_hour !== null ? `${String(coreMetrics.peak_hour).padStart(2,"0")}:00` : "—"}</p></div>
+        <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-600">Intrusion / After-hrs</p><p className="mt-1 text-2xl font-bold text-rose-700">{(coreMetrics.counts_by_type?.intrusion || 0) + (coreMetrics.counts_by_type?.after_hours || 0)}</p></div>
+        <div className="rounded-xl bg-slate-50 p-3"><p className="text-slate-600">Loitering / Gate</p><p className="mt-1 text-2xl font-bold text-amber-700">{(coreMetrics.counts_by_type?.loitering || 0) + (coreMetrics.counts_by_type?.vehicle_gate || 0)}</p></div>
+      </div>
+    </section>}
     <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">These are experimental camera estimates, not verified orders, employee scores or customer churn. Missed-service share uses only resolved tracked journeys; lost tracks are excluded. Order delivery is reported separately from imported POS/KDS records; repeat-customer churn needs CRM data.</div>
     <section className="glass-panel rounded-2xl p-5 space-y-3">
       <h3 className="font-bold">Confirmed business transactions · site-wide, 24 hours</h3>

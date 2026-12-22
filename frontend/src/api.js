@@ -52,6 +52,7 @@ export const api = {
   featureRegistry: () => request("/features/registry"),
   dashboard: () => request("/dashboard"),
   operationalSummary: (cameraId) => request(`/operational/summary?camera_id=${cameraId}`),
+  operationalMetrics: (cameraId, hours = 24) => request(`/operational/metrics?camera_id=${cameraId}&hours=${hours}`),
   operationalCorrelation: (cameraId, hours = 24) => request(`/operational/correlation?camera_id=${cameraId}&hours=${hours}`),
   importDeliveredOrders: (payload) => request("/operational/orders/import", {method: "POST", body: JSON.stringify(payload)}),
   operationalRules: () => request("/operational/rules"),

@@ -392,4 +392,71 @@ def run_sample_video():
     )
 
 
+@operational_bp.get("/metrics")
+@jwt_required()
+def core_detection_metrics():
+    """Aggregate real Phase 2 core detection & tracking metrics from stored events (no synthetic data)."""
+    raw_cam = request.args.get("camera_id")
+    try:
+        camera_id = int(raw_cam)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Valid camera_id required"}), 400
+    cam = Camera.query.filter_by(id=camera_id, organization_id=org_id()).first_or_404()
+    try:
+        hours = max(1, min(168, int(request.args.get("hours", 24))))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid hours"}), 400
+
+    since = utcnow() - timedelta(hours=hours)
+    core_types = ("line_cross", "intrusion", "after_hours", "loitering", "counter_unstaffed", "vehicle_gate")
+    events = (
+        Event.query.filter(
+            Event.organization_id == org_id(),
+            Event.camera_id == cam.id,
+            Event.type.in_(core_types),
+            Event.occurred_at >= since,
+        )
+        .order_by(Event.occurred_at.desc())
+        .limit(2000)
+        .all()
+    )
+
+    in_count = 0
+    out_count = 0
+    counts_by_type = {t: 0 for t in core_types}
+    hourly: dict[int, int] = {}
+
+    for ev in events:
+        counts_by_type[ev.type] = counts_by_type.get(ev.type, 0) + 1
+        meta = ev.meta_json or {}
+        if ev.type == "line_cross":
+            direction = str(meta.get("direction") or "").lower()
+            if direction == "in":
+                in_count += 1
+            elif direction == "out":
+                out_count += 1
+            h = ev.occurred_at.hour
+            hourly[h] = hourly.get(h, 0) + 1
+
+    hourly_traffic = [{"hour": h, "count": hourly[h]} for h in sorted(hourly)]
+    peak_entry = max(hourly_traffic, key=lambda x: x["count"]) if hourly_traffic else None
+
+    return jsonify(
+        {
+            "camera_id": cam.id,
+            "window_hours": hours,
+            "in_count": in_count,
+            "out_count": out_count,
+            "net_occupancy": max(0, in_count - out_count),
+            "peak_hour": peak_entry["hour"] if peak_entry else None,
+            "peak_hour_count": peak_entry["count"] if peak_entry else 0,
+            "hourly_traffic": hourly_traffic,
+            "counts_by_type": counts_by_type,
+            "total_core_events": len(events),
+            "recent_events": [e.to_dict() for e in events[:10]],
+        }
+    )
+
+
+
 
