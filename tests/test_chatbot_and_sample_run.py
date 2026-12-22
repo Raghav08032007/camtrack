@@ -58,7 +58,7 @@ def test_chatbot_requirement_to_sample_video_tracking_and_metrics_e2e(client):
     )
     assert run1.status_code == 200, run1.get_json()
     d1 = run1.get_json()
-    assert d1["model"] == "yolox_s.onnx"
+    assert d1["model"] in ("yolox_nano.onnx", "yolox_s.onnx")
     assert d1["frames_processed"] == 25
     assert d1["observations_recorded"] >= 1
     assert d1["latest_observation"] is not None

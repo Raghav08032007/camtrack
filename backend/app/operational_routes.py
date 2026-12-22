@@ -282,9 +282,12 @@ def run_sample_video():
     cam = Camera.query.filter_by(id=camera_id, organization_id=org_id()).first_or_404()
     root = Path(__file__).resolve().parents[2]
     sample_path = root / "samples" / "test.mp4"
-    model_path = root / "edge-agent" / "models" / "yolox_s.onnx"
+    nano_path = root / "edge-agent" / "models" / "yolox_nano.onnx"
+    small_path = root / "edge-agent" / "models" / "yolox_s.onnx"
+    prefer_small = str(body.get("model") or "").lower() == "small"
+    model_path = small_path if (prefer_small and small_path.exists()) else (nano_path if nano_path.exists() else small_path)
     if not sample_path.exists() or not model_path.exists():
-        return jsonify({"error": "samples/test.mp4 or edge-agent/models/yolox_s.onnx not found"}), 404
+        return jsonify({"error": "samples/test.mp4 or edge-agent ONNX model not found"}), 404
 
     zones = Zone.query.filter_by(organization_id=org_id(), camera_id=cam.id).all()
     zone_types = [z.type for z in zones]
@@ -377,7 +380,7 @@ def run_sample_video():
             "ok": True,
             "camera_id": cam.id,
             "video": "samples/test.mp4",
-            "model": "yolox_s.onnx",
+            "model": model_path.name,
             "frames_processed": frames_processed,
             "detections_total": detections_total,
             "tracks_total": len(track_ids_seen),
