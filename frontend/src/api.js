@@ -106,6 +106,13 @@ export const api = {
   importPosCsv: (csv_text, site_id = null) =>
     request("/pos/import", { method: "POST", body: JSON.stringify({ csv_text, site_id }) }),
   listPosExceptions: () => request("/pos/exceptions"),
+  reviewPosException: (id, review_status, review_notes = "") =>
+    request(`/pos/exceptions/${id}/review`, { method: "PATCH", body: JSON.stringify({ review_status, review_notes }) }),
+  listStaffRoster: () => request("/staff/roster"),
+  addStaffMember: (payload) => request("/staff/roster", { method: "POST", body: JSON.stringify(payload) }),
+  staffCheckIn: (payload) => request("/staff/checkin", { method: "POST", body: JSON.stringify(payload) }),
+  staffCheckOut: (checkin_id) => request("/staff/checkout", { method: "POST", body: JSON.stringify({ checkin_id }) }),
+  staffShiftSummary: (hours = 24) => request(`/staff/shift-summary?hours=${hours}`),
   runSpotCheck: (payload) => request("/spot-checks/run", { method: "POST", body: JSON.stringify(payload) }),
   listSpotChecks: () => request("/spot-checks"),
   siteBenchmarks: () => request("/benchmarks/sites"),

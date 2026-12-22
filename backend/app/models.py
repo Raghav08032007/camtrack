@@ -307,6 +307,9 @@ class PosException(db.Model):
     amount_rupees = db.Column(db.Float, nullable=False, default=0.0)
     occurred_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     matched_event_id = db.Column(db.Integer, db.ForeignKey("events.id", ondelete="SET NULL"), nullable=True)
+    review_status = db.Column(db.String(24), nullable=False, default="pending_review")  # pending_review | confirmed | dismissed
+    review_notes = db.Column(db.String(255), nullable=True)
+    reviewed_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     matched_event = db.relationship("Event")
@@ -322,6 +325,9 @@ class PosException(db.Model):
             "amount_rupees": self.amount_rupees,
             "occurred_at": self.occurred_at.isoformat() + "Z",
             "matched_event_id": self.matched_event_id,
+            "review_status": self.review_status,
+            "review_notes": self.review_notes or "",
+            "reviewed_at": self.reviewed_at.isoformat() + "Z" if self.reviewed_at else None,
             "matched_snapshot_url": (
                 f"/api/storage/{self.matched_event.snapshot_path}"
                 if self.matched_event and self.matched_event.snapshot_path
@@ -486,3 +492,62 @@ class DeliveredOrder(db.Model):
     accepted_at = db.Column(db.DateTime, nullable=False)
     delivered_at = db.Column(db.DateTime, nullable=False, index=True)
     imported_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
+class StaffMember(db.Model):
+    """Opt-in staff roster entry (badge/QR/roster only; no face recognition or efficiency scores)."""
+    __tablename__ = "staff_members"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    site_id = db.Column(db.Integer, db.ForeignKey("sites.id", ondelete="SET NULL"), nullable=True)
+    name = db.Column(db.String(120), nullable=False)
+    badge_code = db.Column(db.String(64), nullable=False)
+    assigned_zone_type = db.Column(db.String(32), nullable=False, default="counter")
+    consent_granted = db.Column(db.Boolean, nullable=False, default=False)
+    consent_recorded_at = db.Column(db.DateTime, nullable=True)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "organization_id": self.organization_id,
+            "site_id": self.site_id,
+            "name": self.name,
+            "badge_code": self.badge_code,
+            "assigned_zone_type": self.assigned_zone_type,
+            "consent_granted": self.consent_granted,
+            "consent_recorded_at": self.consent_recorded_at.isoformat() + "Z" if self.consent_recorded_at else None,
+            "active": self.active,
+        }
+
+
+class ShiftCheckIn(db.Model):
+    """Badge / QR / roster shift check-in and check-out record."""
+    __tablename__ = "shift_check_ins"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    staff_id = db.Column(db.Integer, db.ForeignKey("staff_members.id", ondelete="CASCADE"), nullable=False, index=True)
+    site_id = db.Column(db.Integer, db.ForeignKey("sites.id", ondelete="SET NULL"), nullable=True)
+    camera_id = db.Column(db.Integer, db.ForeignKey("cameras.id", ondelete="SET NULL"), nullable=True)
+    method = db.Column(db.String(24), nullable=False, default="badge")  # badge | qr | roster
+    checked_in_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    checked_out_at = db.Column(db.DateTime, nullable=True)
+
+    staff = db.relationship("StaffMember")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "organization_id": self.organization_id,
+            "staff_id": self.staff_id,
+            "staff_name": self.staff.name if self.staff else None,
+            "badge_code": self.staff.badge_code if self.staff else None,
+            "site_id": self.site_id,
+            "camera_id": self.camera_id,
+            "method": self.method,
+            "checked_in_at": self.checked_in_at.isoformat() + "Z",
+            "checked_out_at": self.checked_out_at.isoformat() + "Z" if self.checked_out_at else None,
+        }

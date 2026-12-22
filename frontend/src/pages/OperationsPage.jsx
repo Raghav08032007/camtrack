@@ -25,6 +25,34 @@ export default function OperationsPage() {
   const { data: rulesData } = useQuery({ queryKey: ["customRules"], queryFn: api.listCustomRules });
   const { data: casesData } = useQuery({ queryKey: ["cases"], queryFn: () => api.listCases() });
   const { data: catData } = useQuery({ queryKey: ["verticalCatalogue"], queryFn: api.verticalCatalogue });
+  const { data: rosterData } = useQuery({ queryKey: ["staffRoster"], queryFn: api.listStaffRoster });
+  const { data: shiftData } = useQuery({ queryKey: ["staffShifts"], queryFn: () => api.staffShiftSummary(24) });
+
+  const [staffName, setStaffName] = useState("");
+  const [badgeCode, setBadgeCode] = useState("");
+  const [staffConsent, setStaffConsent] = useState(false);
+
+  const reviewExcMut = useMutation({
+    mutationFn: ({ id, status }) => api.reviewPosException(id, status),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["posExceptions"] }),
+  });
+  const addStaffMut = useMutation({
+    mutationFn: () => api.addStaffMember({ name: staffName, badge_code: badgeCode, consent_granted: staffConsent }),
+    onSuccess: () => {
+      setStaffName("");
+      setBadgeCode("");
+      setStaffConsent(false);
+      qc.invalidateQueries({ queryKey: ["staffRoster"] });
+    },
+  });
+  const checkInMut = useMutation({
+    mutationFn: (staff_id) => api.staffCheckIn({ staff_id, method: "badge" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["staffShifts"] }),
+  });
+  const checkOutMut = useMutation({
+    mutationFn: (checkin_id) => api.staffCheckOut(checkin_id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["staffShifts"] }),
+  });
 
   const [quizBiz, setQuizBiz] = useState("retail");
   const [quizLoc, setQuizLoc] = useState("counter");
@@ -149,7 +177,7 @@ export default function OperationsPage() {
             <div>
               <h3 className="text-base font-extrabold text-slate-900">POS Billing Exception Matcher</h3>
               <p className="text-xs text-slate-500">
-                Total: ₹{posData?.total_rupees || 0} · Matched to video: {posData?.matched_count || 0}
+                Total: ₹{posData?.total_rupees || 0} · Matched: {posData?.matched_count || 0} · Confirmed: {posData?.confirmed_count || 0} · Dismissed: {posData?.dismissed_count || 0}{posData?.false_flag_rate_pct != null ? ` (${posData.false_flag_rate_pct}% false-flag)` : ""}
               </p>
             </div>
             <button
@@ -167,16 +195,19 @@ export default function OperationsPage() {
           />
           <ul className="max-h-48 space-y-2 overflow-y-auto text-xs">
             {exceptions.map((ex) => (
-              <li key={ex.id} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+              <li key={ex.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
                 <div>
                   <span className="font-bold text-slate-800">{ex.external_ref}</span>
                   <span className="ml-2 uppercase text-indigo-600">{ex.exception_type}</span>
+                  <span className="ml-2 text-[10px] font-semibold text-slate-500">[{ex.review_status}]</span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
                   <span className="font-bold text-rose-600">₹{ex.amount_rupees}</span>
                   <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
                     {ex.matched_event_id ? `Event #${ex.matched_event_id}` : "Unmatched"}
                   </span>
+                  <button type="button" onClick={() => reviewExcMut.mutate({ id: ex.id, status: "confirmed" })} className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800">Confirm</button>
+                  <button type="button" onClick={() => reviewExcMut.mutate({ id: ex.id, status: "dismissed" })} className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">Dismiss</button>
                 </div>
               </li>
             ))}
@@ -474,6 +505,77 @@ export default function OperationsPage() {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+      </div>
+
+      {/* Phase 6: Opt-In Staff Roster & Consent-Based Shift Presence */}
+      <div className="glass-panel card-3d rounded-3xl border border-emerald-200 p-6 space-y-4">
+        <div>
+          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+            Phase 6 · Opt-In Staff Roster &amp; Time-at-Post
+          </span>
+          <h3 className="mt-1 text-base font-extrabold text-slate-900">
+            Badge / QR Check-In &amp; Shift Presence Summary
+          </h3>
+          <p className="text-xs text-slate-500">
+            {rosterData?.policy_note || "Opt-in badge/QR/roster presence only. No face recognition or per-employee efficiency scores."}
+          </p>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-4 text-xs">
+          <input value={staffName} onChange={(e) => setStaffName(e.target.value)} placeholder="Staff name" className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2" />
+          <input value={badgeCode} onChange={(e) => setBadgeCode(e.target.value)} placeholder="Badge / QR code" className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2" />
+          <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-semibold text-slate-700">
+            <input type="checkbox" checked={staffConsent} onChange={(e) => setStaffConsent(e.target.checked)} />
+            Staff Consent Recorded
+          </label>
+          <button
+            type="button"
+            disabled={!staffName.trim() || !badgeCode.trim() || addStaffMut.isPending}
+            onClick={() => addStaffMut.mutate()}
+            className="btn-3d rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white disabled:opacity-40"
+          >
+            + Add to Roster
+          </button>
+        </div>
+        {!!(rosterData?.roster || []).length && (
+          <div className="flex flex-wrap gap-2 text-xs">
+            {rosterData.roster.map((m) => (
+              <div key={m.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5">
+                <span className="font-bold">{m.name}</span>
+                <span className="font-mono text-slate-500">[{m.badge_code}]</span>
+                <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${m.consent_granted ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
+                  {m.consent_granted ? "Opted-In" : "No Consent"}
+                </span>
+                <button
+                  type="button"
+                  disabled={!m.consent_granted || checkInMut.isPending}
+                  onClick={() => checkInMut.mutate(m.id)}
+                  className="rounded bg-indigo-50 px-2 py-0.5 font-bold text-indigo-700 disabled:opacity-40"
+                >
+                  Check In
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {!!(shiftData?.summaries || []).length && (
+          <div className="grid gap-2 sm:grid-cols-2 text-xs">
+            {shiftData.summaries.slice(0, 6).map((s) => (
+              <div key={s.checkin_id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div>
+                  <p className="font-bold text-slate-900">{s.staff_name} ({s.badge_code})</p>
+                  <p className="text-slate-600">
+                    Shift: {s.shift_minutes}m · At post: {s.time_at_post_minutes ?? "—"}m · Away: {s.away_from_post_minutes ?? "—"}m
+                  </p>
+                </div>
+                {!s.checked_out_at && (
+                  <button type="button" onClick={() => checkOutMut.mutate(s.checkin_id)} className="rounded-lg bg-slate-800 px-2.5 py-1 font-bold text-white">
+                    Check Out
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>

@@ -11,7 +11,7 @@ from flask_jwt_extended import get_jwt, jwt_required
 
 from backend.app.extensions import db
 from backend.app.frames import frame_from_request
-from backend.app.models import Camera, Event, PosException, Site, SpotCheck
+from backend.app.models import AuditLog, Camera, Event, PosException, ShiftCheckIn, Site, SpotCheck, StaffMember
 from edge_core.health import compute_brightness
 from edge_core.pos_connectors import parse_petpooja_webhook, parse_tally_vouchers_xml
 from edge_core.stream import encode_jpeg
@@ -107,13 +107,48 @@ def list_pos_exceptions():
     items = PosException.query.filter_by(organization_id=org_id).order_by(PosException.occurred_at.desc()).limit(100).all()
     total_rupees = round(sum(i.amount_rupees for i in items), 2)
     matched_count = sum(1 for i in items if i.matched_event_id is not None)
+    confirmed_count = sum(1 for i in items if i.review_status == "confirmed")
+    dismissed_count = sum(1 for i in items if i.review_status == "dismissed")
+    pending_count = sum(1 for i in items if i.review_status == "pending_review")
+    reviewed_total = confirmed_count + dismissed_count
+    false_flag_rate_pct = round((dismissed_count / reviewed_total) * 100.0, 1) if reviewed_total > 0 else None
     return jsonify(
         {
             "exceptions": [i.to_dict() for i in items],
             "total_rupees": total_rupees,
             "matched_count": matched_count,
+            "confirmed_count": confirmed_count,
+            "dismissed_count": dismissed_count,
+            "pending_count": pending_count,
+            "false_flag_rate_pct": false_flag_rate_pct,
         }
     )
+
+
+@ops_bp.patch("/pos/exceptions/<int:exc_id>/review")
+@jwt_required()
+def review_pos_exception(exc_id: int):
+    """Human reviewer confirms or dismisses a data-matched POS/gate exception."""
+    org_id = _org_id()
+    rec = PosException.query.filter_by(id=exc_id, organization_id=org_id).first()
+    if not rec:
+        return jsonify({"error": "POS exception not found"}), 404
+    payload = request.get_json(silent=True) or {}
+    status = str(payload.get("review_status") or "").strip().lower()
+    if status not in ("confirmed", "dismissed", "pending_review"):
+        return jsonify({"error": "review_status must be 'confirmed', 'dismissed', or 'pending_review'"}), 400
+    rec.review_status = status
+    rec.review_notes = str(payload.get("review_notes") or "").strip()[:255] or None
+    rec.reviewed_at = _utcnow() if status != "pending_review" else None
+    db.session.add(
+        AuditLog(
+            organization_id=org_id,
+            action="REVIEW_POS_EXCEPTION",
+            detail=f"Exception #{rec.id} ({rec.external_ref}) marked {status}",
+        )
+    )
+    db.session.commit()
+    return jsonify(rec.to_dict())
 
 
 @ops_bp.post("/spot-checks/run")
@@ -316,3 +351,177 @@ def human_verify_alert(event_id: int):
     evt.feedback = "up" if verdict == "confirmed" else "down"
     db.session.commit()
     return jsonify({"event_id": evt.id, "verdict": verdict, "escalate_to_owner": verdict == "confirmed"})
+
+
+# ── Phase 6: Consent-Based Staff Roster & Time-at-Post Summaries ──────────────
+
+@ops_bp.get("/staff/roster")
+@jwt_required()
+def list_staff_roster():
+    org_id = _org_id()
+    members = StaffMember.query.filter_by(organization_id=org_id).order_by(StaffMember.id.desc()).all()
+    return jsonify(
+        {
+            "roster": [m.to_dict() for m in members],
+            "policy_note": "Opt-in badge/QR/roster presence only. No face recognition or per-employee efficiency scores.",
+        }
+    )
+
+
+@ops_bp.post("/staff/roster")
+@jwt_required()
+def create_staff_member():
+    org_id = _org_id()
+    payload = request.get_json(silent=True) or {}
+    name = str(payload.get("name") or "").strip()[:120]
+    badge_code = str(payload.get("badge_code") or "").strip().upper()[:64]
+    if not name or not badge_code:
+        return jsonify({"error": "name and badge_code are required"}), 400
+    site_id = payload.get("site_id")
+    if site_id is not None:
+        if not Site.query.filter_by(id=int(site_id), organization_id=org_id).first():
+            return jsonify({"error": "Site not found"}), 404
+    consent = bool(payload.get("consent_granted", False))
+    member = StaffMember(
+        organization_id=org_id,
+        site_id=int(site_id) if site_id is not None else None,
+        name=name,
+        badge_code=badge_code,
+        assigned_zone_type=str(payload.get("assigned_zone_type") or "counter").strip()[:32],
+        consent_granted=consent,
+        consent_recorded_at=_utcnow() if consent else None,
+    )
+    db.session.add(member)
+    db.session.add(
+        AuditLog(
+            organization_id=org_id,
+            action="STAFF_ROSTER_ADD",
+            detail=f"Added staff badge '{badge_code}' (consent_granted={consent})",
+        )
+    )
+    db.session.commit()
+    return jsonify(member.to_dict()), 201
+
+
+@ops_bp.post("/staff/checkin")
+@jwt_required()
+def staff_checkin():
+    org_id = _org_id()
+    payload = request.get_json(silent=True) or {}
+    staff_id = payload.get("staff_id")
+    badge_code = str(payload.get("badge_code") or "").strip().upper()
+    member = (
+        StaffMember.query.filter_by(id=int(staff_id), organization_id=org_id).first()
+        if staff_id is not None
+        else StaffMember.query.filter_by(badge_code=badge_code, organization_id=org_id).first()
+    )
+    if not member:
+        return jsonify({"error": "Staff member not found"}), 404
+    if not member.consent_granted:
+        return jsonify({"error": "Opt-in consent is required before badge/QR shift matching"}), 403
+
+    method = str(payload.get("method") or "badge").strip().lower()
+    if method not in ("badge", "qr", "roster"):
+        method = "badge"
+
+    cam_id = payload.get("camera_id")
+    if cam_id is not None:
+        if not Camera.query.filter_by(id=int(cam_id), organization_id=org_id).first():
+            return jsonify({"error": "Camera not found"}), 404
+
+    ci = ShiftCheckIn(
+        organization_id=org_id,
+        staff_id=member.id,
+        site_id=member.site_id,
+        camera_id=int(cam_id) if cam_id is not None else None,
+        method=method,
+        checked_in_at=_utcnow(),
+    )
+    db.session.add(ci)
+    db.session.commit()
+    return jsonify(ci.to_dict()), 201
+
+
+@ops_bp.post("/staff/checkout")
+@jwt_required()
+def staff_checkout():
+    org_id = _org_id()
+    payload = request.get_json(silent=True) or {}
+    checkin_id = payload.get("checkin_id")
+    ci = ShiftCheckIn.query.filter_by(id=int(checkin_id), organization_id=org_id).first() if checkin_id else None
+    if not ci:
+        return jsonify({"error": "Shift check-in not found"}), 404
+    if ci.checked_out_at is None:
+        ci.checked_out_at = _utcnow()
+        db.session.commit()
+    return jsonify(ci.to_dict())
+
+
+@ops_bp.get("/staff/shift-summary")
+@jwt_required()
+def staff_shift_summary():
+    """Per-shift time-at-post vs. away-from-post summary matched with anonymous zone observations (no efficiency score)."""
+    org_id = _org_id()
+    hours = max(1, min(168, request.args.get("hours", default=24, type=int)))
+    now = _utcnow()
+    since = now - timedelta(hours=hours)
+
+    shifts = (
+        ShiftCheckIn.query.filter(
+            ShiftCheckIn.organization_id == org_id,
+            ShiftCheckIn.checked_in_at >= since,
+        )
+        .order_by(ShiftCheckIn.checked_in_at.desc())
+        .all()
+    )
+
+    summaries: list[dict[str, Any]] = []
+    for sh in shifts:
+        end_ts = sh.checked_out_at or now
+        shift_minutes = max(0.0, round((end_ts - sh.checked_in_at).total_seconds() / 60.0, 1))
+
+        obs_query = Event.query.filter(
+            Event.organization_id == org_id,
+            Event.type == "service_observation",
+            Event.occurred_at >= sh.checked_in_at,
+            Event.occurred_at <= end_ts,
+        )
+        if sh.camera_id is not None:
+            obs_query = obs_query.filter(Event.camera_id == sh.camera_id)
+        obs = obs_query.all()
+
+        present_samples = sum(1 for e in obs if int((e.meta_json or {}).get("counter_zone_people") or 0) > 0)
+        away_samples = sum(1 for e in obs if int((e.meta_json or {}).get("counter_zone_people") or 0) == 0)
+        total_samples = present_samples + away_samples
+
+        if total_samples > 0:
+            time_at_post = round(shift_minutes * (present_samples / total_samples), 1)
+            away_from_post = round(shift_minutes - time_at_post, 1)
+        else:
+            time_at_post = None
+            away_from_post = None
+
+        summaries.append(
+            {
+                "checkin_id": sh.id,
+                "staff_id": sh.staff_id,
+                "staff_name": sh.staff.name if sh.staff else None,
+                "badge_code": sh.staff.badge_code if sh.staff else None,
+                "method": sh.method,
+                "camera_id": sh.camera_id,
+                "checked_in_at": sh.checked_in_at.isoformat() + "Z",
+                "checked_out_at": sh.checked_out_at.isoformat() + "Z" if sh.checked_out_at else None,
+                "shift_minutes": shift_minutes,
+                "time_at_post_minutes": time_at_post,
+                "away_from_post_minutes": away_from_post,
+                "zone_samples_present": present_samples,
+                "zone_samples_away": away_samples,
+            }
+        )
+
+    return jsonify(
+        {
+            "summaries": summaries,
+            "policy_note": "Presence and time-at-post only (opt-in badge/QR/roster). No face recognition or per-employee efficiency score.",
+        }
+    )
