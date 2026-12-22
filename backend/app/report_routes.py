@@ -224,6 +224,9 @@ def multi_level_summary():
     """Phase 8: Peak Shift (8h), Daily (24h), or Weekly (7d) executive summary with CSV export."""
     org_id = _org_id()
     period = (request.args.get("period") or "daily").lower()
+    lang = (request.args.get("lang") or "en").strip().lower()
+    if lang not in ("en", "ta", "hi"):
+        lang = "en"
     fmt = (request.args.get("format") or "json").lower()
 
     hours_map = {"shift": 8, "daily": 24, "weekly": 168}
@@ -257,13 +260,25 @@ def multi_level_summary():
     active_rules = CustomRule.query.filter_by(organization_id=org_id, enabled=True).count()
     org = db.session.get(Organization, org_id)
 
-    narrative = (
-        f"{org.name if org else 'Business'} ({period.title()} Summary): "
-        f"{len(cur_events)} events ({'+' if delta_events >= 0 else ''}{delta_events} vs prior {period}), "
-        f"{high_cur} high-severity, "
-        f"SOP compliance {f'{sop_pass_pct}%' if sop_pass_pct is not None else 'not measured (no spot checks)'}, "
-        f"POS exceptions ₹{pos_rupees}."
-    )
+    org_name = org.name if org else "Business"
+    if lang == "ta":
+        narrative = (
+            f"{org_name} ({period} சுருக்கம்): {len(cur_events)} நிகழ்வுகள் "
+            f"({high_cur} அதிக தீவிரம்), POS விதிவிலக்குகள் ₹{pos_rupees}."
+        )
+    elif lang == "hi":
+        narrative = (
+            f"{org_name} ({period} सारांश): {len(cur_events)} घटनाएं "
+            f"({high_cur} उच्च गंभीरता), POS अपवाद ₹{pos_rupees}."
+        )
+    else:
+        narrative = (
+            f"{org_name} ({period.title()} Summary): "
+            f"{len(cur_events)} events ({'+' if delta_events >= 0 else ''}{delta_events} vs prior {period}), "
+            f"{high_cur} high-severity, "
+            f"SOP compliance {f'{sop_pass_pct}%' if sop_pass_pct is not None else 'not measured (no spot checks)'}, "
+            f"POS exceptions ₹{pos_rupees}."
+        )
 
     if fmt == "csv":
         buf = io.StringIO()
@@ -280,6 +295,7 @@ def multi_level_summary():
     return jsonify(
         {
             "period": period,
+            "language": lang,
             "hours": hours,
             "narrative": narrative,
             "metrics": {
@@ -468,17 +484,28 @@ def crowd_heatmap():
 @reports_bp.get("/reports/anomaly")
 @jwt_required()
 def baseline_anomaly_report():
-    """Compare last 24h hourly event counts against the prior 7-day baseline."""
+    """Compare last 24h hourly event counts against the prior 7-day baseline (org-wide or per-camera)."""
     org_id = int(get_jwt()["org_id"])
     org = db.session.get(Organization, org_id)
     now = _utcnow()
     week_ago = now - timedelta(days=8)
     day_ago = now - timedelta(hours=24)
 
-    events = Event.query.filter(
+    raw_cam = request.args.get("camera_id")
+    query = Event.query.filter(
         Event.organization_id == org_id,
         Event.occurred_at >= week_ago,
-    ).all()
+    )
+    cam_id = None
+    if raw_cam is not None and raw_cam != "":
+        try:
+            cam_id = int(raw_cam)
+        except (TypeError, ValueError):
+            return jsonify({"error": "Valid camera_id required"}), 400
+        Camera.query.filter_by(id=cam_id, organization_id=org_id).first_or_404()
+        query = query.filter(Event.camera_id == cam_id)
+
+    events = query.all()
 
     baseline_buckets: dict[tuple[int, str], int] = {}
     current_hourly: dict[int, float] = {h: 0.0 for h in range(24)}
@@ -501,6 +528,8 @@ def baseline_anomaly_report():
 
     report = detect_baseline_anomalies(baseline_hourly, current_hourly, quiet_hours=quiet)
     report["organization_id"] = org_id
+    if cam_id is not None:
+        report["camera_id"] = cam_id
     return jsonify(report)
 
 
