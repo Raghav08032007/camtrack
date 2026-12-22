@@ -57,6 +57,7 @@ export const api = {
   operationalRules: () => request("/operational/rules"),
   operationalRuleTuning: (cameraId) => request(`/operational/rules/tuning${cameraId ? `?camera_id=${cameraId}` : ""}`),
   proposeOperationalRule: (requirement) => request("/operational/rules/propose", {method: "POST", body: JSON.stringify({ requirement })}),
+  runOperationalSample: (cameraId, autoSetupZones = true) => request("/operational/sample-run", {method: "POST", body: JSON.stringify({ camera_id: Number(cameraId), auto_setup_zones: autoSetupZones })}),
   createOperationalRule: (payload) => request("/operational/rules", {method: "POST", body: JSON.stringify(payload)}),
   deleteOperationalRule: (id) => request(`/operational/rules/${id}`, {method: "DELETE"}),
   signageTemplate: () => request("/org/signage-template"),

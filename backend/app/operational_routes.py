@@ -8,6 +8,7 @@ from backend.app.operational_logic import (
     METRICS,
     FLOW_TYPES,
     correlate_orders_with_observations,
+    evaluate_rules,
     live_flow,
     propose_rule_from_text,
     suggest_rule_tuning,
@@ -259,5 +260,133 @@ def rule_tuning_suggestions():
             by_rule.setdefault(int(rid), []).append(ev)
 
     return jsonify({"suggestions": [suggest_rule_tuning(r, by_rule.get(r.id, [])) for r in rules]})
+
+
+@operational_bp.route("/sample-run", methods=["POST"])
+@jwt_required()
+def run_sample_video():
+    """Run real ONNX + ByteTrack + ServiceFlowAnalyzer on samples/test.mp4 for a camera."""
+    import sys
+    import uuid
+    from pathlib import Path
+    import cv2
+
+    if not can_manage():
+        return jsonify({"error": "Owner or manager required"}), 403
+    body = request.get_json(silent=True) or {}
+    try:
+        camera_id = int(body.get("camera_id"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Valid camera_id required"}), 400
+
+    cam = Camera.query.filter_by(id=camera_id, organization_id=org_id()).first_or_404()
+    root = Path(__file__).resolve().parents[2]
+    sample_path = root / "samples" / "test.mp4"
+    model_path = root / "edge-agent" / "models" / "yolox_s.onnx"
+    if not sample_path.exists() or not model_path.exists():
+        return jsonify({"error": "samples/test.mp4 or edge-agent/models/yolox_s.onnx not found"}), 404
+
+    zones = Zone.query.filter_by(organization_id=org_id(), camera_id=cam.id).all()
+    zone_types = [z.type for z in zones]
+    if body.get("auto_setup_zones") and any(zone_types.count(k) != 1 for k in ("queue", "service", "exit")):
+        for z in zones:
+            if z.type in ("queue", "service", "exit", "counter"):
+                db.session.delete(z)
+        db.session.flush()
+        defaults = [
+            ("queue", "Sample Queue Zone", [{"x": 0.0, "y": 0.0}, {"x": 0.35, "y": 0.0}, {"x": 0.35, "y": 1.0}, {"x": 0.0, "y": 1.0}]),
+            ("service", "Sample Service Zone", [{"x": 0.35, "y": 0.0}, {"x": 0.65, "y": 0.0}, {"x": 0.65, "y": 1.0}, {"x": 0.35, "y": 1.0}]),
+            ("exit", "Sample Exit Zone", [{"x": 0.65, "y": 0.0}, {"x": 0.85, "y": 0.0}, {"x": 0.85, "y": 1.0}, {"x": 0.65, "y": 1.0}]),
+            ("counter", "Sample Counter Zone", [{"x": 0.85, "y": 0.0}, {"x": 1.0, "y": 0.0}, {"x": 1.0, "y": 1.0}, {"x": 0.85, "y": 1.0}]),
+        ]
+        for ztype, zname, poly in defaults:
+            db.session.add(Zone(organization_id=org_id(), camera_id=cam.id, type=ztype, name=zname, polygon_json=poly))
+        db.session.flush()
+        zones = Zone.query.filter_by(organization_id=org_id(), camera_id=cam.id).all()
+
+    edge_dir = str(root / "edge-agent")
+    if edge_dir not in sys.path:
+        sys.path.insert(0, edge_dir)
+    from detector import OnnxDetector
+    from tracker import ByteTracker
+    from service_flow import ServiceFlowAnalyzer
+
+    detector = OnnxDetector(str(model_path), conf_threshold=0.35)
+    tracker = ByteTracker()
+    analyzer = ServiceFlowAnalyzer()
+    analyzer.sample_interval = 0.0  # emit observation for decoded sample frames
+
+    zone_dicts = [z.to_dict() for z in zones]
+    cap = cv2.VideoCapture(str(sample_path))
+    frames_processed = 0
+    detections_total = 0
+    track_ids_seen = set()
+    emitted_events = []
+    now_ts = utcnow()
+
+    try:
+        while frames_processed < 25:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            dets = detector.detect(frame)
+            tracks = tracker.update(dets)
+            detections_total += len(dets)
+            for t in tracks:
+                track_ids_seen.add(t["track_id"])
+            out = analyzer.analyze(frame, dets, tracks, zone_dicts, {"now": float(frames_processed) * 0.5})
+            for ev in out:
+                emitted_events.append((frames_processed, ev))
+            frames_processed += 1
+    finally:
+        cap.release()
+
+    observations_recorded = 0
+    journeys_recorded = 0
+    alerts_created = 0
+    latest_observation = None
+    for idx, ev in emitted_events:
+        meta = dict(ev.get("meta") or {})
+        meta["source"] = "edge_onnx"
+        meta["schema"] = "service_flow_v1"
+        meta["sample_video"] = "samples/test.mp4"
+        evt = Event(
+            organization_id=org_id(),
+            camera_id=cam.id,
+            type=ev["event_type"],
+            severity=ev.get("severity") or "low",
+            source_uid=f"sample-{cam.id}-{uuid.uuid4().hex}",
+            occurred_at=now_ts - timedelta(seconds=max(0, 25 - idx)),
+            meta_json=meta,
+        )
+        db.session.add(evt)
+        db.session.flush()
+        if evt.type == "service_observation":
+            observations_recorded += 1
+            latest_observation = meta
+            alerts_created += len(evaluate_rules(evt))
+        elif evt.type == "service_journey":
+            journeys_recorded += 1
+
+    cam.status = "online"
+    cam.last_seen_at = now_ts
+    db.session.commit()
+
+    return jsonify(
+        {
+            "ok": True,
+            "camera_id": cam.id,
+            "video": "samples/test.mp4",
+            "model": "yolox_s.onnx",
+            "frames_processed": frames_processed,
+            "detections_total": detections_total,
+            "tracks_total": len(track_ids_seen),
+            "observations_recorded": observations_recorded,
+            "journeys_recorded": journeys_recorded,
+            "alerts_created": alerts_created,
+            "latest_observation": latest_observation,
+        }
+    )
+
 
 
