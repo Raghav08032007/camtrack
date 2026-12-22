@@ -320,7 +320,12 @@ def pair_with_code(code: str, config_path: str, backend_url: str = "http://127.0
         json={"code": code.strip().upper(), "agent_name": cfg.get("agent_name", "Edge Box")},
         timeout=10,
     )
-    resp.raise_for_status()
+    if not resp.ok:
+        try:
+            err_msg = resp.json().get("error") or resp.text
+        except Exception:
+            err_msg = resp.text
+        raise SystemExit(f"Pairing failed ({resp.status_code}): {err_msg}")
     paired = resp.json()
     cfg["backend_url"] = target_backend
     cfg["api_key"] = paired["api_key"]
