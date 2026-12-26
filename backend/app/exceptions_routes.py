@@ -259,12 +259,14 @@ def run_gate_check(org_id: int, site: Site, start: datetime, end: datetime, tol:
             matched_event_id=it["event_id"], source="gate", flag_rule=it["rule"], check_state=it["check_state"],
             import_batch=batch,
             evidence_json={"gate": {"register_entry_id": it["entry_id"], "vehicle_in_register": it["vehicle"],
-                                    "sightings": it.get("sightings"), "cameras": it["cameras"]},
+                                    "sightings": it.get("sightings"), "cameras": it["cameras"],
+                                    "plate_read": it.get("plate_read")},
                            "reasons": it["reasons"], "rules_matched": [it["rule"]] if it["rule"] else [],
                            "settings": {"tolerance_seconds": tol, "merge_seconds": merge}}))
         created += 1
     return {"gate_cameras": [c.name for c in cams], "register_entries": result["register_entries"],
             "camera_visits": result["camera_visits"], "matched": result["matched"],
+            "matched_by_plate": result["matched_by_plate"],
             "median_gap_seconds": result["median_gap_seconds"], "items_created": created,
             "flagged": sum(1 for it in result["items"] if it["check_state"] == "flagged"),
             "not_checked": sum(1 for it in result["items"] if it["check_state"] == "no_video")}

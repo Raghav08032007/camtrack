@@ -204,3 +204,43 @@
 - **The old `/api/pos/import` URL runs the new check.** Its "matched event" used to be any event within 10 minutes on
   any camera at the site, which proved nothing; `matched_event_id` is now only the nearest footage to open.
 
+## 18. Phase 10 decisions (2026-12-26)
+
+- **No plate reader is bundled yet.** The candidates checked (fast-plate-ocr and open-image-models, both by ankandrew)
+  have MIT-licensed code, but neither project states a licence for its trained weights or training data, and the plate
+  detector is a YOLOv9 model without saying which implementation it came from (the original is GPL-3.0; another
+  rewrite is MIT). Read 2026-12-26 from the repos' LICENSE files and docs. Until the weights' terms are confirmed
+  (or a model is trained on data we may use), `edge_core/plate_reader.py` is an empty slot: `load_reader()` returns
+  None and plates show as "not read". Plate-read accuracy cannot be measured until a reader and real gate footage exist.
+- **Plates are personal data: off by default, owner-only switch.** `organizations.plate_reading_enabled` defaults to
+  false. While it is off the server deletes plate text from incoming events before saving them (`plate_dropped` is
+  recorded instead). Only the owner can switch it (audit-logged). Plate details, plate search and vehicle lists are
+  owner/manager only; other roles get events with the plate fields removed (events list, event detail and search).
+- **What CamTrack does with a plate read.** Normalise (letters and digits), check the Indian format (state code +
+  district + series + number, Delhi's DL 3C style, BH series), and fix look-alike characters (0/O, 1/I, 8/B, 5/S, 2/Z,
+  6/G, 7/T) only when exactly one well-formed plate is the cheapest fix with at most 2 changes. Ambiguous reads stay
+  as read. Plate comparison is an edit distance where a look-alike swap costs 0.25; a list match must be within 0.5 and
+  strictly closer than the runner-up, so two similar list plates are never confused.
+- **Watch list alerts go through the owner's rules.** A watch-list plate creates its own high-severity event
+  (`vehicle_watchlist_match`); who hears about it is decided by the alert rules like any other event (a new shop's
+  default rule sends high alerts). The event says plate reads can be wrong and links the photo.
+- **Gate register by plate first.** When both the register line and the camera visit have a plate, they pair by plate
+  within 3x the time tolerance (hand-written times drift); the rest pair by time as in Phase 9. A time pair whose plates
+  clearly differ (distance over 1) is listed as "register plate and the plate read do not match", with both plates and
+  the warning that reads can be wrong. Sightings with different plates are never merged into one visit.
+- **Search turns words into visible filters, not a ranking.** The old search scored keyword overlap on the last 300
+  events (and "night" matched every after-hours event). The new one maps the question to filters (what happened,
+  camera or area, time words in English/Tamil/Hindi, severity, rating, plate) over all events, shows each filter as a
+  chip, and lists the words it could not use. A leftover word is used only if it is a whole word in the shop's own
+  event text (a zone name, a note). If nothing was understood it returns nothing and says so, rather than the latest
+  events. No AI model is called and nothing leaves the server; the cloud AI cost decision stays open.
+- **Ambiguous words, decided.** "Counter" alone is a place (a camera or area), not "counter unstaffed"; "night entry"
+  and "after hours" are events while "last night" and "at night" are times; "intruder/trespass/break-in" cover both
+  intrusion and after-hours movement, the word "intrusion" only intrusion; a bare hour 1-6 means pm, and 7-11 means pm
+  when the question says evening or night; "evening" asked in the morning means yesterday evening; "कल" is read as
+  yesterday (searches are about the past).
+- **Search precision is measured from the owner's marks.** Each result has Right / Wrong; `GET /api/search/precision`
+  is right / marked, from the shop's own marks only. The 30-query labelled set (synthetic events, developer-written
+  queries) is a regression check of the parser, not search quality.
+- **The old `/api/events/search` URL runs the new search.** Two old test fixtures used an event type that does not
+  exist (`vehicle_gate`); they now use `vehicle_gate_entry`.

@@ -140,6 +140,16 @@ export const api = {
     request(`/exceptions/${id}/review`, { method: "PATCH", body: JSON.stringify({ verdict, note }) }),
   importGateRegister: (body) => request("/exceptions/gate/register", { method: "POST", body: JSON.stringify(body) }),
   gateRegister: () => request("/exceptions/gate/register"),
+  smartSearch: (q, limit = 50) => request(`/search?q=${encodeURIComponent(q)}&limit=${limit}`),
+  markSearchResult: (query, event_id, relevant) =>
+    request("/search/feedback", { method: "POST", body: JSON.stringify({ query, event_id, relevant }) }),
+  searchPrecision: () => request("/search/precision"),
+  vehicles: (params = {}) => request(`/vehicles?${new URLSearchParams(params)}`),
+  vehicleLists: () => request("/vehicles/lists"),
+  addVehicleListEntry: (body) => request("/vehicles/lists", { method: "POST", body: JSON.stringify(body) }),
+  removeVehicleListEntry: (id) => request(`/vehicles/lists/${id}`, { method: "DELETE" }),
+  setPlateReading: (enabled) =>
+    request("/vehicles/settings", { method: "PUT", body: JSON.stringify({ plate_reading_enabled: enabled }) }),
   staffConsentNotice: (lang = "en") => request(`/staff/consent-notice?lang=${lang}`),
   setStaffConsent: (id, body) => request(`/staff/${id}/consent`, { method: "POST", body: JSON.stringify(body) }),
   assistantChat: (body) => request("/assistant/chat", { method: "POST", body: JSON.stringify(body) }),

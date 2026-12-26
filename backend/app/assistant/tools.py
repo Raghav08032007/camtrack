@@ -345,6 +345,29 @@ def bill_gate_checks(ctx: Ctx) -> dict[str, Any]:
     return {**summary_for_assistant(ctx.org_id), "sources": [{"label": "Bill & gate checks", "href": "/checks"}]}
 
 
+def search_events(ctx: Ctx, query: str = "") -> dict[str, Any]:
+    """The Phase 10 plain-language search: which filters it used, which words it could not use, and the matches."""
+    from urllib.parse import quote
+
+    from backend.app import smart_search
+    from backend.app.models import User
+    user = db.session.get(User, ctx.user_id) if ctx.user_id else None
+    res = smart_search.run(str(query or "")[:200], ctx.org_id, limit=5, now_utc=ctx.now)
+    plates_ok = user is None or user.role in ("owner", "manager")
+    if not plates_ok and ("plate" in res["filters"] or "plate_suffix" in res["filters"]):
+        return {"error": "not_allowed"}
+    rows = []
+    for d in res["events"]:
+        e = db.session.get(Event, d["id"])
+        if e is not None:
+            rows.append(_event_row(ctx, e))
+    link = "/events?q=" + quote(str(query or "")[:200])
+    return {"total": res["total"], "understood": [c["label"] for c in res["understood"]],
+            "not_understood": res["not_understood"], "events": rows,
+            "sources": [{"label": "Search results", "href": link}]
+            + [{"label": f"{r['what']} at {r['time']}", "href": r["link"]} for r in rows[:3]]}
+
+
 TOOLS: dict[str, dict[str, Any]] = {
     "shop_info": {
         "fn": shop_info,
@@ -411,6 +434,13 @@ TOOLS: dict[str, dict[str, Any]] = {
         "params": {"event_type": {"type": "string",
                                   "enum": [m["id"] for m in metric_catalogue.METRICS]}},
         "required": ["event_type"],
+    },
+    "search_events": {
+        "fn": search_events,
+        "description": "Search the shop's events in plain words (what happened, camera, time such as 'yesterday "
+                       "evening', severity, rating, number plate). Returns the filters it understood, the words it "
+                       "could not use, how many events matched and the latest five.",
+        "params": {"query": "the owner's words"},
     },
     "bill_gate_checks": {
         "fn": bill_gate_checks,

@@ -113,6 +113,9 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(advisor_bp)
     from backend.app.exceptions_routes import exceptions_bp
     app.register_blueprint(exceptions_bp)
+    from backend.app.search_vehicle_routes import search_bp, vehicles_bp
+    app.register_blueprint(search_bp)
+    app.register_blueprint(vehicles_bp)
 
     from backend.app.validation import MissingInput
 

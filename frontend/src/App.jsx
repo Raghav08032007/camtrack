@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   BarChart3, Bell, Camera, Cctv, Lightbulb, FlaskConical, Home, Languages, LogOut, MoreHorizontal, ReceiptText, Settings,
-  SlidersHorizontal, Users, X,
+  SlidersHorizontal, Truck, Users, X,
 } from "lucide-react";
 import { api, clearTokens, getToken } from "./api.js";
 import { LoginPage, RegisterPage } from "./pages/AuthPages.jsx";
@@ -15,6 +15,7 @@ const AddCameraWizardPage = lazy(() => import("./pages/AddCameraWizardPage.jsx")
 const AlertsPage = lazy(() => import("./pages/AlertsPage.jsx"));
 const ChecksPage = lazy(() => import("./pages/ChecksPage.jsx"));
 const StaffPage = lazy(() => import("./pages/StaffPage.jsx"));
+const VehiclesPage = lazy(() => import("./pages/VehiclesPage.jsx"));
 const ClearCamHubPage = lazy(() => import("./pages/ClearCamHubPage.jsx"));
 const EventsPage = lazy(() => import("./pages/EventsPage.jsx"));
 const IndustrialCockpitPage = lazy(() => import("./pages/IndustrialCockpitPage.jsx"));
@@ -43,6 +44,7 @@ const NAV = [
   { to: "/rules", key: "nav.rules", icon: SlidersHorizontal },
   { to: "/checks", key: "nav.checks", icon: ReceiptText, managers: true },
   { to: "/staff", key: "nav.staff", icon: Users, managers: true },
+  { to: "/vehicles", key: "nav.vehicles", icon: Truck, managers: true },
   { to: "/sites", key: "nav.sites", icon: Camera },
   { to: "/settings", key: "nav.settings", icon: Settings },
 ];
@@ -223,7 +225,7 @@ function Shell({ children }) {
   const { data: meData } = useQuery({ queryKey: ["me"], queryFn: api.me });
   const orgName = meData?.organization?.name || "";
   const isLabs = LABS_ROUTES.includes(loc.pathname);
-  const moreActive = ["/suggestions", "/rules", "/alerts", "/checks", "/staff", "/sites", "/settings", "/labs", ...LABS_ROUTES].some((p) => loc.pathname.startsWith(p))
+  const moreActive = ["/suggestions", "/rules", "/alerts", "/checks", "/staff", "/vehicles", "/sites", "/settings", "/labs", ...LABS_ROUTES].some((p) => loc.pathname.startsWith(p))
     || loc.pathname.startsWith("/cameras");
   useEffect(() => setMoreOpen(false), [loc.pathname]);
   const firstRender = useRef(true);
@@ -299,6 +301,7 @@ export default function App() {
       <Route path="/alerts" element={<Navigate to="/rules" replace />} />
       <Route path="/checks" element={authed(<ChecksPage />)} />
       <Route path="/staff" element={authed(<StaffPage />)} />
+      <Route path="/vehicles" element={authed(<VehiclesPage />)} />
       <Route path="/sites" element={authed(<SitesCamerasPage />)} />
       <Route path="/cameras/new" element={authed(<AddCameraWizardPage />)} />
       <Route path="/cameras/:id/zones" element={authed(<ZoneEditorPage />)} />

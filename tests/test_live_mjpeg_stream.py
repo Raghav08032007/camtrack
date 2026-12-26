@@ -81,10 +81,13 @@ def test_direct_live_view_serves_the_newest_frame_and_never_falls_behind(client,
         frames.append(cv2.imdecode(np.frombuffer(r.data, np.uint8), cv2.IMREAD_COLOR))
     assert seqs == sorted(set(seqs))  # every reply is newer than the last
     assert frames[0].shape[1] == 960  # downscaled for the browser
-    # The reader keeps up with the camera (about 100 frames a second here) instead of sleeping between
-    # reads, which is what made the old stream fall further and further behind.
+    # The reader keeps up with the camera instead of sleeping between reads, which is what made the old
+    # stream fall further and further behind (it read one frame per FRAME_INTERVAL_S). Compared with that
+    # old rate rather than the fake camera's ideal 100 a second: sleep(0.01) takes about 15 ms on Windows,
+    # and a busy machine (measured: 19 reads a second) must not fail a test that is about the design.
+    from backend.app.live_view import FRAME_INTERVAL_S
     elapsed = time.monotonic() - t0
-    assert caps[0].i >= 0.5 * elapsed / 0.01, (caps[0].i, elapsed)
+    assert caps[0].i >= 3 * elapsed / FRAME_INTERVAL_S, (caps[0].i, elapsed)
     # A second viewer does not open a second camera connection.
     client.post(f"/api/cameras/{cam_id}/live/start", headers=h)
     assert len(caps) == 1

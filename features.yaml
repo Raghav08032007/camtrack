@@ -175,16 +175,19 @@ features:
       cameras will use more. The 7-day soak (retention and eviction over days) has not been run yet.
 
   - id: event_search
-    name: Plain-language search over event metadata
+    name: Plain-language search (words to visible filters; English, Tamil, Hindi)
     vertical: core
-    input_needed: stored events
+    input_needed: stored events; the owner's Right / Wrong marks on results for real precision
     input_source: none
     status: EXPERIMENTAL
-    plan_phase: 3
-    backend_prefix: /api/copilot
+    plan_phase: 10
+    backend_prefix: /api/search
     frontend_route: /events
-    test_evidence: tests/test_phase14_semantic_concealment_shelf_paths.py
-    known_limits: TF-IDF ranking; the 20-question ground-truth check has not been run.
+    test_evidence: tests/test_phase10_search_vehicles.py, frontend/e2e/phase10-search-vehicles.spec.js, scripts/search_eval.py, tests/test_phase3_clips_retention_search.py
+    known_limits: >-
+      Rule-based parser, no AI model. 30/30 exact on a developer-written synthetic set (a regression check, not real
+      precision); real precision comes from owner marks and there are none yet. Tamil and Hindi words need a native
+      speaker's review. Words outside its vocabulary are skipped and shown as skipped.
 
   - id: alerts_telegram_webpush
     name: Alerts on Telegram, email and browser, with photo, clip and the rule that sent them
@@ -383,7 +386,8 @@ features:
     frontend_route: /checks
     test_evidence: tests/test_phase9_exceptions.py
     known_limits: >-
-      Matches by time only (no plate reading until Phase 10); direction not compared. Not measured on real gate
+      Pairs by plate first when both sides have one (no plate reader installed yet, so in practice by time);
+      direction not compared. Not measured on real gate
       footage. Sightings closer than 60 s are joined, so two vehicles arriving together count as one.
 
   - id: staff_consent_roster
@@ -448,7 +452,22 @@ features:
     backend_prefixes: [/api/industrial, /api/tools]
     frontend_route: /industrial
     test_evidence: tests/test_phase4_verticals.py
-    known_limits: Plate locator is morphology-only (no OCR accuracy measured). PPE check is an HSV colour heuristic, not a trained model.
+    known_limits: Plate locator is morphology-only (no OCR accuracy measured; the plate pipeline is vehicle_intelligence, Phase 10). PPE check is an HSV colour heuristic, not a trained model.
+
+  - id: vehicle_intelligence
+    name: Gate vehicles, number plates, known and watch lists, register check by plate
+    vertical: industrial
+    input_needed: gate camera with a gate zone; a plate reader whose weights may be used (none installed); owner switch for plate reading
+    input_source: detector
+    status: EXPERIMENTAL
+    plan_phase: 10
+    backend_prefix: /api/vehicles
+    frontend_route: /vehicles
+    test_evidence: tests/test_phase10_search_vehicles.py, frontend/e2e/phase10-search-vehicles.spec.js
+    known_limits: >-
+      No plate reader ships (licence of candidate weights not stated), so plates show as "not read"; plate-read
+      accuracy is not measured. Plate reading is off by default and plates are owner/manager only. Watch-list
+      alerts and plate pairing are tested only with typed plate reads, not real gate footage.
 
   # ── Experimental hazards (never a safety guarantee) ───────────────────────
   - id: fire_smoke_heuristic

@@ -636,62 +636,26 @@ def list_events():
     page, error = page_events(query, request.args)
     if error:
         return jsonify({"error": error}), 400
+    from backend.app.search_vehicle_routes import can_see_plates, redact_plates
+
+    if not can_see_plates():
+        page["events"] = [redact_plates(e) for e in page["events"]]
     return jsonify(page)
-
-
-_SEARCH_STOPWORDS = {
-    "what", "when", "where", "were", "was", "the", "for", "did", "any", "there",
-    "show", "find", "all", "are", "have", "has", "had", "with", "from", "into",
-    "that", "this", "which", "who", "how", "many", "near", "about", "events", "event",
-}
-_SEARCH_SYNONYMS = {
-    "night": "after_hours",
-    "afterhours": "after_hours",
-    "intruder": "intrusion",
-    "break": "intrusion",
-    "trespass": "intrusion",
-    "vehicle": "vehicle_gate",
-    "car": "vehicle_gate",
-    "truck": "vehicle_gate",
-    "loiter": "loitering",
-    "dwell": "loitering",
-    "queue": "queue_surge",
-    "line": "line_cross",
-    "entry": "line_cross",
-    "exit": "line_cross",
-    "unstaffed": "counter_unstaffed",
-    "empty": "counter_unstaffed",
-    "dark": "camera_dark_blocked",
-    "blocked": "camera_dark_blocked",
-    "blur": "camera_blurred",
-    "blurred": "camera_blurred",
-    "critical": "high",
-    "urgent": "high",
-}
 
 
 @api_bp.get("/events/search")
 @jwt_required()
 def search_events_metadata():
-    """Plain-language metadata search over real organization events (no cloud VLM required)."""
-    org_id = _org_id()
-    q = str(request.args.get("q") or "").strip().lower()
-    raw_tokens = [t.strip("?,!.") for t in q.split() if len(t.strip("?,!.")) >= 2]
-    tokens = [t for t in raw_tokens if t not in _SEARCH_STOPWORDS]
-    expanded = list(dict.fromkeys(tokens + [_SEARCH_SYNONYMS[t] for t in tokens if t in _SEARCH_SYNONYMS]))
-    rows = Event.query.filter_by(organization_id=org_id).order_by(Event.occurred_at.desc()).limit(300).all()
-    if not expanded:
-        return jsonify({"query": q, "events": [r.to_dict() for r in rows[:50]], "mode": "metadata"})
+    """Older plain-language search URL; now the Phase 10 search (filters it shows, words it could not use)."""
+    from backend.app.search_vehicle_routes import can_see_plates, redact_plates, run_search
 
-    scored = []
-    for r in rows:
-        d = r.to_dict()
-        hay = f"{d.get('type','')} {d.get('severity','')} {d.get('camera_name','')} {d.get('meta_json','')}".lower()
-        hits = sum(1 for tok in expanded if tok in hay)
-        if hits > 0:
-            scored.append((hits, d))
-    scored.sort(key=lambda x: x[0], reverse=True)
-    return jsonify({"query": q, "events": [d for _, d in scored[:50]], "mode": "metadata"})
+    q = str(request.args.get("q") or "").strip()[:200]
+    if not q:
+        rows = Event.query.filter_by(organization_id=_org_id()).order_by(Event.occurred_at.desc()).limit(50).all()
+        events = [r.to_dict() for r in rows]
+        return jsonify({"query": q, "mode": "latest",
+                        "events": events if can_see_plates() else [redact_plates(e) for e in events]})
+    return jsonify(run_search(_org_id(), q))
 
 
 @api_bp.get("/events/<int:event_id>")
@@ -702,7 +666,10 @@ def get_event(event_id: int):
     evt = Event.query.filter_by(id=event_id, organization_id=_org_id()).first()
     if not evt:
         return jsonify({"error": "Event not found"}), 404
-    return jsonify({**evt.to_dict(), "label": label_for(evt.type)})
+    from backend.app.search_vehicle_routes import can_see_plates, redact_plates
+
+    body = {**evt.to_dict(), "label": label_for(evt.type)}
+    return jsonify(body if can_see_plates() else redact_plates(body))
 
 
 @api_bp.patch("/events/<int:event_id>/feedback")

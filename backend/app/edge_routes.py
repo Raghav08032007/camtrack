@@ -114,8 +114,10 @@ def get_edge_config():
             }
         )
 
+    org = db.session.get(Organization, agent.organization_id)
     return jsonify({"agent": agent.to_dict(), "cameras": cam_configs, "config_rev": _config_rev(agent, cameras),
-                    "recording_policy": _recording_policy(agent), "privacy_blur": _privacy_blur(agent)})
+                    "recording_policy": _recording_policy(agent), "privacy_blur": _privacy_blur(agent),
+                    "plate_reading": bool(org and org.plate_reading_enabled)})
 
 
 def _privacy_blur(agent: EdgeAgent) -> bool:
@@ -414,6 +416,10 @@ def ingest_edge_event():
             latency["time_from_arrival"] = True
         meta = {**meta, "latency": latency}
 
+    from backend.app import vehicles
+
+    org = db.session.get(Organization, agent.organization_id)
+    meta, watch_entry = vehicles.annotate(org, kind, meta)  # drops plate text unless plate reading is on
     evt = Event(
         organization_id=agent.organization_id,
         camera_id=cam.id,
@@ -431,9 +437,13 @@ def ingest_edge_event():
     try:
         db.session.flush()
         alerts = evaluate_rules(evt)
+        watch = []
+        if watch_entry is not None:  # its own event, so the owner's alert rules decide who hears about it
+            watch = [vehicles.watch_event(evt, watch_entry)]
+            db.session.add(watch[0])
         db.session.flush()
         queued = 0
-        for item in [evt, *alerts]:  # the rules decide which channels hear about it; sending is done in the background
+        for item in [evt, *watch, *alerts]:  # the rules decide which channels hear about it; sending is done in the background
             queued += sum(1 for d in alert_engine.evaluate_event(item) if d.status == "pending")
         db.session.commit()
     except IntegrityError:

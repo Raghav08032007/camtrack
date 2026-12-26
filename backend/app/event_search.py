@@ -35,6 +35,7 @@ EVENT_LABELS: dict[str, str] = {
     "counter_unstaffed": "Counter left unstaffed",
     "vehicle_gate_entry": "Vehicle at the gate",
     "vehicle_gate_dwell": "Vehicle waiting at the gate",
+    "vehicle_watchlist_match": "Watch-list vehicle at the gate",
     "camera_health": "Camera picture problem",
     "camera_dark_blocked": "Camera dark or blocked",
     "camera_blurred": "Camera picture blurred",

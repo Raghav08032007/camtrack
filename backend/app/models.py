@@ -34,6 +34,8 @@ class Organization(db.Model):
     opening_hours = db.Column(db.JSON, nullable=True)
     # Phase 8: the owner's answers to the setup questions: {"goals": [...], "camera_views": {camera name: view}}
     business_profile = db.Column(db.JSON, nullable=True)
+    # Phase 10: number plates are personal data. Off by default; while off, plate text from the edge is dropped.
+    plate_reading_enabled = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     def to_dict(self) -> dict[str, Any]:
@@ -613,6 +615,47 @@ class GateRegisterEntry(db.Model):
             "note": self.note or "",
             "import_batch": self.import_batch,
         }
+
+
+class VehicleListEntry(db.Model):
+    """A plate the owner put on a list: known (staff, suppliers) or watch (tell me when it comes)."""
+
+    __tablename__ = "vehicle_list_entries"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    plate = db.Column(db.String(16), nullable=False)  # normalised: letters and digits only
+    list_type = db.Column(db.String(8), nullable=False, default="known")  # known | watch
+    label = db.Column(db.String(80), nullable=True)
+    note = db.Column(db.String(160), nullable=True)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    __table_args__ = (db.UniqueConstraint("organization_id", "plate", name="uq_vehicle_list_org_plate"),)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"id": self.id, "plate": self.plate, "list_type": self.list_type, "label": self.label or "",
+                "note": self.note or "", "created_at": self.created_at.isoformat() + "Z"}
+
+
+class SearchFeedback(db.Model):
+    """The owner's mark on one search result: was this event what the question asked for?"""
+
+    __tablename__ = "search_feedback"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    query_text = db.Column(db.String(200), nullable=False)  # lower-cased, spaces collapsed
+    event_id = db.Column(db.Integer, db.ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
+    relevant = db.Column(db.Boolean, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    __table_args__ = (db.UniqueConstraint("organization_id", "query_text", "event_id", name="uq_search_feedback"),)
 
 
 class SpotCheck(db.Model):

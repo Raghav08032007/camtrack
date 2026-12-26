@@ -35,6 +35,7 @@ from tracker import ByteTracker
 from edge_core.camera_probe import probe_camera, probe_usb
 from edge_core.discovery import discover_devices, find_device
 from edge_core.health import CameraHealthMonitor, StreamRateWatchdog
+from edge_core.plate_reader import load_reader
 from edge_core.rtsp_client import classify, rtsp_request
 
 AGENT_VERSION = "1.1.0"
@@ -106,6 +107,7 @@ class CameraWorker(threading.Thread):
             enable_experimental=cam_cfg.get("experimental_analyzers"),
             cooldown_seconds=cooldown_seconds,
         )
+        self.plate_reader = None  # from /api/edge/config plate_reading + an installed reader (none ships yet)
 
         self.status = "offline"
         self.measured_fps = 0.0
@@ -226,6 +228,7 @@ class CameraWorker(threading.Thread):
             self.status = "online"
             self.tracker = ByteTracker()
             self.analyzer_pipeline = AnalyzerPipeline(site_config=self.cam_cfg.get("analyzer_config"), enable_experimental=self.cam_cfg.get("experimental_analyzers"), cooldown_seconds=self.cooldown_seconds)
+            self.analyzer_pipeline.plate_reader = self.plate_reader
             logger.info("Cam %s connected", self.camera_id)
 
             live = not os.path.isfile(self._normalized_url())
@@ -837,8 +840,13 @@ def run_agent(config_path: str, run_seconds: float | None = None) -> None:
             signatures[cam_id] = _camera_signature(c)
             w.start()
         blur = bool(data.get("privacy_blur", True))
+        # Plates are read only when the owner turned plate reading on AND a reader is installed (none ships yet).
+        reader = load_reader() if data.get("plate_reading") else None
         for w in list(workers.values()):
             w.privacy_blur = blur
+            w.plate_reader = reader
+            if getattr(w, "analyzer_pipeline", None) is not None:
+                w.analyzer_pipeline.plate_reader = reader
 
     sync_cameras()
     hb_interval = float(cfg.get("heartbeat_interval_seconds", 30))

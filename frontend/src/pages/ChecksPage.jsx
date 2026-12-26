@@ -215,7 +215,7 @@ function GateImport() {
         {save.isPending ? "Importing…" : "Import and compare"}</button>
       {save.isError && <p role="alert" className="text-sm text-danger">{errText(save)}</p>}
       {save.data && <div role="status" className="text-sm" data-testid="gate-import-result">
-        <p>{save.data.added} register lines added. {c ? <>Camera saw {c.camera_visits} vehicles; {c.matched} matched the register,
+        <p>{save.data.added} register lines added. {c ? <>Camera saw {c.camera_visits} vehicles; {c.matched} matched the register{c.matched_by_plate ? ` (${c.matched_by_plate} by number plate)` : ""},
           {" "}{c.flagged} listed for a look, {c.not_checked} could not be checked (camera not confirmed online).</> : null}</p>
         {c && !c.gate_cameras.length && <p className="text-warn">No gate camera found: draw a gate zone on the gate camera first.</p>}
         {save.data.error_count > 0 && <p>{save.data.error_count} lines could not be read.</p>}

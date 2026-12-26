@@ -25,6 +25,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from backend.app.accuracy_routes import status_segments
 from backend.app.models import Camera, CameraStatusChange, Event, Zone
+from edge_core.plates import check_format, plate_distance
 
 POS_TYPES = ("sale", "void", "refund", "discount", "no_sale")
 REVIEW_TYPES = {"void", "refund", "discount", "no_sale"}  # POS exceptions kept even when the video explains them
@@ -36,6 +37,7 @@ RULES = {
     "large_discount": "Large discount",
     "vehicle_not_in_register": "Vehicle seen at the gate but not in the gate register",
     "register_without_vehicle": "Gate register entry but no vehicle seen at the gate",
+    "register_plate_differs": "Register plate and the plate read at the gate do not match",
 }
 POS_RULE_ORDER = ("refund_no_customer", "drawer_no_customer", "bill_counter_empty", "large_discount")
 
@@ -302,12 +304,15 @@ def vehicle_visits(org_id: int, cams: list[Camera], start: datetime, end: dateti
     visits: list[dict[str, Any]] = []
     for e in evs:
         last = visits[-1] if visits else None
-        if last and last["camera_id"] == e.camera_id and (e.occurred_at - last["last"]).total_seconds() <= merge_s:
+        plate = (e.meta_json or {}).get("plate_norm")  # set only when plate reading is on and a plate was read
+        if last and last["camera_id"] == e.camera_id and (e.occurred_at - last["last"]).total_seconds() <= merge_s \
+                and not (plate and last["plate"] and plate_distance(plate, last["plate"]) > 1.0):
             last["last"] = e.occurred_at
             last["sightings"] += 1
+            last["plate"] = last["plate"] or plate
             continue
         visits.append({"camera_id": e.camera_id, "first": e.occurred_at, "last": e.occurred_at, "sightings": 1,
-                       "event_id": e.id, "label": (e.meta_json or {}).get("label")})
+                       "event_id": e.id, "label": (e.meta_json or {}).get("label"), "plate": plate})
     visits.sort(key=lambda v: v["first"])
     return visits
 
@@ -323,18 +328,44 @@ def reconcile_gate(org_id: int, cams: list[Camera], entries: list[Any], start: d
     changes = (CameraStatusChange.query.filter(CameraStatusChange.organization_id == org_id,
                                                CameraStatusChange.camera_id.in_([c.id for c in cams] or [-1]))
                .order_by(CameraStatusChange.id).all())
+    used_e, used_v, matched = set(), set(), []
+    # 1. Same plate on both sides (register and plate reader), within 3x the time tolerance: hand-written times drift.
+    plate_pairs = sorted(((plate_distance(e.vehicle, v["plate"]), abs((v["first"] - e.occurred_at).total_seconds()),
+                           ei, vi)
+                          for ei, e in enumerate(entries) for vi, v in enumerate(visits)
+                          if v["plate"] and check_format(e.vehicle)["valid"]
+                          and abs((v["first"] - e.occurred_at).total_seconds()) <= 3 * tolerance_s
+                          and plate_distance(e.vehicle, v["plate"]) <= 1.0))
+    for _, gap, ei, vi in plate_pairs:
+        if ei in used_e or vi in used_v:
+            continue
+        used_e.add(ei)
+        used_v.add(vi)
+        matched.append((ei, vi, gap, "plate"))
+    # 2. Everything else by nearest time.
     pairs = sorted(((abs((v["first"] - e.occurred_at).total_seconds()), ei, vi)
                     for ei, e in enumerate(entries) for vi, v in enumerate(visits)
                     if abs((v["first"] - e.occurred_at).total_seconds()) <= tolerance_s))
-    used_e, used_v, matched = set(), set(), []
     for gap, ei, vi in pairs:
         if ei in used_e or vi in used_v:
             continue
         used_e.add(ei)
         used_v.add(vi)
-        matched.append((ei, vi, gap))
+        matched.append((ei, vi, gap, "time"))
     by_id = {c.id: c for c in cams}
     items: list[dict[str, Any]] = []
+    for ei, vi, gap, how in matched:
+        e, v = entries[ei], visits[vi]
+        if how == "time" and v["plate"] and check_format(e.vehicle)["valid"] \
+                and plate_distance(e.vehicle, v["plate"]) > 1.0:
+            cam = by_id.get(v["camera_id"])
+            items.append({"rule": "register_plate_differs", "check_state": "flagged", "occurred_at": e.occurred_at,
+                          "entry_id": e.id, "vehicle": e.vehicle or "", "event_id": v["event_id"],
+                          "camera_id": v["camera_id"], "cameras": [cam.name] if cam else [], "plate_read": v["plate"],
+                          "reasons": [f"The register says {check_format(e.vehicle)['display']}, but the plate read "
+                                      f"{int(gap // 60)} min {int(gap % 60)} s away was "
+                                      f"{check_format(v['plate'])['display']}. Plate reads can be wrong: check the "
+                                      f"footage."]})
     for ei, e in enumerate(entries):
         if ei in used_e:
             continue
@@ -359,8 +390,8 @@ def reconcile_gate(org_id: int, cams: list[Camera], entries: list[Any], start: d
                                   f"entry within {int(tolerance_s // 60)} minutes."]})
     items.sort(key=lambda x: x["occurred_at"])
     return {"register_entries": len(entries), "camera_visits": sum(1 for v in visits if start <= v["first"] <= end),
-            "matched": len(matched), "items": items,
-            "median_gap_seconds": sorted(g for _, _, g in matched)[len(matched) // 2] if matched else None}
+            "matched": len(matched), "matched_by_plate": sum(1 for m in matched if m[3] == "plate"), "items": items,
+            "median_gap_seconds": sorted(m[2] for m in matched)[len(matched) // 2] if matched else None}
 
 
 def precision_by_rule(items: list[Any]) -> dict[str, dict[str, Any]]:

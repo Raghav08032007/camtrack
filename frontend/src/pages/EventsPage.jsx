@@ -1,6 +1,6 @@
 import ProtectedMedia from "../components/ProtectedMedia.jsx";
 import { PageHeader } from "../components/ui.jsx";
-import { Download, FolderOpen, MessageCircle, Play, SlidersHorizontal, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, Download, FolderOpen, MessageCircle, Play, Search, SlidersHorizontal, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useAssistant } from "../components/AssistantPanel.jsx";
 import { useLang } from "../i18n/index.jsx";
 import React, { useMemo, useState } from "react";
@@ -49,7 +49,16 @@ export default function EventsPage() {
   const [openEvent, setOpenEvent] = useState(null);
   const [footage, setFootage] = useState(null); // { cam, at }
   const [day, setDay] = useState(() => startOfDay(new Date()));
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Phase 10: plain-language search. ?q= (from the assistant's links) opens with that search.
+  const [activeQ, setActiveQ] = useState(() => searchParams.get("q") || "");
+  React.useEffect(() => { setActiveQ(searchParams.get("q") || ""); }, [searchParams]);
+  const runSearch = (text) => {
+    const next = new URLSearchParams(searchParams);
+    if (text) next.set("q", text); else next.delete("q");
+    next.delete("event");
+    setSearchParams(next);
+  };
 
   // Links from alerts (?event=ID) open that event; links from reports (?start=&end=) show that exact window.
   React.useEffect(() => {
@@ -137,6 +146,8 @@ export default function EventsPage() {
           </p>
         )} />
 
+      <SmartSearchBox initial={activeQ} onSearch={runSearch} />
+      {activeQ ? <SearchResults q={activeQ} onOpen={setOpenEvent} onClear={() => runSearch("")} /> : <>
       <div role="group" aria-label="View" className="inline-flex rounded-control border border-slate-200 bg-white p-1 text-xs font-bold">
         {[["list", "List"], ["timeline", "Timeline"]].map(([key, label]) => (
           <button
@@ -241,6 +252,7 @@ export default function EventsPage() {
       ) : (
         <Timeline query={timelineQuery} day={day} onOpen={openById} onWatch={(cam, at) => setFootage({ cam, at })} />
       )}
+      </>}
 
       {footage && <FootagePlayer cam={footage.cam} at={footage.at} onClose={() => setFootage(null)} />}
 
@@ -253,6 +265,76 @@ export default function EventsPage() {
         />
       )}
     </div>
+  );
+}
+
+function SmartSearchBox({ initial, onSearch }) {
+  const [text, setText] = useState(initial);
+  React.useEffect(() => setText(initial), [initial]);
+  return (
+    <form role="search" className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); onSearch(text.trim()); }}>
+      <label htmlFor="smart-search" className="sr-only">Search in plain words</label>
+      <input id="smart-search" type="search" value={text} onChange={(e) => setText(e.target.value)} maxLength={200}
+        placeholder="Search in plain words, e.g. trucks at the gate yesterday evening"
+        className="input min-w-0 flex-1" autoComplete="off" enterKeyHint="search" />
+      <button type="submit" className="btn btn-primary" disabled={!text.trim()}><Search aria-hidden="true" size={16} /> Search</button>
+    </form>
+  );
+}
+
+function SearchResults({ q, onOpen, onClear }) {
+  const qc = useQueryClient();
+  const res = useQuery({ queryKey: ["smartSearch", q], queryFn: () => api.smartSearch(q) });
+  const mark = useMutation({
+    mutationFn: ({ id, relevant }) => api.markSearchResult(q, id, relevant),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["smartSearch", q] }); qc.invalidateQueries({ queryKey: ["searchPrecision"] }); },
+  });
+  const prec = useQuery({ queryKey: ["searchPrecision"], queryFn: api.searchPrecision });
+  if (res.isLoading) return <p className="p-6 text-sm text-ink-muted">Searching…</p>;
+  if (res.isError) return <p role="alert" className="rounded-card border border-danger/30 bg-danger-soft p-4 text-sm text-danger">{res.error.message}</p>;
+  const d = res.data;
+  return (
+    <section aria-label="Search results" className="space-y-4" data-testid="search-results">
+      <div className="card space-y-2 p-4 text-sm">
+        {d.understood.length > 0 && <div className="flex flex-wrap items-center gap-2">
+          <span className="text-ink-muted">Searching for</span>
+          {d.understood.map((c, i) => <span key={i} className="badge badge-info" data-testid="search-chip">{c.label}</span>)}
+        </div>}
+        {d.not_understood.length > 0 && <p className="text-ink-soft" data-testid="search-skipped">
+          Not used (I could not match {d.not_understood.length === 1 ? "this word" : "these words"}): {d.not_understood.map((w) => `“${w}”`).join(", ")}</p>}
+        {d.note && <p className="text-ink-soft">{d.note}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-semibold tabular-nums" data-testid="search-total">{d.total} event{d.total === 1 ? "" : "s"} found
+            {d.total > d.events.length && <span className="font-normal text-ink-muted"> · showing the latest {d.events.length}</span>}</p>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClear}><X aria-hidden="true" size={14} /> Clear search</button>
+        </div>
+        {d.capped && <p className="text-xs text-ink-muted">Only the newest {d.scanned} events in this time were checked. Add a time to search older ones.</p>}
+      </div>
+      {d.events.length > 0 && <>
+        <p className="text-xs text-ink-muted">Mark results right or wrong: your marks measure how well search works for your shop
+          {prec.data?.precision != null && <> (so far <b className="tabular-nums">{Math.round(prec.data.precision * 100)}%</b> right of <span className="tabular-nums">{prec.data.marked}</span> marked)</>}.</p>
+        <ul className="card divide-y divide-line">
+          {d.events.map((e) => (
+            <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm" data-testid="search-result">
+              <button type="button" className="min-h-touch text-left" onClick={() => onOpen(e)}>
+                <span className="font-medium">{e.label}</span>
+                <span className="text-ink-soft"> · {e.camera_name} · <time dateTime={e.occurred_at}>{when(e.occurred_at)}</time></span>
+                {e.plate && <span className="ml-2 font-mono text-xs">{e.meta_json?.plate_display || e.plate}</span>}
+              </button>
+              <div role="group" aria-label={`Was ${e.label} at ${when(e.occurred_at)} a right result?`} className="flex gap-2">
+                {[[true, "Right", Check], [false, "Wrong", X]].map(([val, label, Icon]) => (
+                  <button key={label} type="button" aria-pressed={e.search_mark === val} disabled={mark.isPending}
+                    onClick={() => mark.mutate({ id: e.id, relevant: e.search_mark === val ? null : val })}
+                    className={`btn btn-sm border ${e.search_mark === val ? (val ? "border-ok bg-ok text-white" : "border-danger bg-danger text-white") : "border-line bg-surface text-ink"}`}>
+                    <Icon aria-hidden="true" size={14} /> {label}
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </>}
+    </section>
   );
 }
 

@@ -17,6 +17,7 @@ from typing import Any
 import cv2
 import numpy as np
 
+from edge_core.plate_reader import read_crop
 from service_flow import ServiceFlowAnalyzer
 from zones import crossed_line, is_within_schedule, point_in_polygon
 
@@ -360,6 +361,11 @@ class VehicleGateAnalyzer(BaseAnalyzer):
                     self.vehicle_enter.setdefault((zid, tid), now)
                     dwell = now - self.vehicle_enter[(zid, tid)]
                     if is_new:
+                        meta = {"track_id": tid}
+                        # Only when the shop turned plate reading on and a validated reader is installed.
+                        plate = read_crop(ctx.get("plate_reader"), frame, t.get("bbox"))
+                        if plate:
+                            meta.update(plate)
                         events.append({
                             "event_type": "vehicle_gate_entry",
                             "label": t["label"],
@@ -367,7 +373,7 @@ class VehicleGateAnalyzer(BaseAnalyzer):
                             "severity": "low",
                             "zone_id": zid,
                             "cooldown_key": f"gate_entry:{zid}:{tid}",
-                            "meta": {"track_id": tid},
+                            "meta": meta,
                         })
                     elif dwell >= dwell_thresh:
                         events.append({
@@ -506,6 +512,7 @@ class AnalyzerPipeline:
         exp_set = set(enable_experimental or [])
         self.cooldown_seconds = cooldown_seconds
         self._last_fired: dict[str, float] = {}
+        self.plate_reader = None  # set by the agent only when plate reading is on and a reader is installed
 
         self.analyzers: list[BaseAnalyzer] = [
             ZoneIntrusionAnalyzer(cfg.get("zone_intrusion")),
@@ -536,7 +543,7 @@ class AnalyzerPipeline:
         now: float | None = None,
     ) -> list[dict[str, Any]]:
         ts = float(now if now is not None else time.time())
-        ctx = {"now": ts}
+        ctx = {"now": ts, "plate_reader": self.plate_reader}
         emitted: list[dict[str, Any]] = []
         health_invalid = False
         for analyzer in self.analyzers:

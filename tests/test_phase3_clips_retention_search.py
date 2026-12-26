@@ -96,7 +96,7 @@ def test_20_plain_language_search_questions_against_ground_truth(client):
     seeded = [
         (cam_door["id"], "intrusion", "high", {"zone_name": "Vault", "note": "person entered vault"}),
         (cam_door["id"], "after_hours", "high", {"zone_name": "Lobby", "note": "night entry"}),
-        (cam_gate["id"], "vehicle_gate", "low", {"plate": "TN45AB1234", "dwell_seconds": 180}),
+        (cam_gate["id"], "vehicle_gate_entry", "low", {"plate": "TN45AB1234", "label": "truck"}),
         (cam_cash["id"], "queue_surge", "medium", {"queue_length": 6}),
         (cam_cash["id"], "counter_unstaffed", "medium", {"unstaffed_seconds": 120}),
         (cam_door["id"], "loitering", "medium", {"dwell_seconds": 140}),
@@ -122,8 +122,8 @@ def test_20_plain_language_search_questions_against_ground_truth(client):
     questions = [
         ("Were there any intrusion alerts?", "intrusion"),
         ("Show night entry events", "after_hours"),
-        ("Did any vehicle arrive at the loading gate?", "vehicle_gate"),
-        ("Find car plate TN45AB1234", "vehicle_gate"),
+        ("Did any vehicle arrive at the loading gate?", "vehicle_gate_entry"),
+        ("Find car plate TN45AB1234", "vehicle_gate_entry"),
         ("Was there a long queue at the cashier?", "queue_surge"),
         ("When was the counter unstaffed?", "counter_unstaffed"),
         ("Any loitering near the front door?", "loitering"),
@@ -134,10 +134,10 @@ def test_20_plain_language_search_questions_against_ground_truth(client):
         ("Did anyone cross the line at the door?", "line_cross"),
         ("Is any camera dark or blocked?", "camera_dark_blocked"),
         ("Which camera is blurred?", "camera_blurred"),
-        ("Show events on Loading Gate", "vehicle_gate"),
+        ("Show events on Loading Gate", "vehicle_gate_entry"),
         ("What happened at Cashier Counter?", "queue_surge"),
         ("Find trespass near Lobby", "after_hours"),
-        ("Did any truck stop at the gate?", "vehicle_gate"),
+        ("Did any truck stop at the gate?", "vehicle_gate_entry"),
         ("Was the counter empty?", "counter_unstaffed"),
         ("Show urgent alerts at Front Door", "intrusion"),
     ]

@@ -45,6 +45,7 @@ W = {
                   "productivity score"),
     "accuse": ("stealing", "steal", "stole", "theft", "thief", "thieves", "cheating", "cheated", "fraud", "culprit",
                "pilfer", "திருட", "ஏமாற்", "चोरी", "चोर", "धोखा"),
+    "search": ("find", "search", "look for", "தேடு", "खोजो", "खोजें", "ढूंढो", "ढूँढो"),
     "checks": ("bill check", "gate check", "gate register", "pos check", "pos export", "void", "refund",
                "cash drawer", "drawer", "exception", "mismatch", "பில் சரிபார்", "கேட் பதிவேடு", "बिल जाँच",
                "बिल की जाँच", "गेट रजिस्टर"),
@@ -194,6 +195,12 @@ T = {
         "checks_empty": "There are no bill or gate checks yet. Import a POS export or the gate register on the "
                         "Bill & gate checks page.",
         "checks_denied": "Only the owner or a manager can see bill and gate checks.",
+        "search_found": "{n} {event_w} matched ({filters}). Latest: {items}. Open the search results to see all.",
+        "search_none": "No events matched ({filters}).",
+        "search_unclear": "I could not turn that into a search. Try a camera name, a time (yesterday evening) or "
+                          "what happened (vehicle, queue, counter empty).",
+        "search_skipped": " I could not use: {words}.",
+        "search_denied": "Searching by number plate is for the owner or a manager.",
         "cams_all_ok": "{total} of {total} cameras are online, and the picture check found no problems.",
         "cams_summary": "{online} of {total} cameras are online.",
         "cams_offline": "Offline: {items}.",
@@ -303,6 +310,13 @@ T = {
         "checks_empty": "இன்னும் பில் / கேட் சரிபார்ப்பு இல்லை. Bill & gate checks பக்கத்தில் POS கோப்பு அல்லது கேட் "
                         "பதிவேட்டை ஏற்றவும்.",
         "checks_denied": "பில் / கேட் சரிபார்ப்புகளை உரிமையாளர் அல்லது மேலாளர் மட்டுமே பார்க்க முடியும்.",
+        "search_found": "{n} நிகழ்வுகள் பொருந்தின ({filters}). சமீபத்தியவை: {items}. எல்லாவற்றையும் பார்க்க தேடல் "
+                        "முடிவுகளைத் திறக்கவும்.",
+        "search_none": "எந்த நிகழ்வும் பொருந்தவில்லை ({filters}).",
+        "search_unclear": "இதைத் தேடலாக மாற்ற முடியவில்லை. கேமரா பெயர், நேரம் (நேற்று மாலை) அல்லது என்ன நடந்தது "
+                          "(வாகனம், வரிசை) என்று எழுதுங்கள்.",
+        "search_skipped": " பயன்படுத்த முடியாத சொற்கள்: {words}.",
+        "search_denied": "நம்பர் பிளேட் மூலம் தேட உரிமையாளர் அல்லது மேலாளருக்கு மட்டுமே அனுமதி.",
         "cams_all_ok": "{total} கேமராக்களில் {total} இயங்குகின்றன, படச் சோதனையில் பிரச்சனை இல்லை.",
         "cams_summary": "{total} கேமராக்களில் {online} இயங்குகின்றன.",
         "cams_offline": "இயங்காதவை: {items}.",
@@ -409,6 +423,11 @@ T = {
         "checks_empty": "अभी कोई बिल या गेट जाँच नहीं है। Bill & gate checks पेज पर POS फ़ाइल या गेट रजिस्टर "
                         "डालें।",
         "checks_denied": "बिल और गेट जाँच सिर्फ़ मालिक या मैनेजर देख सकते हैं।",
+        "search_found": "{n} इवेंट मिले ({filters})। सबसे नए: {items}। सब देखने के लिए खोज के नतीजे खोलें।",
+        "search_none": "कोई इवेंट नहीं मिला ({filters})।",
+        "search_unclear": "इसे खोज में नहीं बदल सका। कैमरे का नाम, समय (कल शाम) या क्या हुआ (गाड़ी, कतार) लिखें।",
+        "search_skipped": " ये शब्द इस्तेमाल नहीं कर सका: {words}।",
+        "search_denied": "नंबर प्लेट से खोज सिर्फ़ मालिक या मैनेजर कर सकते हैं।",
         "cams_all_ok": "{total} में से {total} कैमरे चालू हैं, तस्वीर जाँच में कोई दिक्कत नहीं।",
         "cams_summary": "{total} में से {online} कैमरे चालू हैं।",
         "cams_offline": "बंद: {items}।",
@@ -701,6 +720,25 @@ def _checks(turn: Turn) -> dict[str, Any]:
     return turn.done(turn.t("checks").format(n=n, items=items, **words), "checks", src)
 
 
+def _search(turn: Turn, question: str) -> dict[str, Any]:
+    """Plain-language search: say which filters were used and which words were not, then the latest matches."""
+    words = re.sub(r"^\s*(please\s+)?(find|search( for)?|look for|தேடு|खोजो|खोजें|ढूंढो|ढूँढो)\s*", "",
+                   question.strip(), flags=re.I) or question
+    res = turn.tool("search_events", query=words)
+    if res.get("error") == "not_allowed":
+        return turn.done(turn.t("search_denied"), "search")
+    skipped = turn.t("search_skipped").format(words=", ".join(res["not_understood"])) if res["not_understood"] else ""
+    if not res["understood"]:
+        return turn.done(turn.t("search_unclear") + skipped, "search")
+    filters = "; ".join(res["understood"])
+    if not res["total"]:
+        return turn.done(turn.t("search_none").format(filters=filters) + skipped, "search", res["sources"][:1])
+    items = "; ".join(f"{turn.what(e)}, {e['camera']}, {e['day']} {e['time']}" for e in res["events"][:3])
+    n = res["total"]
+    return turn.done(turn.t("search_found").format(n=n, event_w="event" if n == 1 else "events", filters=filters,
+                                                   items=items) + skipped, "search", res["sources"])
+
+
 def _channels(turn: Turn, q: str) -> dict[str, Any]:
     t = turn.t
     if _has(q, "whatsapp", "வாட்ஸ்அப்", "व्हाट्सएप"):
@@ -882,6 +920,8 @@ def answer(ctx: Ctx, question: str, page: Optional[dict[str, Any]] = None, lang_
             return _event(turn, page["event_id"])
         return turn.refuse("needs_event")
 
+    if re.match(r"^(please )?(find|search|look for)\b", qs) or qs.startswith(("தேடு", "खोजो", "खोजें", "ढूंढो", "ढूँढो")):
+        return _search(turn, question)
     if _has(q, *W["add_camera"]) or (_has(q, "how") and _has(q, *W["camera"]) and _has(q, "add", "connect")):
         return turn.done(turn.t("add_camera"), "add_camera", [{"label": "Add camera", "href": "/cameras/new"}])
     if _has(q, *W["next"]):
