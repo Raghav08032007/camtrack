@@ -8,6 +8,9 @@ from typing import Any, Optional
 from flask import Blueprint, Response, current_app, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 
+from backend.app import csv_safe
+from backend.app.validation import id_arg, int_arg
+from backend.app.validation import parse_id
 from backend.app.extensions import db
 from backend.app.frames import frame_from_request
 from backend.app.models import AuditLog, Camera, CustomRule, Event, Organization, PosException, SpotCheck
@@ -287,7 +290,8 @@ def multi_level_summary():
         writer = csv.writer(buf)
         writer.writerow(["Event ID", "Camera", "Type", "Severity", "Occurred At", "Feedback"])
         for e in cur_events:
-            writer.writerow([e.id, e.camera.name if e.camera else e.camera_id, e.type, e.severity, e.occurred_at.isoformat(), e.feedback or ""])
+            writer.writerow(csv_safe.row([e.id, e.camera.name if e.camera else e.camera_id, e.type, e.severity,
+                                          e.occurred_at.isoformat(), e.feedback or ""]))
         return Response(
             buf.getvalue(),
             mimetype="text/csv",
@@ -397,8 +401,8 @@ def footfall_forecast():
     Query params: site_id=<int>, days=7 (default)
     """
     org_id = int(get_jwt()["org_id"])
-    site_id = request.args.get("site_id", type=int)
-    days = min(int(request.args.get("days", 7)), 30)
+    site_id = id_arg("site_id")
+    days = int_arg("days", 7, 1, 30)
 
     # Gather historical daily event counts (last 90 days)
     since = _utcnow() - timedelta(days=90)
@@ -501,7 +505,7 @@ def baseline_anomaly_report():
     cam_id = None
     if raw_cam is not None and raw_cam != "":
         try:
-            cam_id = int(raw_cam)
+            cam_id = parse_id(raw_cam)
         except (TypeError, ValueError):
             return jsonify({"error": "Valid camera_id required"}), 400
         Camera.query.filter_by(id=cam_id, organization_id=org_id).first_or_404()
@@ -714,8 +718,8 @@ def semantic_event_search():
 def anonymized_visitor_paths():
     """Return anonymized cross-camera visitor paths and top transitions for a site."""
     org_id = int(get_jwt()["org_id"])
-    site_id = request.args.get("site_id", type=int)
-    hours = min(168, max(1, int(request.args.get("hours", 24))))
+    site_id = id_arg("site_id")
+    hours = int_arg("hours", 24, 1, 168)
     since = _utcnow() - timedelta(hours=hours)
 
     q = (

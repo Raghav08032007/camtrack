@@ -19,16 +19,15 @@ To enable it in production or staging:
    WHATSAPP_PHONE_ID=<your-phone-number-id>
    WHATSAPP_TOKEN=<your-meta-bearer-token>
    ```
-3. Utility templates can then be dispatched via `POST /api/integrations/whatsapp-send`.
+3. The send endpoint (`POST /api/integrations/whatsapp-send`) is also marked DISABLED in `features.yaml` (`whatsapp_cloud_api`), so it answers 404 until that entry is changed after a real test with a verified Meta account. Alerts go out by Telegram, email and phone notifications meanwhile.
 
-## 4. Razorpay Subscriptions & Sandbox Webhooks
-1. Create Razorpay Test/Sandbox API keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`) and a Webhook Secret (`RAZORPAY_WEBHOOK_SECRET`) in the Razorpay Dashboard.
-2. Set in `.env`:
-   ```env
-   RAZORPAY_KEY_ID=rzp_test_...
-   RAZORPAY_KEY_SECRET=...
-   RAZORPAY_WEBHOOK_SECRET=...
-   ```
-3. Configure Razorpay to send `subscription.activated`, `subscription.charged`, `payment.captured`, `subscription.cancelled`, and `subscription.halted` events to:
-   `POST /api/billing/razorpay/webhook`
-4. Every webhook is verified via constant-time `HMAC-SHA256` against `X-Razorpay-Signature`, updates `Organization.subscription_tier`, and logs a `RAZORPAY_WEBHOOK` entry in `AuditLog`.
+## 4. Razorpay Subscriptions (billing per camera)
+Billing is set up in `.env` by the owner; the full steps are in [BILLING.md](BILLING.md). In short:
+1. In the Razorpay Dashboard (test mode works before business KYC), create test API keys, one plan per price, and a
+   webhook secret. Put them in `.env` yourself: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`,
+   and `BILLING_PLANS` (the plans and their per-camera prices). No prices are written in CamTrack.
+2. Point the Razorpay webhook at `POST /api/billing/razorpay/webhook` (a public https address; Razorpay does not call
+   localhost) for the `subscription.*` events.
+3. Run `python scripts/razorpay_test_mode_check.py` to check the keys and plans against Razorpay test mode.
+4. Each webhook is checked against `X-Razorpay-Signature`, applied once per event id, matched to the shop by its
+   stored subscription id, and audit-logged. Camera limits apply only with `BILLING_ENFORCE=true`.

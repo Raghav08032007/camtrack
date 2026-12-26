@@ -101,6 +101,7 @@ def test_live_sample_mjpeg_stream():
     with tempfile.TemporaryDirectory() as tmp_dir:
         app = create_app({
             "TESTING": True,
+            "ALLOW_LOOPBACK_CAMERAS": True,  # the sample stream is served on 127.0.0.1
             "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
             "FERNET_KEY": key,
             "JWT_SECRET_KEY": "test-jwt-secret-key-at-least-32-bytes",

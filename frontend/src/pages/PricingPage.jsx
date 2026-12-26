@@ -2,59 +2,45 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api.js";
+import { EmptyState, ErrorState, PageHeader, Skeleton } from "../components/ui.jsx";
+
+// Phase 12: prices come from the owner's Razorpay plans (BILLING_PLANS on the server). Nothing is written here,
+// so this page can never show a price or a feature CamTrack does not have.
+const PERIOD = { daily: "day", weekly: "week", monthly: "month", yearly: "year" };
 
 export default function PricingPage() {
-  const { data, isLoading } = useQuery({ queryKey: ["publicPricing"], queryFn: api.publicPricing });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["publicPricing"], queryFn: api.publicPricing });
   const plans = data?.plans || [];
 
   return (
-    <div className="space-y-8">
-      <div className="text-center">
-        <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
-          Transparent SMB Pricing · Zero Hardware Lock-In
-        </span>
-        <h2 className="mt-3 text-3xl font-bold text-slate-900">
-          Turn Any Existing CCTV Camera Into a Daily Profit &amp; Safety Report
-        </h2>
-        <p className="mt-2 text-sm text-slate-600">
-          Public flat pricing per camera per month. No quote-only gates. Cancel anytime.
-        </p>
-      </div>
-
+    <div className="space-y-6">
+      <PageHeader title="Pricing" subtitle="Priced per camera. CamTrack works with the cameras you already have." />
       {isLoading ? (
-        <div className="p-10 text-center text-slate-600">Loading plans...</div>
+        <div className="grid gap-4 sm:grid-cols-2"><Skeleton className="h-40 w-full" /><Skeleton className="h-40 w-full" /></div>
+      ) : isError ? (
+        <ErrorState onRetry={refetch} />
+      ) : !data?.prices_set ? (
+        <EmptyState title="Prices not set yet" action={<Link to="/register" className="btn btn-primary">Create an account</Link>}>
+          Ask CamTrack for a quote.
+        </EmptyState>
       ) : (
-        <div className="grid gap-6 md:grid-cols-3">
-          {plans.map((p, idx) => (
-            <div
-              key={p.id}
-              className={`flex flex-col justify-between rounded-card border p-6 ${
-                idx === 1 ? "border-indigo-400 ring-2 ring-indigo-500/20" : "border-slate-200"
-              }`}
-            >
+        <div className="grid gap-4 sm:grid-cols-2" data-testid="pricing-plans">
+          {plans.map((p) => (
+            <div key={p.key} className="card flex flex-col justify-between gap-4 p-5" data-testid="pricing-plan">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">{p.name}</h3>
-                <p className="mt-2 text-4xl font-bold text-indigo-600">
-                  ₹{p.price_per_camera_month}
-                  <span className="text-xs font-semibold text-slate-600"> / cam / month</span>
+                <h2 className="text-lg font-semibold text-slate-900">{p.name}</h2>
+                <p className="mt-2 text-3xl font-bold tabular-nums text-slate-900">
+                  ₹{p.inr_per_camera.toLocaleString("en-IN")}
+                  <span className="text-sm font-medium text-slate-600"> per camera per {PERIOD[p.period] || p.period}</span>
                 </p>
-                <ul className="mt-5 space-y-2.5 text-xs font-semibold text-slate-700">
-                  {p.features.map((f, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <span className="text-emerald-700">✓</span>
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
+                {p.notes && <p className="mt-2 text-sm text-slate-700">{p.notes}</p>}
               </div>
-              <Link
-                to="/register"
-                className="mt-6 block rounded-control bg-indigo-600 py-2.5 text-center text-xs font-bold text-white shadow-md"
-              >
-                Start Free Trial
-              </Link>
+              <Link to="/register" className="btn btn-primary self-start">Create an account</Link>
             </div>
           ))}
+          {data.test_mode && (
+            <p className="text-sm text-slate-600 sm:col-span-2">Test mode: no real money is charged.</p>
+          )}
         </div>
       )}
     </div>

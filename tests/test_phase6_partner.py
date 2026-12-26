@@ -40,4 +40,4 @@ def test_phase6_installer_qr_whatsapp_pricing_and_isolation(client):
     # 3. Public Pricing (no auth required)
     pr = client.get("/api/public/pricing")
     assert pr.status_code == 200
-    assert len(pr.get_json()["plans"]) == 3
+    assert pr.get_json()["prices_set"] is False and pr.get_json()["plans"] == []  # Phase 12: no prices in code

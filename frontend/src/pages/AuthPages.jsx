@@ -34,18 +34,28 @@ export function LoginPage({ onAuth }) {
   const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
+  const [mfaToken, setMfaToken] = useState(""); // Phase 12: password accepted, waiting for the authenticator code
+  const [code, setCode] = useState("");
 
   async function handleSubmit(e) {
     e.preventDefault();
     setErr("");
     setLoading(true);
     try {
-      const res = await api.login({ email, password });
+      const res = mfaToken
+        ? await api.mfaVerify({ mfa_token: mfaToken, otp_code: code.trim() })
+        : await api.login({ email, password });
+      if (res.mfa_required) {
+        setMfaToken(res.mfa_token);
+        setPassword("");
+        return;
+      }
       setTokens(res.access_token, res.refresh_token);
       if (onAuth) onAuth(res.user);
       nav("/");
     } catch (e2) {
       setErr(e2.message);
+      if (["MFA_TOO_MANY", "MFA_TOKEN_INVALID"].includes(e2.reasonCode)) { setMfaToken(""); setCode(""); }
     } finally {
       setLoading(false);
     }
@@ -73,10 +83,18 @@ export function LoginPage({ onAuth }) {
           <h2 id="login-h" className="text-2xl font-bold">{t("auth.signIn")}</h2>
           <p className="mt-1 text-sm text-ink-muted">{t("auth.signInHelp")}</p>
         </div>
-        <Field id="login-email" name="email" spellCheck={false} label={t("auth.email")} type="email" autoComplete="email" value={email}
-          onChange={(e) => setEmail(e.target.value)} required />
-        <Field id="login-password" name="password" label={t("auth.password")} type="password" autoComplete="current-password" value={password}
-          onChange={(e) => setPassword(e.target.value)} required />
+        {mfaToken ? (
+          <Field id="login-otp" name="otp" label={t("auth.mfaCode")} hint={t("auth.mfaHelp")} inputMode="numeric"
+            autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} autoFocus
+            onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ""))} required />
+        ) : (
+          <>
+            <Field id="login-email" name="email" spellCheck={false} label={t("auth.email")} type="email" autoComplete="email" value={email}
+              onChange={(e) => setEmail(e.target.value)} required />
+            <Field id="login-password" name="password" label={t("auth.password")} type="password" autoComplete="current-password" value={password}
+              onChange={(e) => setPassword(e.target.value)} required />
+          </>
+        )}
         {import.meta.env.DEV && (
           <p className="rounded-control bg-canvas px-3 py-2 text-sm text-ink-soft">
             Local development only: run <code className="font-semibold">python -m backend.seed</code> to create a demo login.
@@ -84,8 +102,13 @@ export function LoginPage({ onAuth }) {
         )}
         <FormError>{err}</FormError>
         <button type="submit" disabled={loading} className="btn btn-primary w-full">
-          {loading ? t("auth.signingIn") : t("auth.signIn")}
+          {loading ? t("auth.signingIn") : mfaToken ? t("auth.mfaVerify") : t("auth.signIn")}
         </button>
+        {mfaToken && (
+          <button type="button" className="btn btn-ghost w-full" onClick={() => { setMfaToken(""); setCode(""); setErr(""); }}>
+            {t("auth.mfaBack")}
+          </button>
+        )}
         <p className="text-center text-sm text-ink-muted">
           {t("auth.newShop")} <Link to="/register" className="font-semibold text-brand hover:underline">{t("auth.register")}</Link>
           {" · "}

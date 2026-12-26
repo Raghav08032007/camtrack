@@ -289,3 +289,51 @@
   steady running). systemd and real box hardware are not tested yet; the hardware choice and budget are the owner's.
 - **Left out of Phase 11:** the floor plan (in the old roadmap, not in the MASTER_PLAN row), branch limits on API keys,
   write endpoints, Tamil and Hindi text for the new screens (English shows instead), and native push on real phones.
+
+## 20. Phase 12 decisions (2026-12-26)
+
+- **One role policy, closed by default.** `backend/app/roles.py` ranks installer < manager < owner and names, per
+  endpoint and method, which rank it needs. It runs before every request, reads the role from the database (not the
+  token), and checks the token's shop is the login's shop, so a demoted or removed login loses access on its next
+  request. A test checks every name in the policy exists, because a misspelt name fails closed silently.
+- **The server never opens a camera address it has not checked.** `backend/app/netsafety.py` blocks loopback, link-local
+  and cloud metadata addresses always, and private and CGNAT ranges unless `ALLOW_PRIVATE_RTSP_IPS` (the shop-PC
+  setting). Names are resolved and every address is checked; the connection then goes to the checked address (DNS
+  rebinding). On the server, http cameras are read directly (one image or the first MJPEG frame) without redirects;
+  the FFmpeg fallback was removed there because FFmpeg follows redirects and playlists. The security suite found this
+  hole (a redirect to a loopback address was followed). The shop-PC agent keeps the FFmpeg fallback. Network
+  discovery (ONVIF) runs only on the shop PC.
+- **Two-step sign-in is real now.** Before Phase 12 the code check could be skipped and a code could be reused.
+  Now: password first gives a 5-minute one-use token that can only be swapped for a session with a correct code; a
+  code works once (the last used time step is stored); 5 wrong codes and the attempt ends; secrets are stored
+  encrypted and rotated with the key. Setup shows a QR code drawn on the server (no third-party QR service).
+- **Sign-in lockout per email.** 10 wrong passwords in 15 minutes lock that email for the rest of the window
+  (`LOGIN_MAX_FAILS`, `LOGIN_FAIL_WINDOW_S`). Unknown emails are checked against a dummy hash, so they take about as long as known ones, so the
+  answer time does not show which emails have accounts. Counted in the server process (section 11).
+- **Bad input answers 400, never 500.** The injection sweep found 14 endpoints that crashed on a huge, negative or
+  non-number query value. `validation.int_arg`, `id_arg` and `parse_id` now bound every number read from a request.
+- **Spreadsheet formulas are neutralised in CSV downloads.** Text starting with = + - @ tab or carriage return gets a
+  leading `'` (`csv_safe.py`), so a camera or zone name cannot run as a formula when the owner opens the file.
+- **Emergency links last at most 4 hours.** A missing duration means 30 minutes; 0 or anything over 240 minutes is
+  refused instead of silently changed. Each link is audit-logged.
+- **Billing is Razorpay Subscriptions, priced by the owner.** The invented tiers (`edge_core/plans.py`) and one-off
+  orders were removed. Plans and per-camera prices come from `BILLING_PLANS` in `.env`; with none set, the pricing page
+  says "Prices not set yet". A subscription is made on Razorpay with quantity = cameras; Checkout's signature is
+  checked against the stored subscription id; webhooks are signature-checked, applied once per event id (also a unique
+  index), matched by subscription id (never by a shop id inside the payload), ignore older events than the last one
+  applied, and never move a finished subscription back. Camera limits apply only with `BILLING_ENFORCE=true`, so
+  nobody is locked out before prices exist. Tested against a local stand-in for Razorpay's API; not yet run against
+  Razorpay test mode (needs the owner's test keys).
+- **Privacy tools act on the server's copy and say so.** Retention deletes old photos and clips hourly; deleting
+  footage for a time window keeps the alert rows so counts stay right; the data copy is one JSON file without
+  passwords, keys, hashes or tokens; closing the account needs the password and the exact shop name, deletes every row
+  and stored file of the shop, and every session stops at once. Recordings on the shop PC are not reachable from the
+  server and the screens say so.
+- **Clips leave the shop PC face-blurred by default, and never unblurred by mistake.** The agent decodes, blurs every
+  frame and re-encodes each clip before sending; if blurring fails the clip is not sent (`BLUR_FAILED`). The signage
+  text promises blur only when blur is on, and calls it best effort, because accuracy on real faces is not measured.
+- **The privacy text is a draft.** India's DPDP Act was not checked against official text (the official sites refused
+  automated reading); docs/PRIVACY.md and the signage say only what CamTrack does and are marked for legal review.
+- **WhatsApp stays off** (`whatsapp_cloud_api` DISABLED) until a real test with a verified Meta business account.
+- **Left out of Phase 12:** SSO (OIDC); a shared rate limit across several server processes; backups and a tested
+  restore; an OWASP ASVS L1 checklist; recovery codes for two-step sign-in.

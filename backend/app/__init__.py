@@ -118,12 +118,27 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(vehicles_bp)
     from backend.app.branches import branches_bp, guard_request
     app.register_blueprint(branches_bp)
+    from backend.app.privacy import privacy_bp
+    app.register_blueprint(privacy_bp)
+    from backend.app.billing import subscriptions_bp
+    app.register_blueprint(subscriptions_bp)  # Phase 12: Razorpay Subscriptions (replaces the one-off order route)
+    from backend.app import netsafety
+
+    netsafety.install(app)  # Phase 12: every camera address the server opens is checked first (SSRF)
+    from backend.app.roles import guard_request as role_guard
+
+    app.before_request(role_guard)  # Phase 12: one role policy for every endpoint, closed by default
     app.before_request(guard_request)  # Phase 11: branch-limited logins reach only branch-scoped endpoints
     from backend.app.public_api import integrations_bp, v1_bp
     app.register_blueprint(v1_bp)
     app.register_blueprint(integrations_bp)
 
-    from backend.app.validation import MissingInput
+    from backend.app.validation import BadInput, MissingInput
+
+    @app.errorhandler(BadInput)
+    def _bad_input(err: BadInput):
+        from flask import jsonify
+        return jsonify({"error": err.message, "reason_code": "INVALID_INPUT", "field": err.field}), 400
 
     @app.errorhandler(MissingInput)
     def _missing_input(err: MissingInput):
@@ -236,6 +251,9 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             id="scheduled_reports",
             replace_existing=True,
         )
+        from backend.app import privacy
+
+        privacy.schedule(bg_scheduler, app)  # Phase 12: footage past the shop's retention is deleted every hour
         bg_scheduler.start()
         if app.config.get("ENABLE_ALERT_WORKER", True):
             from backend.app.alerts import start_worker

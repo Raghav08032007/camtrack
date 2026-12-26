@@ -73,10 +73,12 @@ def test_razorpay_webhook_hmac_verification_and_tier_sync(client, monkeypatch):
     )
     assert r401.status_code == 401
 
-    # Valid subscription.activated -> upgrades org to chain
+    # Phase 12: a correctly signed event naming this shop in its notes changes nothing unless the subscription id is
+    # one CamTrack created for the shop (tests/test_phase12_billing.py covers the real flow)
     act_body = json.dumps({
         "event": "subscription.activated",
-        "payload": {"subscription": {"entity": {"notes": {"organization_id": org_id, "plan_id": "chain"}}}},
+        "payload": {"subscription": {"entity": {"id": "sub_not_ours", "status": "active",
+                                                "notes": {"organization_id": org_id, "plan_id": "chain"}}}},
     }).encode("utf-8")
     r_act = client.post(
         "/api/billing/razorpay/webhook",
@@ -84,25 +86,8 @@ def test_razorpay_webhook_hmac_verification_and_tier_sync(client, monkeypatch):
         content_type="application/json",
         headers={"X-Razorpay-Signature": sign(act_body)},
     )
-    assert r_act.status_code == 200
-    assert r_act.get_json()["subscription_tier"] == "chain"
-
-    # Verify via /api/integrations/status
-    assert client.get("/api/integrations/status", headers=h).get_json()["razorpay"]["subscription_tier"] == "chain"
-
-    # Valid subscription.cancelled -> downgrades org to free
-    can_body = json.dumps({
-        "event": "subscription.cancelled",
-        "payload": {"subscription": {"entity": {"notes": {"organization_id": org_id}}}},
-    }).encode("utf-8")
-    r_can = client.post(
-        "/api/billing/razorpay/webhook",
-        data=can_body,
-        content_type="application/json",
-        headers={"X-Razorpay-Signature": sign(can_body)},
-    )
-    assert r_can.status_code == 200
-    assert r_can.get_json()["subscription_tier"] == "free"
+    assert r_act.status_code == 200 and r_act.get_json()["ignored"] == "unknown subscription"
+    assert client.get("/api/integrations/status", headers=h).get_json()["razorpay"]["subscription_status"] is None
 
 
 def test_web_push_subscribe_unsubscribe_and_telegram_test_guard(client):

@@ -7,6 +7,7 @@
 //  4. axe-core finds no serious or critical violations with a draft card open, at phone and desktop size.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settle } from "./settle.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -162,6 +163,7 @@ test("draft card has no serious accessibility violations at phone and desktop si
     await page.goto("/");
     const panel = await ask(page, "Tell me if anyone goes into the godown (camera: Back store)");
     await expect(panel.getByTestId("zone-sketch")).toBeVisible();
+    await settle(page);
     const res = await new AxeBuilder({ page }).include("[data-testid=assistant-panel]").analyze();
     const bad = res.violations.filter((v) => ["serious", "critical"].includes(v.impact));
     runs.push({ viewport: vp, violations: bad.map((v) => v.id) });

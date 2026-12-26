@@ -68,8 +68,11 @@ class User(db.Model):
     name = db.Column(db.String(120), nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(24), nullable=False, default="owner")  # owner | manager | installer
-    mfa_secret = db.Column(db.String(64), nullable=True)   # TOTP secret (None = MFA disabled)
+    # Phase 12: the TOTP secret is stored Fernet-encrypted (see mfa_routes.secret_of); older plain values are
+    # encrypted on next use. mfa_last_step is the last code's 30-second step, so a code cannot be used twice.
+    mfa_secret = db.Column(db.String(255), nullable=True)
     mfa_enabled = db.Column(db.Boolean, nullable=False, default=False)
+    mfa_last_step = db.Column(db.BigInteger, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     # Phase 11: branches this login may see. None = every branch (the owner always sees every branch).
     site_ids = db.Column(db.JSON, nullable=True)
@@ -88,6 +91,7 @@ class User(db.Model):
             "name": self.name,
             "role": self.role,
             "site_ids": self.branch_ids(),
+            "mfa_enabled": bool(self.mfa_enabled),
             "created_at": self.created_at.isoformat() + "Z",
         }
 
@@ -969,3 +973,50 @@ class WebhookDelivery(db.Model):
                 "status": self.status, "attempts": self.attempts, "last_status_code": self.last_status_code,
                 "last_error": self.last_error, "next_attempt_at": iso(self.next_attempt_at),
                 "delivered_at": iso(self.delivered_at), "created_at": iso(self.created_at)}
+
+
+class Subscription(db.Model):
+    """Phase 12: the shop's Razorpay subscription. Razorpay is the source of truth; this row mirrors it from
+    webhooks, keyed by OUR stored subscription id (never by ids or notes a request supplies)."""
+
+    __tablename__ = "subscriptions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    razorpay_subscription_id = db.Column(db.String(64), nullable=False, unique=True)
+    plan_key = db.Column(db.String(48), nullable=False)
+    razorpay_plan_id = db.Column(db.String(64), nullable=False)
+    quantity = db.Column(db.Integer, nullable=False, default=1)  # cameras paid for
+    status = db.Column(db.String(24), nullable=False, default="created")
+    current_start = db.Column(db.DateTime, nullable=True)
+    current_end = db.Column(db.DateTime, nullable=True)
+    short_url = db.Column(db.String(255), nullable=True)
+    last_event_at = db.Column(db.BigInteger, nullable=True)  # Razorpay's created_at of the newest event applied
+    created_by_user_id = db.Column(db.Integer, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+    def to_dict(self) -> dict[str, Any]:
+        iso = lambda d: d.isoformat() + "Z" if d else None  # noqa: E731
+        return {"id": self.id, "razorpay_subscription_id": self.razorpay_subscription_id, "plan_key": self.plan_key,
+                "quantity": self.quantity, "status": self.status, "current_start": iso(self.current_start),
+                "current_end": iso(self.current_end), "short_url": self.short_url,
+                "created_at": iso(self.created_at), "updated_at": iso(self.updated_at)}
+
+
+class BillingEvent(db.Model):
+    """Phase 12: each Razorpay webhook applied once (x-razorpay-event-id), so retries and duplicates change nothing."""
+
+    __tablename__ = "billing_events"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    razorpay_event_id = db.Column(db.String(64), nullable=False, unique=True)
+    event = db.Column(db.String(48), nullable=False)
+    razorpay_subscription_id = db.Column(db.String(64), nullable=True)
+    applied = db.Column(db.Boolean, nullable=False, default=True)  # false: older than what is already applied
+    received_at = db.Column(db.DateTime, nullable=False, default=utcnow)

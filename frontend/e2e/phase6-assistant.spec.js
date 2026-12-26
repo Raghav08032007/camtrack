@@ -8,6 +8,7 @@
 //     axe-core finds no serious or critical violations with the panel open, at phone and desktop size.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settle } from "./settle.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -126,6 +127,7 @@ test("panel is keyboard-safe and has no serious accessibility violations at phon
       expect(await page.evaluate(() => !!document.activeElement?.closest("[data-testid=assistant-panel]"))).toBe(true);
     }
     await page.waitForTimeout(400);
+    await settle(page);
     const res = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     const bad = res.violations.filter((v) => ["serious", "critical"].includes(v.impact));
     runs.push({ viewport: `${vp.width}x${vp.height}`, violations: res.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length })) });

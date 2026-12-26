@@ -1,0 +1,108 @@
+"""Phase 12: one role policy for every endpoint, checked before the endpoint runs, closed by default.
+
+Roles, lowest first: installer (sets up cameras), manager (runs the shop day to day), owner (the account).
+
+- Anything that changes something needs a manager or the owner, unless it is listed in ``INSTALLER_WRITE``.
+- ``OWNER_WRITE`` lists what only the owner may change: deleting branches, cameras or shop PCs, agent keys, team and
+  branch access, API keys and webhooks, billing, retention, cloud AI and plate switches.
+- Reading is open to every role within the shop, except ``READ_MANAGER`` (who gets alerts and where, the team, the
+  audit log, staff records, cases) and ``READ_OWNER``.
+
+The role is read from the database on every request, not from the login token, so a role change or a removed
+account applies at once. Endpoints that do not use a login (edge agents, the public API, signed webhooks) are left
+to their own checks. A test sweeps every endpoint against this policy (``tests/test_phase12_security.py``).
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+from flask import jsonify, request
+from flask_jwt_extended import get_jwt, get_jwt_identity, verify_jwt_in_request
+
+from backend.app.extensions import db
+from backend.app.models import User
+
+RANK = {"installer": 1, "manager": 2, "owner": 3}
+WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+INSTALLER_WRITE = frozenset({
+    "auth.login", "auth.refresh", "auth.register",
+    "mfa.setup", "mfa.enable", "mfa.disable", "mfa.verify",
+    "api.create_camera", "api.test_camera", "api.test_raw_rtsp_url", "api.scan_camera_qr", "api.build_preset_rtsp_url",
+    "api.import_nvr_channels", "api.create_zone", "api.delete_zone", "api.issue_site_pairing_code",
+    "verticals.onvif_discover", "onboarding.add_camera_from_probe", "onboarding.create_command",
+    "onboarding.send_test_alert", "live_view.live_start", "reports.camera_placement_coach",
+    "assistant.post_chat",
+})
+
+OWNER_WRITE = frozenset({
+    "api.delete_site", "api.delete_camera", "api.create_edge_agent", "api.delete_edge_agent", "api.set_cloud_ai_opt_in",
+    "enterprise.set_org_user_branches",
+    "integrations.integrations_create_key", "integrations.integrations_revoke_key",
+    "integrations.integrations_create_webhook", "integrations.integrations_delete_webhook",
+    "integrations.integrations_test_webhook",
+    "billing.send_whatsapp_template", "subscriptions.subscribe", "subscriptions.verify_payment", "subscriptions.cancel",
+    "clearcam.cc_set_retention", "vehicles.vehicle_settings", "partner.create_installer_qr",
+    "privacy.delete_footage_route", "privacy.close_account_route",
+})
+
+READ_MANAGER = frozenset({
+    "api.list_edge_agents", "api.get_alert_settings", "api.list_audit_logs", "ops.list_staff_roster",
+    "ops.staff_shift_summary", "partner.list_installer_tokens", "billing.integrations_status",
+    "enterprise.security_status", "enterprise.list_org_users", "enterprise.list_cases",
+    "enterprise.case_investigation_summary", "alerts.list_deliveries", "alerts.list_channels", "accuracy.delivery",
+    "advisor.get_profile", "privacy.summary",
+})
+
+READ_OWNER = frozenset({"integrations.integrations_overview", "privacy.export_data", "subscriptions.get_subscription"})
+
+WORDS = {2: "a manager or the owner", 3: "the owner"}
+
+
+def needed_rank(endpoint: str, method: str) -> int:
+    if method in WRITE_METHODS:
+        if endpoint in OWNER_WRITE:
+            return 3
+        return 1 if endpoint in INSTALLER_WRITE else 2
+    if endpoint in READ_OWNER:
+        return 3
+    return 2 if endpoint in READ_MANAGER else 1
+
+
+def current_role() -> Optional[str]:
+    """The signed-in user's role from the database (cached for this request), or None."""
+    key = "camtrack.role"
+    if key not in request.environ:
+        user = None
+        try:
+            user = db.session.get(User, int(get_jwt_identity()))
+        except (TypeError, ValueError, RuntimeError):
+            user = None
+        if user is not None and str(get_jwt().get("org_id")) != str(user.organization_id):
+            user = None  # a token for one shop never acts in another
+        request.environ[key] = user.role if user is not None else None
+    return request.environ[key]
+
+
+def guard_request():
+    """before_request: refuse anything above the signed-in user's role."""
+    if not request.path.startswith("/api/") or request.method == "OPTIONS" or request.endpoint is None:
+        return None
+    try:
+        verify_jwt_in_request(optional=True)
+        identity = get_jwt_identity()
+    except Exception:
+        return None  # bad or expired token: the endpoint's own @jwt_required answers it
+    if identity is None:
+        return None  # not a login request (edge agent, public API key, signed webhook, public page)
+    if get_jwt().get("mfa_pending"):
+        return jsonify({"error": "Finish signing in with your authenticator code first.", "reason_code": "MFA_REQUIRED"}), 401
+    role = current_role()
+    if role is None:
+        return jsonify({"error": "This account no longer exists. Sign in again.", "reason_code": "NO_ACCOUNT"}), 401
+    have = RANK.get(role, 0)
+    need = needed_rank(request.endpoint, request.method)
+    if have >= need:
+        return None
+    return jsonify({"error": f"Only {WORDS.get(need, 'the owner')} can do this.", "reason_code": "ROLE_REQUIRED"}), 403

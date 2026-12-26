@@ -12,6 +12,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 
 from backend.app import advisor, business_packs
+from backend.app.validation import int_arg
 from backend.app.extensions import db
 from backend.app.models import AuditLog, Camera, Organization
 
@@ -35,7 +36,7 @@ def _forbidden():
 @jwt_required()
 def get_suggestions():
     try:
-        days = max(1, min(int(request.args.get("days", advisor.DAYS) or advisor.DAYS), 90))
+        days = int_arg("days", advisor.DAYS, 1, 90)
     except ValueError:
         return jsonify({"error": "days must be a number"}), 400
     return jsonify(advisor.suggest(_org_id(), days=days))

@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any, Optional
 
+from backend.app import csv_safe
 from backend.app.accuracy_routes import NOTICE_TYPES, status_segments
 from backend.app.alerts import FLOW_TYPES, local_day_bounds, org_zone, to_local, utcnow
 from backend.app.event_search import filtered_events, label_for
@@ -193,7 +194,8 @@ def report_csv(org_id: int, rep: dict[str, Any]) -> str:
     w.writerow(["event_id", f"local_time ({zone.key})", "utc_time", "kind", "type", "label", "camera", "severity",
                 "rating"])
     for e in period_events(org_id, start, end):
-        w.writerow([e.id, to_local(e.occurred_at, zone).strftime("%Y-%m-%d %H:%M:%S"), _iso(e.occurred_at),
-                    _kind(e), e.type, label_for(e.type), cams.get(e.camera_id, e.camera_id), e.severity,
-                    {"up": "useful", "down": "false alarm"}.get(e.feedback or "", "")])
+        w.writerow(csv_safe.row([e.id, to_local(e.occurred_at, zone).strftime("%Y-%m-%d %H:%M:%S"),
+                                 _iso(e.occurred_at), _kind(e), e.type, label_for(e.type),
+                                 cams.get(e.camera_id, e.camera_id), e.severity,
+                                 {"up": "useful", "down": "false alarm"}.get(e.feedback or "", "")]))
     return buf.getvalue()

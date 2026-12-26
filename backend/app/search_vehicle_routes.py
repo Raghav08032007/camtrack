@@ -14,6 +14,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 
 from backend.app import smart_search, vehicles
+from backend.app.validation import id_arg, int_arg
 from backend.app.extensions import db
 from backend.app.models import AuditLog, Event, Organization, SearchFeedback, VehicleListEntry
 
@@ -63,7 +64,7 @@ def search():
     if len(q) > 200:
         return jsonify({"error": "Keep the search under 200 characters"}), 400
     try:
-        limit = max(1, min(200, int(request.args.get("limit") or 50)))
+        limit = int_arg("limit", 50, 1, 200)
     except ValueError:
         return jsonify({"error": "limit must be a number"}), 400
     org_id = _org_id()
@@ -168,7 +169,7 @@ def vehicle_overview():
         return jsonify({"error": "start and end must be ISO times with a zone"}), 400
     if end <= start or end - start > timedelta(days=31):
         return jsonify({"error": "Choose a range of up to 31 days, end after start"}), 400
-    cam = request.args.get("camera_id", type=int)
+    cam = id_arg("camera_id")
     data = vehicles.visits(org_id, start, end, [cam] if cam else None)
     return jsonify({**data, "start": start.isoformat() + "Z", "end": end.isoformat() + "Z",
                     "plate_reading_enabled": bool(org.plate_reading_enabled),

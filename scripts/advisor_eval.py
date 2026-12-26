@@ -283,6 +283,7 @@ def run(out_path: Path, sheet: bool = True) -> dict:
     for profile in fx["profiles"]:
         with tempfile.TemporaryDirectory() as tmp:
             app = create_app({"TESTING": True, "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
+                              "ALLOW_LOOPBACK_CAMERAS": True,  # placeholder camera addresses, never opened
                               "FERNET_KEY": Fernet.generate_key().decode(),
                               "JWT_SECRET_KEY": "eval-jwt-secret-key-at-least-32-bytes-long",
                               "STORAGE_DIR": str(Path(tmp) / "s"), "ENABLE_SCHEDULER": False,

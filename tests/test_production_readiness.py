@@ -31,9 +31,12 @@ def test_dpdp_whatsapp_and_razorpay_endpoints(client):
     assert wa.get_json()["feature_enabled"] is False
     assert wa.get_json()["configured"] is False
 
-    rz = client.post("/api/billing/create-order", headers=hdr, json={"plan_id": "growth", "cameras": 3})
-    assert rz.status_code == 400
-    assert rz.get_json()["amount_inr"] == 599 * 3
+    # Phase 12: the one-off order route with prices written in code is gone; plans come from BILLING_PLANS
+    assert client.post("/api/billing/create-order", headers=hdr, json={"plan_id": "growth", "cameras": 3}).status_code == 404
+    plans = client.get("/api/billing/plans").get_json()
+    assert plans["prices_set"] is False and plans["plans"] == [] and "Prices not set yet" in plans["detail"]
+    sign = dpdp.get_json()["signage_text"]
+    assert "auto-blurred by default" not in sign and "30 days" in sign  # only what CamTrack does
 
 
 def test_onnx_detector_adapter():

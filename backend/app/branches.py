@@ -21,6 +21,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required, verify_jwt_in_request
 from sqlalchemy import func
 
+from backend.app.validation import int_arg
 from backend.app.extensions import db
 from backend.app.models import AlertDelivery, AuditLog, Camera, Event, Organization, Site, User
 
@@ -184,7 +185,7 @@ def branch_summary():
             start = start.astimezone(timezone.utc).replace(tzinfo=None) if start.tzinfo else start
             end = end.astimezone(timezone.utc).replace(tzinfo=None) if end.tzinfo else end
         else:
-            days = int(request.args.get("days") or 1)
+            days = int_arg("days", 1)
             if days not in (1, 7, 30):
                 raise ValueError
             today = datetime.now(zone).date()

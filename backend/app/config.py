@@ -22,6 +22,12 @@ class Config:
     if not JWT_SECRET_KEY and os.getenv("FLASK_ENV") == "development":
         JWT_SECRET_KEY = "dev-insecure-jwt-key-change-me-32bytes-minimum!"
     ALLOW_PRIVATE_RTSP_IPS: bool = os.getenv("ALLOW_PRIVATE_RTSP_IPS", "true").lower() == "true"
+    # Phase 12: let the server open camera addresses on itself (127.0.0.1). Tests and the local test relay only.
+    ALLOW_LOOPBACK_CAMERAS: bool = os.getenv("ALLOW_LOOPBACK_CAMERAS", "false").lower() == "true"
+    # Phase 12: wrong passwords allowed per account in the window before sign-in is refused for the rest of it
+    LOGIN_MAX_FAILS: int = int(os.getenv("LOGIN_MAX_FAILS", "10"))
+    LOGIN_FAIL_WINDOW_S: int = int(os.getenv("LOGIN_FAIL_WINDOW_S", "900"))
+    RETENTION_SWEEP_MINUTES: int = int(os.getenv("RETENTION_SWEEP_MINUTES", "60"))
     # Phase 11: webhooks go only to public https addresses unless this is set (local development and tests only).
     WEBHOOK_ALLOW_PRIVATE: bool = os.getenv("WEBHOOK_ALLOW_PRIVATE", "false").lower() == "true"
     # Phase 11: requests a minute allowed per public API key.

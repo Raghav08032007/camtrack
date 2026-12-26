@@ -8,6 +8,7 @@ def _make_app():
 
     return create_app({
         "TESTING": True,
+        "ALLOW_LOOPBACK_CAMERAS": True,  # placeholder camera addresses on 127.0.0.1
         "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
         "JWT_SECRET_KEY": "step5-e2e-test-secret-key-at-least-32-bytes!",
         "FERNET_KEY": Fernet.generate_key().decode(),

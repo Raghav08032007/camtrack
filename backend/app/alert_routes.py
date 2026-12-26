@@ -16,6 +16,7 @@ from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 
 from backend.app import alerts as alert_engine
 from backend.app import metric_catalogue, rule_changes, webpush
+from backend.app.validation import int_arg
 from backend.app.extensions import db
 from backend.app.models import AlertChannel, AlertDelivery, AlertRule, AuditLog, Camera, Event, Organization
 from backend.app.reports import PERIOD_DAYS, period_report, report_csv
@@ -124,7 +125,7 @@ def delete_rule(rule_id: int):
 def get_rule_baselines():
     from backend.app import rule_metrics
 
-    days = max(1, min(int(request.args.get("days", 7) or 7), 31))
+    days = int_arg("days", 7, 1, 31)
     rows = rule_metrics.baselines(_org_id(), days=days)
     return jsonify({"rules": [{**r, "text": rule_metrics.trend_text(r)} for r in rows],
                     "min_baseline_days": rule_metrics.MIN_BASELINE_DAYS})
@@ -143,7 +144,7 @@ def get_rule_organize():
 def list_rule_changes():
     from backend.app.models import RuleChange
 
-    limit = max(1, min(int(request.args.get("limit", 20) or 20), 100))
+    limit = int_arg("limit", 20, 1, 100)
     rows = (RuleChange.query.filter_by(organization_id=_org_id()).order_by(RuleChange.id.desc()).limit(limit).all())
     return jsonify({"changes": [r.to_dict() for r in rows]})
 
@@ -208,7 +209,7 @@ def rule_stats(org_id: int, days: int) -> list[dict[str, Any]]:
 @jwt_required()
 def get_rule_stats():
     try:
-        days = int(request.args.get("days", 7))
+        days = int_arg("days", 7)
     except ValueError:
         return jsonify({"error": "days must be a whole number"}), 400
     if not 1 <= days <= 90:
@@ -235,7 +236,7 @@ def list_deliveries():
     if status:
         q = q.filter(AlertDelivery.status == status)
     try:
-        limit = max(1, min(200, int(request.args.get("limit", 50))))
+        limit = int_arg("limit", 50, 1, 200)
     except ValueError:
         return jsonify({"error": "limit must be a number"}), 400
     rows = q.order_by(AlertDelivery.id.desc()).limit(limit).all()

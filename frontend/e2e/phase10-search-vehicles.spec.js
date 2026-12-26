@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settle } from "./settle.js";
 import { randomUUID } from "node:crypto";
 
 // Phase 10: plain-language search on Alerts & Clips, and the Vehicles page. Vehicle events arrive through the real
@@ -11,6 +12,7 @@ const SQUARE = [{ x: .1, y: .1 }, { x: .9, y: .1 }, { x: .9, y: .9 }, { x: .1, y
 async function a11y(page) {
   for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport);
+    await settle(page);
     const scan = await new AxeBuilder({ page }).analyze();
     expect(scan.violations.filter((v) => ["serious", "critical"].includes(v.impact))).toEqual([]);
   }

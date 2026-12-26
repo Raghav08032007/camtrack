@@ -16,7 +16,6 @@ from backend.app.extensions import db
 from backend.app.models import AuditLog, Camera, EdgeAgent, EdgeCommand, Event, Organization, Site
 from edge_core.camera_probe import FIXES
 from edge_core.crypto import decrypt_secret, encrypt_secret, mask_rtsp_url
-from edge_core.plans import get_tier_info
 from edge_core.rtsp_library import public_library
 
 onboarding_bp = Blueprint("onboarding", __name__, url_prefix="/api")
@@ -94,7 +93,10 @@ def _validate_export(agent: EdgeAgent, p: dict[str, Any]) -> tuple[dict[str, Any
         return None, err or "end is required"
     if not 0 < (end - start).total_seconds() <= EXPORT_MAX_SECONDS:
         return None, "Ask for between 1 second and 10 minutes of footage"
-    return {"camera_id": cam.id, "start": start.isoformat() + "Z", "end": end.isoformat() + "Z"}, None
+    org = db.session.get(Organization, agent.organization_id)
+    # Phase 12: with the shop's face-blur setting on (the default), the box blurs faces before footage leaves it
+    return {"camera_id": cam.id, "start": start.isoformat() + "Z", "end": end.isoformat() + "Z",
+            "blur": bool(org.privacy_blur_default if org else True)}, None
 
 
 @onboarding_bp.post("/edge-agents/<int:agent_id>/commands")
@@ -183,12 +185,11 @@ def add_camera_from_probe(site_id: int):
     if not agent or (agent.site_id is not None and agent.site_id != site.id):
         return jsonify({"error": "This camera was found by a box at a different site"}), 409
 
-    org = db.session.get(Organization, org_id)
-    tier_cfg = get_tier_info(getattr(org, "subscription_tier", "professional") or "professional")
-    cam_limit = tier_cfg.get("cameras")
-    if isinstance(cam_limit, int) and Camera.query.filter_by(organization_id=org_id).count() >= cam_limit:
-        return jsonify({"error": f"Camera limit ({cam_limit}) reached for {tier_cfg['name']} plan.",
-                        "reason_code": "TIER_CAMERA_LIMIT", "limit": cam_limit}), 403
+    from backend.app.billing import limit_reached
+
+    over = limit_reached(org_id)  # Phase 12: only when billing is enforced
+    if over:
+        return jsonify(over), 403
 
     fernet_key = current_app.config.get("FERNET_KEY", "")
     url = decrypt_secret(cmd.result_secret_encrypted, fernet_key)

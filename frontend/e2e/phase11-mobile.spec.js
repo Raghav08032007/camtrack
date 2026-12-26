@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settle } from "./settle.js";
 import { randomUUID } from "node:crypto";
 
 // Phase 11: the owner's app on phones. Several phone and tablet sizes x every main page: nothing scrolls sideways,
@@ -84,6 +85,7 @@ test("every main page works at phone and tablet sizes, and the app is installabl
       small44.set(path, Math.max(small44.get(path) || 0, r.under44.length));
       if (size.width === 390) {
         await page.screenshot({ path: test.info().outputPath(`390${path === "/" ? "-today" : path.replace(/\//g, "-")}.png`), fullPage: true });
+        await settle(page);
         const scan = await new AxeBuilder({ page }).analyze();
         for (const v of scan.violations.filter((x) => ["serious", "critical"].includes(x.impact))) {
           problems.push(`${size.name} ${path}: axe ${v.id} (${v.nodes.length})`);

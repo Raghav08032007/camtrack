@@ -15,6 +15,7 @@ from sqlalchemy import and_, func, or_
 
 from backend.app.accuracy_routes import status_segments
 from backend.app.edge_routes import camera_agent
+from backend.app.validation import parse_id
 from backend.app.extensions import db
 from backend.app.models import Camera, CameraStatusChange, EdgeAgent, Event
 
@@ -83,7 +84,7 @@ def filtered_events(org_id: int, args: Mapping[str, Any]):
     query = Event.query.filter(Event.organization_id == org_id)
     if args.get("camera_id"):
         try:
-            query = query.filter(Event.camera_id == int(args["camera_id"]))
+            query = query.filter(Event.camera_id == parse_id(args["camera_id"]))
         except (TypeError, ValueError):
             return None, "camera_id must be a number"
     kinds = [t for t in str(args.get("types") or args.get("type") or "").split(",") if t.strip()]
@@ -193,7 +194,7 @@ def timeline():
     cams = Camera.query.filter_by(organization_id=org_id).order_by(Camera.id)
     if request.args.get("camera_id"):
         try:
-            cams = cams.filter(Camera.id == int(request.args["camera_id"]))
+            cams = cams.filter(Camera.id == parse_id(request.args["camera_id"]))
         except ValueError:
             return jsonify({"error": "camera_id must be a number"}), 400
     cams = cams.all()

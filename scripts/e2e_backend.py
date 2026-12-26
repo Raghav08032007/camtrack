@@ -81,7 +81,8 @@ if __name__ == "__main__":
         "ENABLE_SCHEDULER": False,
         "TELEGRAM_API_BASE": start_fake_telegram(),
         "PUBLIC_APP_URL": "http://127.0.0.1:5173",
-        "WEBHOOK_ALLOW_PRIVATE": True,  # test only: the browser test's webhook receiver is on 127.0.0.1
+        "WEBHOOK_ALLOW_PRIVATE": True,
+        "ALLOW_LOOPBACK_CAMERAS": True,  # test only: the camera relay runs on 127.0.0.1  # test only: the browser test's webhook receiver is on 127.0.0.1
         # The suite signs up many shops and loads many pages from one address within a minute; every page load calls
         # /api/auth/me, which shares the 30-per-minute sign-in limit. The limiter stays on, just with test headroom.
         "RATE_LIMIT_MAX_REQUESTS": 600,

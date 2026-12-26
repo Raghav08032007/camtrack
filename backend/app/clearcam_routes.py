@@ -7,6 +7,7 @@ from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import get_jwt, jwt_required
 
 from backend.app.cloud_ai import require_cloud_ai_opt_in
+from backend.app.validation import int_arg
 from backend.app.extensions import db
 from backend.app.validation import need
 from backend.app.models import Camera, Event, Organization
@@ -124,7 +125,7 @@ def cc_push_test():
 @clearcam_bp.get("/nvr-timeline")
 @jwt_required()
 def cc_nvr_timeline():
-    hours = int(request.args.get("hours", 24))
+    hours = int_arg("hours", 24, 1, 24 * 31)
     events = [
         e.to_dict()
         for e in Event.query.filter_by(organization_id=_org_id()).order_by(Event.occurred_at.desc()).limit(200).all()
@@ -189,6 +190,9 @@ def cc_cross_cam_path():
     return jsonify(build_cross_camera_path(events))
 
 
+EMERGENCY_MAX_MINUTES = 240
+
+
 @clearcam_bp.post("/emergency-share")
 @jwt_required()
 def cc_create_emergency_share():
@@ -196,9 +200,24 @@ def cc_create_emergency_share():
     cam_id = need(p, "camera_id", int)
     if not Camera.query.filter_by(id=cam_id, organization_id=_org_id()).first():
         return jsonify({"error": "Camera not found"}), 404
-    ttl = int(p.get("ttl_minutes") or 30)
+    # Phase 12: a view link lasts 1 to 240 minutes (it cannot be withdrawn before then), only owners and managers can
+    # make one (roles.py: writes default to manager), and each one is audit-logged.
+    try:
+        ttl = 30 if p.get("ttl_minutes") in (None, "") else int(p["ttl_minutes"])
+    except (TypeError, ValueError):
+        return jsonify({"error": "ttl_minutes must be a whole number of minutes"}), 400
+    if not 1 <= ttl <= EMERGENCY_MAX_MINUTES:
+        return jsonify({"error": f"ttl_minutes must be between 1 and {EMERGENCY_MAX_MINUTES}"}), 400
     secret = current_app.config["JWT_SECRET_KEY"]
-    return jsonify(create_emergency_share_token(_org_id(), cam_id, secret, ttl_minutes=ttl))
+    out = create_emergency_share_token(_org_id(), cam_id, secret, ttl_minutes=ttl)
+    from flask_jwt_extended import get_jwt_identity
+
+    from backend.app.models import AuditLog
+
+    db.session.add(AuditLog(organization_id=_org_id(), user_id=int(get_jwt_identity()), action="EMERGENCY_LINK_CREATED",
+                            detail=f"view link for camera #{cam_id}, {ttl} minutes"))
+    db.session.commit()
+    return jsonify(out)
 
 
 @clearcam_bp.get("/emergency-view/<token>")

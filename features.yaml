@@ -24,11 +24,17 @@ features:
     input_needed: user credentials
     input_source: manual
     status: EXPERIMENTAL
-    plan_phase: 7
+    plan_phase: 12
     backend_prefixes: [/api/auth, /api/users]
     frontend_route: /login
-    test_evidence: tests/test_phase9_rbac_cases.py
-    known_limits: Tenant isolation covered by unit tests only; Phase 7 security gate (auth bypass, IDOR, injection) not run yet.
+    test_evidence: tests/test_phase12_security.py, tests/test_phase9_rbac_cases.py
+    known_limits: >-
+      Phase 12 security suite passes: every endpoint needs a login except a reviewed list of 15; one role policy
+      (installer < manager < owner) checked on every request from the database, so a demoted login loses access at
+      once; another shop's rows are never readable, writable or linkable (IDOR sweep over every endpoint); bad and huge
+      inputs answer 400, never 500; camera addresses are checked against SSRF. Sign-in lockout (10 wrong passwords in
+      15 minutes per email) and the per-address limit are counted inside one server process, so they do not add up
+      across several server processes. No SSO (OIDC). No external penetration test; OWASP ASVS checklist not done.
 
   - id: mfa_totp
     name: TOTP multi-factor authentication
@@ -36,11 +42,14 @@ features:
     input_needed: TOTP 6-digit code
     input_source: manual
     status: EXPERIMENTAL
-    plan_phase: 7
+    plan_phase: 12
     backend_prefix: /api/auth/mfa
-    frontend_route: null
-    test_evidence: tests/test_phase10a_mfa_fire_forecast.py
-    known_limits: Unit-tested with pyotp; no recovery codes.
+    frontend_route: /settings
+    test_evidence: tests/test_phase12_security.py, tests/test_phase10a_mfa_fire_forecast.py, frontend/e2e/phase12-privacy-security.spec.js
+    known_limits: >-
+      Secrets stored encrypted and rotated with the key; a code works once; 5 wrong codes per sign-in attempt, then
+      sign in again. Tested in the browser with a code computed independently (RFC 6238). No recovery codes: a login
+      that loses its phone needs the owner (or, for the owner, the server administrator) to turn it off.
 
   - id: edge_agent_ingest
     name: Edge agent registration, heartbeat and event ingest
@@ -554,18 +563,50 @@ features:
     test_evidence: tests/test_phase10c_bytetrack_anomaly_fall_kitchen.py
     known_limits: Box aspect-ratio heuristic only. Not medical-grade.
 
-  # ── Disabled until their phase ────────────────────────────────────────────
-  - id: billing_razorpay_whatsapp
-    name: Razorpay subscriptions and WhatsApp Cloud API
+  - id: privacy_controls
+    name: Privacy tools (retention, data copy, footage deletion, audit log, account closing)
     vertical: core
-    input_needed: Razorpay sandbox keys, Meta Business verification
+    input_needed: owner actions in Settings
+    input_source: manual
+    status: EXPERIMENTAL
+    plan_phase: 12
+    backend_prefixes: [/api/privacy]
+    frontend_route: /settings
+    test_evidence: tests/test_phase12_privacy.py, frontend/e2e/phase12-privacy-security.spec.js
+    known_limits: >-
+      Retention sweep runs hourly on the server; the data copy leaves out passwords, keys and secrets; deleting footage
+      keeps the alert rows; closing the account deletes every record and file on the server, not recordings on the
+      shop PC. Clips sent from the shop PC are face-blurred by default and an unblurred clip is never sent if blurring
+      fails, but blur accuracy on real faces is not measured (no consenting footage with faces yet). The privacy text
+      (docs/PRIVACY.md) is a draft that needs a legal review against India's DPDP Act.
+
+  - id: billing_razorpay
+    name: Billing per camera on Razorpay Subscriptions
+    vertical: core
+    input_needed: Razorpay test keys and plans (owner, in .env), webhook secret
+    input_source: webhook
+    status: EXPERIMENTAL
+    plan_phase: 12
+    backend_prefixes: [/api/billing]
+    frontend_route: /pricing
+    test_evidence: tests/test_phase12_billing.py
+    known_limits: >-
+      Tested end to end against a local stand-in for Razorpay's API (unit-level evidence). Not yet run against
+      Razorpay test mode: needs the owner's test keys and plans (scripts/razorpay_test_mode_check.py). Prices are the
+      owner's (BILLING_PLANS); none are in code. Camera limits apply only with BILLING_ENFORCE=true (off by default).
+
+  # ── Disabled until their phase ────────────────────────────────────────────
+  - id: whatsapp_cloud_api
+    name: WhatsApp Cloud API test send
+    vertical: core
+    input_needed: Meta Business verification, WhatsApp Cloud API token and phone id
     input_source: webhook
     status: DISABLED
-    plan_phase: 7
-    backend_prefixes: [/api/billing, /api/integrations/whatsapp-send, /api/integrations/whatsapp-bot]
-    frontend_route: /pricing
+    plan_phase: 13
+    backend_prefixes: [/api/integrations/whatsapp-send]
+    frontend_route: null
     test_evidence: tests/test_production_readiness.py
-    known_limits: Sandbox end-to-end test not run. Enabled in Phase 7.
+    known_limits: Official Cloud API only, behind ENABLE_WHATSAPP_CLOUD_API. Never sent a real message.
 
   # ── Not feasible / out of policy ──────────────────────────────────────────
   - id: face_recognition_reid

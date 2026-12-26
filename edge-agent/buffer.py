@@ -69,6 +69,35 @@ def blur_frame(frame: np.ndarray) -> np.ndarray:
     return blur_faces(frame)[0]
 
 
+def blur_video(data: bytes, suffix: str = ".webm", fmt: str = DEFAULT_CLIP_FORMAT) -> bytes:
+    """Decode a recorded segment, blur faces in every frame, and encode it again (Phase 12: exported footage).
+    Returns b"" if the segment cannot be decoded or encoded, so the caller never sends it unblurred."""
+    fd, src = tempfile.mkstemp(suffix=suffix)
+    os.close(fd)
+    try:
+        with open(src, "wb") as fh:
+            fh.write(data)
+        cap = cv2.VideoCapture(src)
+        try:
+            fps = cap.get(cv2.CAP_PROP_FPS) or 0.0
+            frames: list[np.ndarray] = []
+            while True:
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                frames.append(blur_frame(frame))
+        finally:
+            cap.release()
+        if not frames:
+            return b""
+        fps = fps if 0.5 <= fps <= 60 else 5.0
+        out, _ = encode_clip(frames, fps=fps, fmt=fmt, max_width=0)
+        return out
+    finally:
+        if os.path.exists(src):
+            os.remove(src)
+
+
 def encode_clip(frames: list[np.ndarray], fps: float = 5.0, fmt: str = DEFAULT_CLIP_FORMAT,
                 max_width: int = MAX_CLIP_WIDTH) -> tuple[bytes, str]:
     """Encode BGR frames; returns (bytes, format used). Falls back to mp4v if WebM cannot be written."""

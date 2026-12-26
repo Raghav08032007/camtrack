@@ -30,9 +30,17 @@ Usage = namedtuple("Usage", "total used free")
 GB = 1024 ** 3
 
 
-def _touch(store, cam, start, seconds, size=1000):
+def _touch(store, cam, start, seconds, size=1000, real=False):
+    """A finished segment: placeholder bytes, or (real=True) a small decodable WebM, which exported footage needs
+    since Phase 12 blurs faces in it on the shop PC before sending."""
     part = store.part_path(cam, start)
-    part.write_bytes(b"\x1aE\xdf\xa3" + b"v" * (size - 4))
+    if real:
+        from buffer import encode_clip
+
+        frames = [np.full((120, 160, 3), 40 + 10 * i, np.uint8) for i in range(6)]
+        part.write_bytes(encode_clip(frames, fps=3.0, fmt="webm")[0])
+    else:
+        part.write_bytes(b"\x1aE\xdf\xa3" + b"v" * (size - 4))
     return store.finalize(part, start, start + timedelta(seconds=seconds))
 
 
@@ -223,7 +231,7 @@ def test_footage_export_end_to_end(client, app, tmp_path):
     store = RecordingStore(tmp_path, disk_usage=lambda p: Usage(100 * GB, 0, 100 * GB))
     t = datetime(2026, 12, 24, 6, 0, 0)
     for i in range(4):
-        _touch(store, cam.id, t + timedelta(minutes=i), 60, size=2048)
+        _touch(store, cam.id, t + timedelta(minutes=i), 60, real=True)
     start, end = t + timedelta(seconds=90), t + timedelta(seconds=150)
     res = client.post(f"/api/edge-agents/{agent.id}/commands", headers=h, json={
         "kind": "export_recording",
@@ -232,6 +240,7 @@ def test_footage_export_end_to_end(client, app, tmp_path):
     cmd_id = res.get_json()["id"]
     picked = client.get("/api/edge/commands", headers=key).get_json()["commands"]
     assert picked[0]["kind"] == "export_recording" and picked[0]["payload"]["camera_id"] == cam.id
+    assert picked[0]["payload"]["blur"] is True  # Phase 12: the shop's face-blur setting (on by default) goes along
 
     class _R:
         def __init__(self, r):
@@ -245,7 +254,8 @@ def test_footage_export_end_to_end(client, app, tmp_path):
                               content_type="multipart/form-data"))
 
     result = export_recording(store, picked[0]["payload"], cmd_id, "http://srv", key, post=post)
-    assert result == {"ok": True, "segments_sent": 2, "segments_found": 2}  # 06:01 and 06:02 cover 06:01:30-06:02:30
+    assert result == {"ok": True, "segments_sent": 2, "segments_found": 2,  # 06:01 and 06:02 cover 06:01:30-06:02:30
+                      "faces_blurred": True}
     client.post(f"/api/edge/commands/{cmd_id}/result", headers=key, json={"ok": True, "result": result})
     done = client.get(f"/api/edge-agents/{agent.id}/commands/{cmd_id}", headers=h).get_json()
     assert done["status"] == "done" and [s["start"][11:19] for s in done["result"]["segments"]] == ["06:01:00", "06:02:00"]
@@ -259,7 +269,7 @@ def test_the_segment_still_being_written_is_not_sent_while_it_is_empty(tmp_path)
     # file on disk; sending it was refused by the server ("Send a WebM or MP4 segment").
     store = RecordingStore(tmp_path, disk_usage=lambda p: Usage(100 * GB, 0, 100 * GB))
     now = datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
-    _touch(store, 3, now - timedelta(seconds=90), 60, size=2048)
+    _touch(store, 3, now - timedelta(seconds=90), 60, real=True)
     store.part_path(3, now - timedelta(seconds=30)).write_bytes(b"")  # being written, nothing flushed yet
     sent = []
 
@@ -273,7 +283,8 @@ def test_the_segment_still_being_written_is_not_sent_while_it_is_empty(tmp_path)
     payload = {"camera_id": 3, "start": (now - timedelta(seconds=80)).isoformat() + "Z",
                "end": (now - timedelta(seconds=5)).isoformat() + "Z"}
     result = export_recording(store, payload, 1, "http://srv", {}, post=post)
-    assert result == {"ok": True, "segments_sent": 1, "segments_found": 2, "segments_still_recording": 1}
+    assert result == {"ok": True, "segments_sent": 1, "segments_found": 2, "segments_still_recording": 1,
+                      "faces_blurred": True}
     assert len(sent) == 1 and ".part" not in sent[0]
     only_part = {"camera_id": 3, "start": (now - timedelta(seconds=20)).isoformat() + "Z",
                  "end": (now - timedelta(seconds=5)).isoformat() + "Z"}

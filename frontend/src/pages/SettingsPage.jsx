@@ -6,6 +6,7 @@ import { api } from "../api.js";
 import RecordingSettings from "../components/RecordingSettings.jsx";
 import TeamSettings from "../components/TeamSettings.jsx";
 import ApiAccessSettings from "../components/ApiAccessSettings.jsx";
+import { MfaSettings, PlanBillingSettings, PrivacySettings } from "../components/PrivacySettings.jsx";
 import { BrowserAlerts, COMMON_ZONES, EmailAlerts, TelegramGuide } from "../components/AlertChannelSettings.jsx";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -209,6 +210,12 @@ export default function SettingsPage() {
       <RecordingSettings />
 
       <TeamSettings />
+
+      <MfaSettings />
+
+      <PrivacySettings />
+
+      <PlanBillingSettings />
 
       <ApiAccessSettings />
 
@@ -450,7 +457,7 @@ export default function SettingsPage() {
               </h2>
             </div>
             <span className="rounded-control bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
-              Tier: {intData.razorpay?.subscription_tier || "starter"}
+              Subscription: {intData.razorpay?.subscription_status || "none"}
             </span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
@@ -485,7 +492,7 @@ export default function SettingsPage() {
               </p>
             </div>
             <div className="rounded-card border border-slate-200 bg-white p-3 space-y-1">
-              <p className="font-bold text-slate-900">Razorpay Sandbox</p>
+              <p className="font-bold text-slate-900">Razorpay</p>
               <p className={intData.razorpay?.webhook_secret_configured ? "text-emerald-700 font-semibold" : "text-slate-600"}>
                 Webhook: {intData.razorpay?.webhook_secret_configured ? "Ready" : "Secret not set"}
               </p>

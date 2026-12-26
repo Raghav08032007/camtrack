@@ -1,7 +1,8 @@
 """Re-encrypt every Fernet-protected secret with a new key.
 
 Covers: camera stream URLs, Telegram bot tokens (alert channel config), pending edge command
-payloads/results, and encrypted clip/snapshot files (*.enc) in STORAGE_DIR.
+payloads/results, webhook signing secrets (Phase 11), MFA secrets (Phase 12; a secret still stored in plain text
+from before Phase 12 is encrypted with the new key), and encrypted clip/snapshot files (*.enc) in STORAGE_DIR.
 
 Safe to re-run: values are decrypted with MultiFernet([new, old]) and written with the new key,
 so a run interrupted half-way can simply be repeated. Keys are never printed or logged.
@@ -16,7 +17,7 @@ from typing import Any
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 
 from backend.app.extensions import db
-from backend.app.models import AlertChannel, Camera, EdgeCommand
+from backend.app.models import AlertChannel, Camera, EdgeCommand, User, WebhookEndpoint
 
 
 def _rotator(old_key: str, new_key: str) -> tuple[MultiFernet, Fernet]:
@@ -33,7 +34,8 @@ def rotate_keys(old_key: str, new_key: str, storage_dir: str | None, apply: bool
     if old_key == new_key:
         raise ValueError("New key must differ from the old key")
     multi, new = _rotator(old_key, new_key)
-    report: dict[str, Any] = {"cameras": 0, "telegram_tokens": 0, "edge_commands": 0, "files": 0, "errors": []}
+    report: dict[str, Any] = {"cameras": 0, "telegram_tokens": 0, "edge_commands": 0, "webhook_secrets": 0,
+                              "mfa_secrets": 0, "files": 0, "errors": []}
 
     for cam in Camera.query.all():
         try:
@@ -63,6 +65,23 @@ def rotate_keys(old_key: str, new_key: str, storage_dir: str | None, apply: bool
                 except InvalidToken:
                     report["errors"].append(f"edge command #{cmd.id}.{attr}: cannot decrypt")
         report["edge_commands"] += int(changed)
+
+    for hook in WebhookEndpoint.query.all():
+        try:
+            hook.secret_encrypted = _reencrypt(hook.secret_encrypted, multi, new)
+            report["webhook_secrets"] += 1
+        except InvalidToken:
+            report["errors"].append(f"webhook #{hook.id}: cannot decrypt")
+
+    for user in User.query.filter(User.mfa_secret.isnot(None)).all():
+        try:
+            if user.mfa_secret.startswith("gAAAA"):
+                user.mfa_secret = _reencrypt(user.mfa_secret, multi, new)
+            else:  # stored before Phase 12 in plain text
+                user.mfa_secret = new.encrypt(user.mfa_secret.encode()).decode()
+            report["mfa_secrets"] += 1
+        except InvalidToken:
+            report["errors"].append(f"user #{user.id} MFA secret: cannot decrypt")
 
     staged: list[tuple[Path, Path]] = []
     if storage_dir and Path(storage_dir).is_dir():

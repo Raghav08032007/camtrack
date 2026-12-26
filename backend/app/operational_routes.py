@@ -2,6 +2,8 @@
 from datetime import timedelta
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, jwt_required
+from backend.app.validation import id_arg, int_arg
+from backend.app.validation import parse_id
 from backend.app.extensions import db
 from backend.app.models import Camera, Event, OperationalRule, Zone, utcnow
 from backend.app.camera_status import set_camera_status
@@ -76,7 +78,7 @@ def delete_rule(rule_id):
 @operational_bp.get("/summary")
 @jwt_required()
 def summary():
-    camera_id = request.args.get("camera_id", type=int)
+    camera_id = id_arg("camera_id")
     if not camera_id:
         return jsonify({"error": "Select a camera"}), 400
     cam = Camera.query.filter_by(id=camera_id, organization_id=org_id()).first_or_404()
@@ -188,12 +190,12 @@ def order_counter_correlation():
     from backend.app.models import DeliveredOrder
     raw_cam = request.args.get("camera_id")
     try:
-        camera_id = int(raw_cam)
+        camera_id = parse_id(raw_cam)
     except (TypeError, ValueError):
         return jsonify({"error": "Valid camera_id required"}), 400
     camera = Camera.query.filter_by(id=camera_id, organization_id=org_id()).first_or_404()
     try:
-        hours = max(1, min(168, int(request.args.get("hours", 24))))
+        hours = int_arg("hours", 24, 1, 168)
         tolerance = max(10, min(600, int(request.args.get("tolerance_seconds", 60))))
     except (TypeError, ValueError):
         return jsonify({"error": "Invalid hours or tolerance_seconds"}), 400
@@ -233,7 +235,7 @@ def rule_tuning_suggestions():
     query = OperationalRule.query.filter_by(organization_id=org_id())
     if raw_cam is not None and raw_cam != "":
         try:
-            camera_id = int(raw_cam)
+            camera_id = parse_id(raw_cam)
         except (TypeError, ValueError):
             return jsonify({"error": "Valid camera_id required"}), 400
         Camera.query.filter_by(id=camera_id, organization_id=org_id()).first_or_404()
@@ -399,12 +401,12 @@ def core_detection_metrics():
     """Aggregate real Phase 2 core detection & tracking metrics from stored events (no synthetic data)."""
     raw_cam = request.args.get("camera_id")
     try:
-        camera_id = int(raw_cam)
+        camera_id = parse_id(raw_cam)
     except (TypeError, ValueError):
         return jsonify({"error": "Valid camera_id required"}), 400
     cam = Camera.query.filter_by(id=camera_id, organization_id=org_id()).first_or_404()
     try:
-        hours = max(1, min(168, int(request.args.get("hours", 24))))
+        hours = int_arg("hours", 24, 1, 168)
     except (TypeError, ValueError):
         return jsonify({"error": "Invalid hours"}), 400
 

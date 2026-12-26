@@ -189,8 +189,20 @@ export const api = {
   whatsappPreview: (lang = "en") => request(`/reports/whatsapp-preview?lang=${lang}`),
   publicPricing: () => request("/public/pricing"),
   dpdpPack: () => request("/compliance/dpdp-pack"),
-  createBillingOrder: (plan_id, cameras) =>
-    request("/billing/create-order", { method: "POST", body: JSON.stringify({ plan_id, cameras }) }),
+  // Phase 12: billing (Razorpay Subscriptions), privacy, MFA and the audit log
+  billingSubscription: () => request("/billing/subscription"),
+  billingSubscribe: (plan_key, cameras) =>
+    request("/billing/subscribe", { method: "POST", body: JSON.stringify({ plan_key, cameras }) }),
+  billingCancel: () => request("/billing/cancel", { method: "POST" }),
+  privacySummary: () => request("/privacy/summary"),
+  privacyExport: () => request("/privacy/export"),
+  deleteFootage: (payload) => request("/privacy/delete-footage", { method: "POST", body: JSON.stringify(payload) }),
+  closeAccount: (payload) => request("/privacy/close-account", { method: "POST", body: JSON.stringify(payload) }),
+  auditLogs: (params = {}) => request(`/audit-logs?${new URLSearchParams(params)}`),
+  mfaVerify: (payload) => request("/auth/mfa/verify", { method: "POST", body: JSON.stringify(payload) }),
+  mfaSetup: () => request("/auth/mfa/setup", { method: "POST" }),
+  mfaEnable: (otp_code) => request("/auth/mfa/enable", { method: "POST", body: JSON.stringify({ otp_code }) }),
+  mfaDisable: (otp_code) => request("/auth/mfa/disable", { method: "POST", body: JSON.stringify({ otp_code }) }),
   listVerticals: () => request("/verticals"),
   applyVertical: (business_type, camera_id = null) =>
     request("/verticals/apply", { method: "PUT", body: JSON.stringify({ business_type, camera_id }) }),

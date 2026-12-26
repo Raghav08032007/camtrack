@@ -192,6 +192,14 @@ def alpr_ocr():
 @vertical_bp.post("/cameras/onvif-discover")
 @jwt_required()
 def onvif_discover():
+    """Look for ONVIF cameras on the network this server is on. Phase 12: only when the server is allowed to reach
+    shop-network addresses (ALLOW_PRIVATE_RTSP_IPS, which must be false on a cloud server); otherwise this would map
+    the hosting provider's network. Shops find cameras with the shop PC's scan instead."""
+    from flask import current_app
+
+    if not current_app.config.get("ALLOW_PRIVATE_RTSP_IPS", True):
+        return jsonify({"error": "This server is not on your shop network. Find cameras with the shop PC "
+                                 "(Cameras & Sites → Add camera → Scan).", "reason_code": "DISCOVERY_ON_SHOP_PC"}), 409
     payload = request.get_json(silent=True) or {}
     timeout = min(4.0, max(0.5, float(payload.get("timeout_seconds") or 1.5)))
     devices = discover_onvif_cameras(timeout_seconds=timeout)

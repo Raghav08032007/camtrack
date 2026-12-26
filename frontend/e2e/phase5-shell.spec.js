@@ -7,6 +7,7 @@
 //  4. Today: the "Needs a look" count is the number of unrated high/critical alerts, and rating one lowers it.
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settle as settleMotion } from "./settle.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -63,6 +64,7 @@ test("core screens have no serious or critical accessibility violations at phone
       for (const route of signedIn ? CORE : PUBLIC) {
         await page.goto(route);
         await settle(page);
+        await settleMotion(page);
         const res = await new AxeBuilder({ page }).withTags(report.tags).analyze();
         const run = { viewport: vp.name, route, passes: res.passes.length,
           violations: res.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help,
@@ -86,6 +88,7 @@ test("core screens have no serious or critical accessibility violations at phone
         }
         for (const [label, dlg] of opened) {
           await expect(dlg).toBeVisible();
+          await settleMotion(page);
           const res = await new AxeBuilder({ page }).withTags(report.tags).analyze();
           const run = { viewport: vp.name, route: label, passes: res.passes.length,
             violations: res.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help,

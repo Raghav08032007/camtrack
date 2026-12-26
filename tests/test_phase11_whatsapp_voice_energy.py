@@ -52,28 +52,10 @@ def _auth(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_whatsapp_camera_bot_commands(client):
+def test_the_unused_whatsapp_bot_endpoint_is_gone(client):
+    """Phase 12: it answered canned text that no screen used and no WhatsApp number ever reached; removed."""
     token = _register_and_login(client, "bot")
-    s1 = json.loads(client.post("/api/sites", headers=_auth(token), json={"name": "Main"}).data)["id"]
-    client.post(
-        "/api/cameras",
-        headers=_auth(token),
-        json={"site_id": s1, "name": "Cash Counter", "rtsp_url": "rtsp://192.168.1.40:554/stream1"},
-    )
-
-    r1 = client.post("/api/integrations/whatsapp-bot", headers=_auth(token), json={"command": "counter now"})
-    assert r1.status_code == 200
-    b1 = json.loads(r1.data)
-    assert b1["intent"] == "snapshot"
-    assert "/snapshot" in b1["snapshot_url"]
-
-    r2 = client.post("/api/integrations/whatsapp-bot", headers=_auth(token), json={"command": "health"})
-    assert r2.status_code == 200
-    assert json.loads(r2.data)["intent"] == "health"
-
-    r3 = client.post("/api/integrations/whatsapp-bot", headers=_auth(token), json={"command": "இன்று report"})
-    assert r3.status_code == 200
-    assert json.loads(r3.data)["intent"] == "report"
+    assert client.post("/api/integrations/whatsapp-bot", headers=_auth(token), json={"command": "health"}).status_code == 404
 
 
 def test_shift_voice_note_multilingual_and_wav(client):

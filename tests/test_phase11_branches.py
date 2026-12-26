@@ -104,7 +104,8 @@ def test_every_other_endpoint_is_closed_to_branch_limited_logins(client, app):
             url = url.replace(f"<int:{arg}>", "1").replace(f"<path:{arg}>", "x/y").replace(f"<{arg}>", "x")
         res = client.open(url, method=method, headers=mh, json={})
         checked += 1
-        if res.status_code != 403 or (res.get_json() or {}).get("reason_code") != "BRANCH_LIMITED":
+        # refused either way: by the branch guard, or first by the role guard (Phase 12) for owner-only pages
+        if res.status_code != 403 or (res.get_json() or {}).get("reason_code") not in ("BRANCH_LIMITED", "ROLE_REQUIRED"):
             leaks.append((rule.endpoint, url, res.status_code))
     assert checked > 150 and leaks == []
     # the same endpoints still work for the owner (spot check)

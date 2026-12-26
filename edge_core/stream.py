@@ -4,7 +4,8 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeou
 from dataclasses import dataclass
 import ipaddress
 import os
-from typing import Optional
+from typing import Callable, Optional
+import urllib.request
 from urllib.parse import urlparse
 
 import cv2
@@ -101,6 +102,35 @@ def _probe_rtsp_status(rtsp_url: str, timeout_seconds: float = 2.5) -> Optional[
     }.get(outcome)
 
 
+# The server installs a check here (backend/app/netsafety.py) so an address typed in the app cannot make it reach
+# itself or cloud metadata; it returns the URL to open or raises ValueError. The shop PC agent installs none.
+_url_guard: Optional[Callable[[str], str]] = None
+
+
+def set_url_guard(guard: Optional[Callable[[str], str]]) -> None:
+    global _url_guard
+    _url_guard = guard
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # never follow a camera's redirect
+        return None
+
+
+def _first_mjpeg_frame(resp, limit: int = 5 * 1024 * 1024) -> Optional[np.ndarray]:
+    buf = b""
+    while len(buf) < limit:
+        chunk = resp.read(64 * 1024)
+        if not chunk:
+            break
+        buf += chunk
+        start = buf.find(b"\xff\xd8")
+        end = buf.find(b"\xff\xd9", start + 2) if start >= 0 else -1
+        if end > start >= 0:
+            return cv2.imdecode(np.frombuffer(buf[start:end + 2], dtype=np.uint8), cv2.IMREAD_COLOR)
+    return None
+
+
 def _open_and_grab(rtsp_url: str, timeout_seconds: float) -> tuple[Optional[np.ndarray], ConnectionTestResult]:
     """Internal blocking helper to open an RTSP/HTTP stream with OpenCV/FFmpeg and grab one frame."""
     # On Windows, FFmpeg can stall trying IPv6 ::1 for 'localhost' when Docker binds 127.0.0.1
@@ -121,18 +151,24 @@ def _open_and_grab(rtsp_url: str, timeout_seconds: float) -> tuple[Optional[np.n
 
     if parsed.scheme in ("http", "https"):
         try:
-            import urllib.request
-            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
             with opener.open(rtsp_url, timeout=min(3.0, timeout_seconds)) as resp:
                 ctype = (resp.headers.get("Content-Type") or "").lower()
+                frame = None
                 if "image/" in ctype or rtsp_url.lower().endswith((".jpg", ".jpeg", ".png")):
                     raw = resp.read(5 * 1024 * 1024)
                     frame = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
-                    if frame is not None and frame.size > 0:
-                        h, w = frame.shape[:2]
-                        return frame, ConnectionTestResult(success=True, width=int(w), height=int(h), fps=None)
+                elif "multipart/x-mixed-replace" in ctype:  # MJPEG: the first whole JPEG in the stream
+                    frame = _first_mjpeg_frame(resp)
+                if frame is not None and frame.size > 0:
+                    h, w = frame.shape[:2]
+                    return frame, ConnectionTestResult(success=True, width=int(w), height=int(h), fps=None)
         except Exception:
             pass
+        if _url_guard is not None:
+            # Phase 12, on the server: FFmpeg's HTTP client follows redirects and playlists to any address, so an
+            # http(s) camera is read only by the request above, which never follows a redirect.
+            return None, ConnectionTestResult(success=False, reason_code="NO_FRAMES", fix_message=REASON_FIXES["NO_FRAMES"])
 
     timeout_us = int(max(1.0, timeout_seconds) * 1_000_000)
     os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = f"rtsp_transport;tcp|stimeout;{timeout_us}"
@@ -188,12 +224,19 @@ def grab_snapshot(
             fix_message=err or REASON_FIXES["URL_INVALID"],
         )
 
+    open_url = rtsp_url.strip()
+    if _url_guard is not None:
+        try:
+            open_url = _url_guard(open_url)
+        except ValueError as exc:
+            return None, ConnectionTestResult(success=False, reason_code="URL_BLOCKED", fix_message=str(exc))
+
     executor = ThreadPoolExecutor(max_workers=1)
-    future = executor.submit(_open_and_grab, rtsp_url.strip(), timeout_seconds)
+    future = executor.submit(_open_and_grab, open_url, timeout_seconds)
     try:
         return future.result(timeout=timeout_seconds)
     except FuturesTimeoutError:
-        probe_code = _probe_rtsp_status(rtsp_url.strip(), timeout_seconds=1.5)
+        probe_code = _probe_rtsp_status(open_url, timeout_seconds=1.5)
         code = probe_code or "TIMEOUT"
         return None, ConnectionTestResult(
             success=False,

@@ -36,7 +36,7 @@ def test_phase9_rbac_and_incident_cases(client):
     hdr_inst = {"Authorization": f"Bearer {inst_tok}"}
     assert client.get("/api/users", headers=hdr_inst).status_code == 403
     assert client.post("/api/users/invite", headers=hdr_inst, json={"name": "X", "email": "x@mnc.com", "password": "password123"}).status_code == 403
-    assert client.post("/api/billing/create-order", headers=hdr_inst, json={"plan_id": "starter", "cameras": 1}).status_code == 403
+    assert client.post("/api/billing/subscribe", headers=hdr_inst, json={"plan_key": "x", "cameras": 1}).status_code == 403
 
     # 3. Manager creates & resolves an Incident Case from an event
     mgr_tok = client.post("/api/auth/login", json={"email": "mgr@mnc.com", "password": "password123"}).get_json()["access_token"]

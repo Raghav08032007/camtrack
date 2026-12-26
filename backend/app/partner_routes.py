@@ -112,7 +112,6 @@ def whatsapp_utility_preview():
     return jsonify(
         {
             "template_category": "UTILITY",
-            "estimated_cost_inr": 0.136,
             "language": lang,
             "message": msg,
         }
@@ -121,44 +120,7 @@ def whatsapp_utility_preview():
 
 @partner_bp.get("/public/pricing")
 def public_pricing():
-    """Public, transparent SMB pricing page data (no quote-only gates)."""
-    return jsonify(
-        {
-            "currency": "INR",
-            "plans": [
-                {
-                    "id": "starter",
-                    "name": "Starter Shop",
-                    "price_per_camera_month": 399,
-                    "features": [
-                        "Works on existing RTSP/ONVIF cameras",
-                        "60s camera health & offline alerts",
-                        "Motion & intrusion zones + 15s clips",
-                        "Telegram alerts & Daily Owner Report",
-                    ],
-                },
-                {
-                    "id": "growth",
-                    "name": "Growth Store / Kitchen",
-                    "price_per_camera_month": 599,
-                    "features": [
-                        "Everything in Starter",
-                        "Walk-away queue counter & PPE safety checks",
-                        "POS CSV exception matching & SOP spot checks",
-                        "WhatsApp morning report (EN / TA / HI)",
-                    ],
-                },
-                {
-                    "id": "chain",
-                    "name": "Multi-Branch Chain",
-                    "price_per_camera_month": 799,
-                    "features": [
-                        "Everything in Growth",
-                        "Multi-branch outlet ranking & benchmarks",
-                        "One-QR installer partner portal",
-                        "Tamper-proof SHA-256 evidence packs",
-                    ],
-                },
-            ],
-        }
-    )
+    """Public pricing page data: the owner's plans from BILLING_PLANS (Phase 12: no prices or features in code)."""
+    from backend.app.billing import public_plans
+
+    return jsonify(public_plans())

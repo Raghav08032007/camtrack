@@ -26,7 +26,7 @@ import requests
 import yaml
 
 from analyzers import AnalyzerPipeline
-from buffer import CLIP_FORMATS, DEFAULT_CLIP_FORMAT, PostEventClipRecorder, RollingClipBuffer, blur_frame
+from buffer import CLIP_FORMATS, DEFAULT_CLIP_FORMAT, PostEventClipRecorder, RollingClipBuffer, blur_frame, blur_video
 from detector import OnnxDetector
 from queue_db import EventRetryQueue
 from recorder import CameraRecorder, RecordingStore
@@ -575,7 +575,8 @@ def export_recording(store: Optional[RecordingStore], payload: dict[str, Any], c
                 pieces.append((part, p_start, datetime.now(timezone.utc).replace(tzinfo=None)))
     if not pieces:
         return {"ok": False, "reason_code": "NO_FOOTAGE", "fix": "Nothing was recorded on this camera at that time."}
-    sent, in_progress = 0, 0
+    sent, in_progress, blur_failed = 0, 0, 0
+    blur = bool(payload.get("blur", True))  # Phase 12: an old server that does not say gets blurred footage
     for path, p_start, p_end in pieces:
         try:
             data = path.read_bytes()
@@ -584,6 +585,12 @@ def export_recording(store: Optional[RecordingStore], payload: dict[str, Any], c
                 # minute of review-quality video is smaller than that. It is sent once it is finished.
                 in_progress += 1
                 continue
+            if blur:
+                data = blur_video(data)
+                if not data.startswith(WEBM_MAGIC):
+                    blur_failed += 1  # never send footage unblurred when the shop asked for blur
+                    logger.warning("Could not blur footage segment %s; not sent", path.name)
+                    continue
             r = post(f"{backend_url}/api/edge/recordings", headers=headers, timeout=120,
                      data={"command_id": str(command_id), "camera_id": str(cam),
                            "start": p_start.isoformat() + "Z", "end": p_end.isoformat() + "Z"},
@@ -594,10 +601,14 @@ def export_recording(store: Optional[RecordingStore], payload: dict[str, Any], c
                 logger.warning("Server refused footage segment %s (HTTP %s)", path.name, r.status_code)
         except Exception as exc:
             logger.warning("Footage upload failed: %s", type(exc).__name__)
-    out: dict[str, Any] = {"ok": sent > 0, "segments_sent": sent, "segments_found": len(pieces)}
+    out: dict[str, Any] = {"ok": sent > 0, "segments_sent": sent, "segments_found": len(pieces), "faces_blurred": blur}
     if in_progress:
         out["segments_still_recording"] = in_progress
-    if not sent:
+    if blur_failed:
+        out["segments_not_blurred"] = blur_failed
+    if not sent and blur_failed:
+        out.update({"reason_code": "BLUR_FAILED", "fix": "The footage could not be blurred, so it was not sent."})
+    elif not sent:
         out.update({"reason_code": "STILL_RECORDING", "fix": "That minute is still being recorded. Try again in a minute."}
                    if in_progress == len(pieces) else
                    {"reason_code": "UPLOAD_FAILED", "fix": "The footage could not be sent to the server."})

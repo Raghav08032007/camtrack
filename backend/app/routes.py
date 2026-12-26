@@ -10,6 +10,7 @@ from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 
 from backend.app.edge_routes import hash_api_key
 from backend.app.cloud_ai import require_cloud_ai_opt_in
+from backend.app.validation import id_arg, int_arg
 from backend.app.extensions import db
 from backend.app.camera_status import set_camera_status
 from backend.app.models import (
@@ -21,6 +22,7 @@ from backend.app.models import (
     Organization,
     PairingCode,
     Site,
+    User,
     Zone,
 )
 from edge_core.catalog import OPEN_SOURCE_MODULES
@@ -32,8 +34,9 @@ from edge_core.paths import list_brands
 from edge_core.pta_analyzer import analyze_people_things_actions, build_owner_requirement_report
 from edge_core.privacy import blur_faces
 from edge_core.qr_onboarding import decode_qr_from_frame, parse_qr_payload, render_qr_svg
+from backend.app.netsafety import save_check
 from edge_core.stream import RTSP_PRESETS, build_rtsp_url, encode_jpeg, grab_snapshot, test_connection, validate_rtsp_url
-from edge_core.plans import get_tier_info
+from backend.app.billing import limit_reached
 
 api_bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -333,6 +336,9 @@ def scan_camera_qr():
     if bool(payload.get("auto_add")) and parsed.get("rtsp_url"):
         rtsp_url = parsed["rtsp_url"]
         ok_url, err_url = validate_rtsp_url(rtsp_url, allow_private_ips=current_app.config.get("ALLOW_PRIVATE_RTSP_IPS", True))
+        if ok_url:
+            err_url = save_check(rtsp_url, current_app.config)
+            ok_url = err_url is None
         if not ok_url:
             return jsonify({"decoded": True, "parsed": parsed, "error": err_url}), 400
         site_id = payload.get("site_id")
@@ -341,6 +347,9 @@ def scan_camera_qr():
             if site_id
             else Site.query.filter_by(organization_id=org_id).first()
         )
+        over = limit_reached(org_id)  # Phase 12: only when billing is enforced
+        if over:
+            return jsonify({"decoded": True, "parsed": parsed, **over}), 403
         if not site:
             site = Site(organization_id=org_id, name="Main Site")
             db.session.add(site)
@@ -386,17 +395,9 @@ def import_nvr_channels():
     if not site:
         return jsonify({"error": "Site not found in organization"}), 404
 
-    org = db.session.get(Organization, org_id)
-    if org:
-        tier_cfg = get_tier_info(getattr(org, "subscription_tier", "professional") or "professional")
-        cam_limit = tier_cfg.get("cameras")
-        if isinstance(cam_limit, int) and Camera.query.filter_by(organization_id=org_id).count() >= cam_limit:
-            return jsonify({
-                "error": f"Camera limit ({cam_limit}) reached for {tier_cfg['name']} plan. Upgrade tier to add more cameras.",
-                "reason_code": "TIER_CAMERA_LIMIT",
-                "tier": org.subscription_tier,
-                "limit": cam_limit,
-            }), 403
+    over = limit_reached(org_id, adding=channels)  # Phase 12: only when billing is enforced
+    if over:
+        return jsonify(over), 403
 
     fernet_key = current_app.config.get("FERNET_KEY", "")
     allow_priv = current_app.config.get("ALLOW_PRIVATE_RTSP_IPS", True)
@@ -410,6 +411,9 @@ def import_nvr_channels():
         valid, err = validate_rtsp_url(url, allow_private_ips=allow_priv)
         if not valid:
             return jsonify({"error": err, "reason_code": "URL_INVALID"}), 400
+        blocked = save_check(url, current_app.config)
+        if blocked:
+            return jsonify({"error": blocked, "reason_code": "URL_BLOCKED"}), 400
 
         cam = Camera(
             organization_id=org_id,
@@ -475,6 +479,9 @@ def create_camera():
     )
     if not valid:
         return jsonify({"error": err, "reason_code": "URL_INVALID"}), 400
+    blocked = save_check(rtsp_url, current_app.config)
+    if blocked:
+        return jsonify({"error": blocked, "reason_code": "URL_BLOCKED"}), 400
 
     if site_id:
         site = Site.query.filter_by(id=int(site_id), organization_id=org_id).first()
@@ -483,17 +490,9 @@ def create_camera():
     if not site:
         return jsonify({"error": "Site not found in organization"}), 404
 
-    org = db.session.get(Organization, org_id)
-    if org:
-        tier_cfg = get_tier_info(getattr(org, "subscription_tier", "professional") or "professional")
-        cam_limit = tier_cfg.get("cameras")
-        if isinstance(cam_limit, int) and Camera.query.filter_by(organization_id=org_id).count() >= cam_limit:
-            return jsonify({
-                "error": f"Camera limit ({cam_limit}) reached for {tier_cfg['name']} plan. Upgrade tier to add more cameras.",
-                "reason_code": "TIER_CAMERA_LIMIT",
-                "tier": org.subscription_tier,
-                "limit": cam_limit,
-            }), 403
+    over = limit_reached(org_id)  # Phase 12: only when billing is enforced
+    if over:
+        return jsonify(over), 403
 
     fernet_key = current_app.config.get("FERNET_KEY", "")
     cam = Camera(
@@ -963,8 +962,23 @@ def test_telegram_alert():
 @api_bp.get("/audit-logs")
 @jwt_required()
 def list_audit_logs():
-    logs = AuditLog.query.filter_by(organization_id=_org_id()).order_by(AuditLog.created_at.desc()).limit(50).all()
-    return jsonify({"audit_logs": [l.to_dict() for l in logs]})
+    """Who changed what, newest first. ?before_id= pages back, ?action= filters (Phase 12 audit log screen)."""
+    limit = int_arg("limit", 50, 1, 200)
+    before_id = id_arg("before_id")
+    q = AuditLog.query.filter_by(organization_id=_org_id())
+    if before_id:
+        q = q.filter(AuditLog.id < before_id)
+    if request.args.get("action"):
+        q = q.filter(AuditLog.action == request.args["action"].strip().upper()[:64])
+    logs = q.order_by(AuditLog.id.desc()).limit(limit + 1).all()
+    more = len(logs) > limit
+    logs = logs[:limit]
+    names = {u.id: u.name or u.email for u in User.query.filter_by(organization_id=_org_id()).all()}
+    rows = [{**l.to_dict(), "who": names.get(l.user_id, "CamTrack" if l.user_id is None else f"user #{l.user_id}")}
+            for l in logs]
+    actions = [a for (a,) in db.session.query(AuditLog.action).filter_by(organization_id=_org_id()).distinct()]
+    return jsonify({"audit_logs": rows, "next_before_id": logs[-1].id if more else None,
+                    "actions": sorted(actions)})
 
 
 @api_bp.post("/vision/colibri-verify")

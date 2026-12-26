@@ -1,6 +1,9 @@
 """Authentication routes: register org+owner, login, refresh, me."""
 
-from flask import Blueprint, jsonify, request
+import threading
+import time
+
+from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import (
     create_access_token,
     create_refresh_token,
@@ -14,6 +17,27 @@ from backend.app.extensions import db
 from backend.app.models import AuditLog, Organization, Site, User
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
+
+# Phase 12: wrong passwords are counted per account (any address), on top of the per-address limit, and an unknown
+# email costs the same time as a wrong password, so neither the answer nor its timing says whether an account exists.
+_DUMMY_HASH = generate_password_hash("not-a-real-password-used-only-for-equal-timing")
+_fails: dict[str, list[float]] = {}  # by email; the server runs one process (DECISIONS.md section 11)
+_fails_lock = threading.Lock()
+
+
+def _locked_for(email: str, now: float) -> int:
+    """Seconds this account is still locked for, or 0."""
+    limit = int(current_app.config.get("LOGIN_MAX_FAILS", 10))
+    window = float(current_app.config.get("LOGIN_FAIL_WINDOW_S", 900))
+    with _fails_lock:
+        recent = [t for t in _fails.get(email, []) if now - t < window]
+        _fails[email] = recent
+        return int(window - (now - recent[0])) + 1 if len(recent) >= limit else 0
+
+
+def _note_fail(email: str, now: float) -> None:
+    with _fails_lock:
+        _fails.setdefault(email, []).append(now)
 
 
 def _tokens_for(user: User) -> dict[str, str]:
@@ -86,9 +110,24 @@ def login():
     email = (payload.get("email") or "").strip().lower()
     password = payload.get("password") or ""
 
+    now = time.time()
+    wait = _locked_for(email, now)
+    if wait:
+        return jsonify({"error": f"Too many wrong passwords for this account. Try again in {wait // 60 + 1} minutes.",
+                        "reason_code": "ACCOUNT_LOCKED"}), 429
     user = User.query.filter_by(email=email).first()
-    if not user or not check_password_hash(user.password_hash, password):
+    ok = check_password_hash(user.password_hash if user else _DUMMY_HASH, password)
+    if not user or not ok:
+        _note_fail(email, now)
         return jsonify({"error": "Invalid email or password"}), 401
+    with _fails_lock:
+        _fails.pop(email, None)
+
+    if user.mfa_enabled:  # Phase 12: the password alone is not enough
+        from backend.app.mfa_routes import pending_token
+
+        return jsonify({"mfa_required": True, "mfa_token": pending_token(user),
+                        "detail": "Send the 6-digit code from your authenticator app to /api/auth/mfa/verify."})
 
     org = db.session.get(Organization, user.organization_id)
     db.session.add(

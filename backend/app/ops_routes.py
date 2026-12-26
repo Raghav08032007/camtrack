@@ -10,6 +10,7 @@ from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 from backend.app import staff_consent
 from backend.app.exceptions_check import site_zone
 from backend.app.exceptions_routes import can_review, import_pos
+from backend.app.validation import int_arg
 from backend.app.extensions import db
 from backend.app.frames import frame_from_request
 from backend.app.models import AuditLog, Camera, Event, PosException, ShiftCheckIn, Site, SpotCheck, StaffMember
@@ -539,7 +540,7 @@ def staff_shift_summary():
     if not can_review():
         return _staff_forbidden()
     org_id = _org_id()
-    hours = max(1, min(168, request.args.get("hours", default=24, type=int)))
+    hours = int_arg("hours", 24, 1, 168)
     now = _utcnow()
     since = now - timedelta(hours=hours)
 

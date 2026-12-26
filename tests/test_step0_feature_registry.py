@@ -34,17 +34,19 @@ def test_every_feature_has_status_and_nothing_is_promoted_without_evidence():
 def test_registry_endpoint_lists_disabled_routes_and_badges():
     c = _app().test_client()
     data = c.get("/api/features/registry").get_json()
-    assert "/pricing" in data["disabled_routes"]
+    assert "/pricing" not in data["disabled_routes"]  # Phase 12: billing is EXPERIMENTAL
+    assert data["route_badges"]["/pricing"] == "EXPERIMENTAL"
     assert data["route_badges"]["/retail"] == "EXPERIMENTAL"
     assert data["counts"]["EXPERIMENTAL"] >= 10
 
 
 def test_disabled_feature_routes_answer_404():
     c = _app().test_client()
-    for ep in ("/api/billing/create-order", "/api/billing/razorpay/webhook", "/api/integrations/whatsapp-send"):
+    for ep in ("/api/integrations/whatsapp-send",):
         r = c.post(ep, json={})
         assert r.status_code == 404, ep
         assert r.get_json()["reason_code"] == "FEATURE_DISABLED"
+    assert c.get("/api/billing/plans").status_code == 200  # Phase 12: billing is EXPERIMENTAL, not disabled
     # A sibling path that only shares a prefix string must not be blocked by mistake.
     assert c.get("/api/integrations/status").status_code != 404
 

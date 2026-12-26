@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settle } from "./settle.js";
 import { randomUUID } from "node:crypto";
 
 const API = "http://127.0.0.1:5050";
@@ -11,6 +12,7 @@ const ist = (d) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata", 
 async function a11y(page) {
   for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport);
+    await settle(page);
     const scan = await new AxeBuilder({ page }).analyze();
     expect(scan.violations.filter((v) => ["serious", "critical"].includes(v.impact))).toEqual([]);
   }

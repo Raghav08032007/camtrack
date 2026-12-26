@@ -472,6 +472,11 @@ def ingest_clearcam_event():
     cam_name = str(p.get("camera_name") or "ClearCam Node").strip()
     cam = Camera.query.filter_by(organization_id=agent.organization_id, name=cam_name).first()
     if not cam:
+        from backend.app.billing import limit_reached
+
+        over = limit_reached(agent.organization_id)  # Phase 12: only when billing is enforced
+        if over:
+            return jsonify(over), 403
         dummy_url = f"rtsp://edge.local/{cam_name.lower().replace(' ', '_')}"
         cam = Camera(
             organization_id=agent.organization_id,

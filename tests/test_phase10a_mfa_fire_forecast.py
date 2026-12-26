@@ -100,12 +100,16 @@ class TestMFA:
         otp = pyotp.TOTP(secret).now()
         client.post("/api/auth/mfa/enable", headers=_auth(token), json={"otp_code": otp})
 
-        # Verify via second-factor endpoint
-        otp2 = pyotp.TOTP(secret).now()
-        r = client.post("/api/auth/mfa/verify", json={
-            "email": "owner10mfa4@test.com",
-            "otp_code": otp2,
-        })
+        # Phase 12: an email and a code are no longer enough; the password step gives a pending token first
+        assert client.post("/api/auth/mfa/verify", json={"email": "owner10mfa4@test.com",
+                                                         "otp_code": pyotp.TOTP(secret).now()}).status_code == 401
+        login = json.loads(client.post("/api/auth/login", json={"email": "owner10mfa4@test.com",
+                                                                "password": "password123"}).data)
+        assert login["mfa_required"] is True and "access_token" not in login
+        assert client.post("/api/auth/mfa/verify", json={"mfa_token": login["mfa_token"], "otp_code": otp}).status_code == 401  # used
+        import time as _t
+        r = client.post("/api/auth/mfa/verify", json={"mfa_token": login["mfa_token"],
+                                                      "otp_code": pyotp.TOTP(secret).at(_t.time() + 30)})
         data = json.loads(r.data)
         assert r.status_code == 200
         assert "access_token" in data
@@ -122,8 +126,9 @@ class TestMFA:
         r = client.post("/api/auth/mfa/disable", headers=_auth(token), json={"otp_code": "999999"})
         assert r.status_code == 401
 
-        # Disable with correct OTP
-        otp_ok = pyotp.TOTP(secret).now()
+        # Disable with a correct, unused code (the enable code's step is spent)
+        import time as _t
+        otp_ok = pyotp.TOTP(secret).at(_t.time() + 30)
         r = client.post("/api/auth/mfa/disable", headers=_auth(token), json={"otp_code": otp_ok})
         assert r.status_code == 200
         assert json.loads(r.data)["mfa_enabled"] is False

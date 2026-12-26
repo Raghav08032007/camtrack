@@ -21,6 +21,7 @@ def app():
                 "JWT_SECRET_KEY": "test-jwt-secret-key-at-least-32-bytes-long",
                 "STORAGE_DIR": str(Path(tmp_dir) / "storage"),
                 "ENABLE_SCHEDULER": False,
+                "ALLOW_LOOPBACK_CAMERAS": True,  # the tests' fake cameras run on 127.0.0.1
             }
         )
         with test_app.app_context():

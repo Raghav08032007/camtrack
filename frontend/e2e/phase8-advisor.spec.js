@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settle } from "./settle.js";
 const API = "http://127.0.0.1:5050";
 const SQUARE = [{ x: .1, y: .1 }, { x: .9, y: .1 }, { x: .9, y: .9 }, { x: .1, y: .9 }];
 
@@ -49,6 +50,7 @@ test("owner sets restaurant goals, previews and confirms scoped rules, asks for 
   for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport);
     console.log(`Accessibility scan ${viewport.width}`);
+    await settle(page);
     const scan = await new AxeBuilder({ page }).analyze();
     expect(scan.violations.filter((v) => ["serious", "critical"].includes(v.impact))).toEqual([]);
   }
