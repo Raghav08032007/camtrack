@@ -122,6 +122,10 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(privacy_bp)
     from backend.app.billing import subscriptions_bp
     app.register_blueprint(subscriptions_bp)  # Phase 12: Razorpay Subscriptions (replaces the one-off order route)
+    from backend.app.pilot import pilot_bp, record_activity, reset_caches as reset_pilot_caches
+    reset_pilot_caches()
+    app.register_blueprint(pilot_bp)  # Phase 13: pilot enrolment, scorecard, check-ins and the shop's report
+    app.after_request(record_activity)  # Phase 13: which days each login used the app, only during a pilot
     from backend.app import netsafety
 
     netsafety.install(app)  # Phase 12: every camera address the server opens is checked first (SSRF)

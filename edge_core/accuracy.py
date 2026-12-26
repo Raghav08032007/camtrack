@@ -16,6 +16,9 @@ BETA_MIN_PRECISION = 0.70
 REAL_MAX_FALSE_ALERTS_PER_DAY = 5.0
 REAL_MIN_LIVE_HOURS = 24.0
 
+# Notices about the system itself, not detections: kept out of detection precision and false-alert figures.
+NOTICE_TYPES = frozenset({"camera_health", "camera_dark_blocked", "camera_blurred", "camera_moved", "test_alert"})
+
 # Minimum confirmed samples before any gate can pass (docs/DECISIONS.md, Phase 2): with fewer, one lucky
 # or unlucky item swings precision by several points (3 of 3 correct would read as 100%).
 MIN_CONFIRMED = {"detections": 200, "events": 50, "count_clips": 10}
@@ -107,6 +110,18 @@ def false_alerts_per_day(wrong_alerts: int, covered_hours: float) -> Optional[fl
     if covered_hours <= 0:
         return None
     return round(wrong_alerts / (covered_hours / 24.0), 2)
+
+
+def wilson_interval(successes: int, total: int, z: float = 1.959964) -> Optional[tuple[float, float]]:
+    """95% Wilson score interval for a proportion (None when there is no data). Shown next to precision so a
+    small sample reads as uncertain: 9 of 10 correct is 90%, but the interval is about 60% to 98%."""
+    if total <= 0:
+        return None
+    p = successes / total
+    denom = 1 + z * z / total
+    centre = (p + z * z / (2 * total)) / denom
+    half = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / denom
+    return (round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4))
 
 
 def percentile(values: Sequence[float], q: float) -> Optional[float]:

@@ -106,7 +106,7 @@ features:
     plan_phase: 2
     backend_prefix: /api/zones
     frontend_route: /cameras/:id/zones
-    test_evidence: tests/test_edge_and_events.py, tests/test_phase2_tools.py
+    test_evidence: tests/test_edge_and_events.py, tests/test_phase2_tools.py, frontend/e2e/phase7-rules.spec.js, frontend/e2e/phase2-alert-review.spec.js
     known_limits: >-
       YOLOX COCO weights + ByteTrack; no precision/recall or counting error measured on labelled real footage yet
       (Phase 2 record/label/score tools are built and tested on synthetic clips only). After-hours zone schedules now
@@ -579,6 +579,23 @@ features:
       shop PC. Clips sent from the shop PC are face-blurred by default and an unblurred clip is never sent if blurring
       fails, but blur accuracy on real faces is not measured (no consenting footage with faces yet). The privacy text
       (docs/PRIVACY.md) is a draft that needs a legal review against India's DPDP Act.
+
+  - id: pilot_programme
+    name: Pilot programme (enrolment, measured scorecard, weekly check-in, anonymised report, promotion decisions)
+    vertical: core
+    input_needed: owner consent; owner ratings of alerts; weekly answers
+    input_source: event_log
+    status: EXPERIMENTAL
+    plan_phase: 13
+    backend_prefixes: [/api/pilot]
+    frontend_route: /settings
+    test_evidence: tests/test_phase13_pilots.py, frontend/e2e/phase13-pilot.spec.js, scripts/pilot_promotion.py
+    known_limits: >-
+      Built and tested on test shops only: no real pilot shop has run yet, so no feature has been promoted. The
+      scorecard uses only alerts the owner rated; use is recorded per login and shop-local day while a pilot is
+      active (an open, visible tab counts as use). The report's checksum catches accidental edits, not deliberate
+      ones (it is not a signature). Promotion decisions come from scripts/pilot_promotion.py and are applied to this
+      file by a person.
 
   - id: billing_razorpay
     name: Billing per camera on Razorpay Subscriptions

@@ -16,14 +16,12 @@ from flask_jwt_extended import get_jwt, jwt_required
 
 from backend.app.extensions import db
 from backend.app.models import Camera, CameraStatusChange, EdgeAgent, Event
-from edge_core.accuracy import REAL_MIN_LIVE_HOURS, false_alerts_per_day, percentile
+from edge_core.accuracy import NOTICE_TYPES, REAL_MIN_LIVE_HOURS, false_alerts_per_day, percentile  # noqa: F401 (NOTICE_TYPES re-exported)
 from edge_core.ledger import compress_ranges, expand_ranges
 
 accuracy_bp = Blueprint("accuracy", __name__, url_prefix="/api/accuracy")
 
 SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
-# Notices about the system itself, not detections: kept out of detection precision and false-alert figures.
-NOTICE_TYPES = frozenset({"camera_health", "camera_dark_blocked", "camera_blurred", "camera_moved", "test_alert"})
 LATENCY_KEYS = ("process_ms", "upload_delay_s", "notify_delay_s")
 
 

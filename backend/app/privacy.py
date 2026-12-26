@@ -175,6 +175,9 @@ def close_account(org_id: int) -> dict[str, int]:
             counts[table.name] = res.rowcount
     db.session.execute(Organization.__table__.delete().where(Organization.id == org_id))
     db.session.commit()
+    from backend.app.pilot import forget_org
+
+    forget_org(org_id)  # its pilot ended with it; never record use against a reused id
     root = current_app.config["STORAGE"].get_path(f"org_{org_id}")
     files = sum(1 for p in root.rglob("*") if p.is_file()) if root.exists() else 0
     shutil.rmtree(root, ignore_errors=True)

@@ -1020,3 +1020,70 @@ class BillingEvent(db.Model):
     razorpay_subscription_id = db.Column(db.String(64), nullable=True)
     applied = db.Column(db.Boolean, nullable=False, default=True)  # false: older than what is already applied
     received_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+
+class PilotEnrollment(db.Model):
+    """Phase 13: a shop taking part in a pilot. While one is active, the app records which days each login used it
+    (pilot_activity); the owner's pilot report is built from this window. ``shop_code`` stands in for the shop's
+    name in that report."""
+
+    __tablename__ = "pilot_enrollments"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    shop_code = db.Column(db.String(16), nullable=False, unique=True)
+    started_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    planned_days = db.Column(db.Integer, nullable=False)
+    ended_at = db.Column(db.DateTime, nullable=True)
+    consent_version = db.Column(db.String(16), nullable=False)
+    consented_by_user_id = db.Column(db.Integer, nullable=True)
+
+    def to_dict(self) -> dict[str, Any]:
+        iso = lambda d: d.isoformat() + "Z" if d else None  # noqa: E731
+        return {"id": self.id, "shop_code": self.shop_code, "started_at": iso(self.started_at),
+                "planned_days": self.planned_days, "ended_at": iso(self.ended_at),
+                "consent_version": self.consent_version}
+
+
+class PilotCheckin(db.Model):
+    """Phase 13: the owner's or manager's answers to the weekly pilot questions."""
+
+    __tablename__ = "pilot_checkins"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    enrollment_id = db.Column(db.Integer, db.ForeignKey("pilot_enrollments.id", ondelete="CASCADE"), nullable=False,
+                              index=True)
+    user_id = db.Column(db.Integer, nullable=True)
+    usefulness = db.Column(db.Integer, nullable=False)  # 1 (not useful) .. 5 (very useful)
+    would_pay = db.Column(db.String(8), nullable=False)  # yes | maybe | no
+    monthly_price_inr = db.Column(db.Integer, nullable=True)  # typed by the owner; never filled in for them
+    comment = db.Column(db.String(1000), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"id": self.id, "usefulness": self.usefulness, "would_pay": self.would_pay,
+                "monthly_price_inr": self.monthly_price_inr, "comment": self.comment,
+                "created_at": self.created_at.isoformat() + "Z"}
+
+
+class PilotActivity(db.Model):
+    """Phase 13: one row per login, shop-local day and part of the app used, only while the shop's pilot is active.
+    No pages, times of day or contents are kept."""
+
+    __tablename__ = "pilot_activity"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = db.Column(db.Integer, nullable=False)
+    day = db.Column(db.Date, nullable=False)
+    feature_id = db.Column(db.String(48), nullable=False)
+
+    __table_args__ = (db.UniqueConstraint("organization_id", "user_id", "day", "feature_id",
+                                          name="uq_pilot_activity"),)

@@ -337,3 +337,35 @@
 - **WhatsApp stays off** (`whatsapp_cloud_api` DISABLED) until a real test with a verified Meta business account.
 - **Left out of Phase 12:** SSO (OIDC); a shared rate limit across several server processes; backups and a tested
   restore; an OWASP ASVS L1 checklist; recovery codes for two-step sign-in.
+
+## 21. Phase 13 decisions (2026-12-26)
+
+- **Each pilot shop measures itself; there is no cross-shop admin login.** A login that can read every shop would
+  break tenant isolation and the role policy of Phase 12. Instead each shop's owner downloads an anonymised pilot
+  report (shop code, numbered cameras, counts and measured figures only) and decides who gets it.
+  `scripts/pilot_promotion.py` combines the reports. It works the same whether the shops share one server or each
+  runs its own.
+- **Pilot rules on top of the plan's gates** (`edge_core/pilot.py`): a feature is decided only from at least 3 shops,
+  each with a pilot of at least 14 days and at least 90% of that feature's alerts rated. Precision is pooled over
+  those shops (gate on at least 50 rated alerts, as in Phase 2). False alerts are gated camera by camera: the worst
+  camera online at least 24 h decides, because the plan says "per camera per day". Shops whose own precision is under
+  70% are listed as warnings, not blockers. These thresholds are constants that can be changed in one place.
+- **Shown next to precision, not used for the gate:** the 95% Wilson range and the precision if every unrated alert
+  were wrong, so a small or partly rated sample reads as uncertain. The gate stays the plan's point estimate.
+- **Features that raise no alerts are the owner's call.** They have no precision to gate on. The proposal shows how
+  many shops used them and on how many days, and does not invent a gate.
+- **The script proposes; a person edits features.yaml.** A demotion is proposed like a promotion. Heuristic features
+  (fire/smoke, fall) are capped at EXPERIMENTAL.
+- **Use is recorded only during a pilot, after the owner's consent, at the coarsest useful level:** one row per login,
+  shop-local day and part of the app (from the request path and features.yaml). No pages, times of day or contents.
+  The app only refreshes while its tab is visible, so a hidden tab does not count as use. The records are in the data
+  copy and are deleted with the account.
+- **False alerts per day appear only after 24 hours online.** The browser test showed 1 false alert on a camera
+  online for a few seconds reading as about 32,000 a day.
+- **The report checksum is computed over number values, not their spelling.** Browsers write 1.0 as 1, which broke
+  the checksum of every report downloaded from the screen (found by the browser test). The checksum catches
+  accidental edits; it is not a signature.
+- **zones_and_line_cross now lists its browser tests** (zone drawn in Phase 7, alerts rated in Phase 2), which were
+  passing but not recorded as evidence. No other feature's evidence was changed.
+- **The signage heading no longer says "Compliance".** It read "India DPDP Compliance & Signage Pack" while the text is
+  a draft awaiting legal review; it is now "Signage and staff notice", which is also what the docs already called it.

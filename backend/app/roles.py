@@ -45,6 +45,7 @@ OWNER_WRITE = frozenset({
     "billing.send_whatsapp_template", "subscriptions.subscribe", "subscriptions.verify_payment", "subscriptions.cancel",
     "clearcam.cc_set_retention", "vehicles.vehicle_settings", "partner.create_installer_qr",
     "privacy.delete_footage_route", "privacy.close_account_route",
+    "pilot.enroll", "pilot.end",
 })
 
 READ_MANAGER = frozenset({
@@ -52,10 +53,11 @@ READ_MANAGER = frozenset({
     "ops.staff_shift_summary", "partner.list_installer_tokens", "billing.integrations_status",
     "enterprise.security_status", "enterprise.list_org_users", "enterprise.list_cases",
     "enterprise.case_investigation_summary", "alerts.list_deliveries", "alerts.list_channels", "accuracy.delivery",
-    "advisor.get_profile", "privacy.summary",
+    "advisor.get_profile", "privacy.summary", "pilot.scorecard",
 })
 
-READ_OWNER = frozenset({"integrations.integrations_overview", "privacy.export_data", "subscriptions.get_subscription"})
+READ_OWNER = frozenset({"integrations.integrations_overview", "privacy.export_data", "subscriptions.get_subscription",
+                        "pilot.report"})
 
 WORDS = {2: "a manager or the owner", 3: "the owner"}
 

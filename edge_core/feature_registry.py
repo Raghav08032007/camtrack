@@ -50,6 +50,16 @@ def disabled_feature_for_path(path: str) -> dict[str, Any] | None:
     return None
 
 
+def feature_id_for_path(path: str) -> str | None:
+    """Id of the feature whose backend prefix matches ``path`` most specifically (longest prefix), or None."""
+    best, best_len = None, -1
+    for feat in load_feature_registry()["features"]:
+        for p in feature_prefixes(feat):
+            if _path_matches(path, p) and len(p.rstrip("/")) > best_len:
+                best, best_len = feat.get("id"), len(p.rstrip("/"))
+    return best
+
+
 def get_feature(feature_id: str) -> dict[str, Any] | None:
     """Return a single feature entry by id."""
     for feat in load_feature_registry()["features"]:

@@ -7,6 +7,7 @@ import RecordingSettings from "../components/RecordingSettings.jsx";
 import TeamSettings from "../components/TeamSettings.jsx";
 import ApiAccessSettings from "../components/ApiAccessSettings.jsx";
 import { MfaSettings, PlanBillingSettings, PrivacySettings } from "../components/PrivacySettings.jsx";
+import PilotSettings from "../components/PilotSettings.jsx";
 import { BrowserAlerts, COMMON_ZONES, EmailAlerts, TelegramGuide } from "../components/AlertChannelSettings.jsx";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -217,6 +218,8 @@ export default function SettingsPage() {
 
       <PlanBillingSettings />
 
+      <PilotSettings />
+
       <ApiAccessSettings />
 
       {/* Edge Agent Keys */}
@@ -274,13 +277,13 @@ export default function SettingsPage() {
         </ul>
       </div>
 
-      {/* DPDP Compliance & Signage Pack */}
+      {/* Signage and staff notice (draft text: docs/PRIVACY.md needs a legal review) */}
       <div className="rounded-card border border-slate-200 p-6 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-xl font-bold text-slate-900">India DPDP Compliance &amp; Signage Pack</h2>
+            <h2 className="text-xl font-bold text-slate-900">Signage and staff notice</h2>
             <p className="text-xs text-slate-600">
-              Generate printable premises notice and employee consent text for your business.
+              Printable notice for your premises and consent text for staff. Draft wording: have it checked against India's DPDP Act before relying on it.
             </p>
           </div>
           <button
