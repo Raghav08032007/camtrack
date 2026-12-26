@@ -14,7 +14,7 @@
 # input_source: detector | tracker | zone | pos_csv | webhook | manual | frame | telemetry | none
 
 version: "2.0"
-updated_at: "2026-12-21"
+updated_at: "2026-12-25"
 
 features:
   # ── Core platform ──────────────────────────────────────────────────────────
@@ -51,20 +51,42 @@ features:
     plan_phase: 1
     backend_prefixes: [/api/edge, /api/edge-agents, /api/installer]
     frontend_route: /settings
-    test_evidence: tests/test_edge_and_events.py
-    known_limits: No pairing code yet (Phase 1). Agent is configured by pasting an API key.
+    test_evidence: tests/test_edge_and_events.py, tests/test_phase1_pairing_and_onboarding.py, tests/test_phase1_onboarding_api.py, tests/test_phase2_live_run.py, tests/test_phase3_delivery.py, tests/test_phase3_faultproxy.py, scripts/phase3/soak.py, docs/phase1_recovery.json
+    known_limits: >-
+      Phase 3: every event is numbered by the agent's ledger when detected and accounted for at
+      /api/accuracy/delivery (received, queued, refused or lost); refused uploads no longer block the queue; a wrong
+      edge clock is corrected from timed heartbeat round trips and an alert is never refused for its time; one box runs
+      each camera. 25-minute fault soak (quick3, 4 test cameras, timed Test alerts, simulated faults): 172 of 172
+      alerts arrived, 0 lost or refused; a silent camera was reported offline after 11.3 s and back 3.1 s after it
+      returned; the shop PC is reported offline after 90 s without a heartbeat, on purpose. The 7-day soak has not
+      been run yet (needs the PC awake and on the charger for 7 days). See docs/plan-v2/PHASE3_REPORT.md.
+      Pairing code/QR, outbound-only command channel, live config refresh, offline queue and auto-reconnect are built.
+      Reconnect measured at 5.4 s against a MediaMTX relay (not a physical camera). 2-hour soak run 1 was disturbed by
+      load on the test PC (3.7% frames dropped); run 2 pending. Packaged as camtrack-agent.exe and a Docker image;
+      Docker Desktop on Windows/macOS cannot do LAN discovery (host networking is Linux-only).
+      Phase 2: events carry latency stamps (agent processing, upload, Telegram), and every camera status change is
+      kept (camera_status_changes) so a live run knows the hours each camera was online.
 
   - id: camera_connection_wizard
-    name: Camera connection, RTSP presets, ONVIF discovery and health
+    name: Camera connection, discovery, brand stream library, ONVIF stream lookup, camera health
     vertical: core
-    input_needed: RTSP/HTTP URL, ONVIF probe, camera password
+    input_needed: one camera/DVR username and password from the owner
     input_source: manual
     status: EXPERIMENTAL
     plan_phase: 1
-    backend_prefixes: [/api/sites, /api/cameras, /api/brands]
+    backend_prefixes: [/api/sites, /api/cameras, /api/brands, /api/rtsp-library]
     frontend_route: /cameras/new
-    test_evidence: tests/test_phase10b_hls_presets_copilot_openapi.py
-    known_limits: Not yet tested on any physical camera or NVR. The MediaMTX integration test needs a running relay.
+    test_evidence: tests/test_phase1_camera_connection.py, tests/test_phase1_onboarding_api.py, docs/phase1_recovery.json, frontend/e2e/phase1-onboarding.spec.js
+    known_limits: >-
+      Proven only against fake RTSP/ONVIF servers and a MediaMTX relay with digest auth (not a physical camera).
+      On a real site network, discovery (Hikvision SADP + two-pass RTSP scan) found a Hikvision DS-7108HGHI-K1 DVR
+      in 8 s and its RTSP answered 401 Digest; no real video yet because the owner has not entered the DVR login.
+      Tapo untested: on the test network RTSP 554 and ONVIF 2020 stayed closed on all six Tapo devices for 45 minutes
+      (likely needs the Camera Account and Third-Party Compatibility turned on).
+      Health thresholds (dark, blurred, blocked, moved) are starting values, not tuned on real cameras. "Moved" on
+      rendered scenes: pans/tilts 4-10% caught 18/18, parked object and dimming ignored 12/12, camera turned to a
+      different scene caught only 10/30. Very plain views (<4 detailed tiles of 12) report low_detail, never moved.
+      Dahua/CP Plus paths come from secondary sources; Uniview, Ezviz and generic paths are unverified.
 
   - id: zones_and_line_cross
     name: Zones, intrusion and line-crossing counting
@@ -75,8 +97,11 @@ features:
     plan_phase: 2
     backend_prefix: /api/zones
     frontend_route: /cameras/:id/zones
-    test_evidence: tests/test_edge_and_events.py
-    known_limits: YOLOX COCO weights + ByteTrack; no precision/recall measured on labelled real footage.
+    test_evidence: tests/test_edge_and_events.py, tests/test_phase2_tools.py
+    known_limits: >-
+      YOLOX COCO weights + ByteTrack; no precision/recall or counting error measured on labelled real footage yet
+      (Phase 2 record/label/score tools are built and tested on synthetic clips only). After-hours zone schedules now
+      follow the frame's own time. No agreed counting-error limit, so this feature cannot pass REAL yet.
 
   - id: events_and_clips
     name: Events, pre/post-roll clips, snapshots and storage
@@ -87,8 +112,16 @@ features:
     plan_phase: 3
     backend_prefixes: [/api/events, /api/storage]
     frontend_route: /events
-    test_evidence: tests/test_phase2_nonblocking_clips_and_e2e.py
-    known_limits: Local filesystem storage; no disk-full eviction or retention enforcement yet.
+    test_evidence: tests/test_phase2_nonblocking_clips_and_e2e.py, tests/test_phase2_live_run.py, tests/test_phase3_search_timeline.py, tests/test_phase3_delivery.py, frontend/e2e/phase2-alert-review.spec.js, frontend/e2e/phase3-events.spec.js
+    known_limits: >-
+      Phase 3: clips are WebM (VP8) and play in the browser; a clip a browser cannot play says so and offers a download
+      (browser test). Search by time (with the owner's time zone), camera, type, severity and rating, with paging; a
+      day timeline per camera with status, alerts and recorded stretches (browser test, alerts posted by the test,
+      not detected from video). With face blur on, the agent blurs faces in snapshots and clips (frontal-face detector,
+      best effort). Alert snapshots, clips and pulled footage are stored encrypted with the server's key (*.enc,
+      about a third larger) and decrypted only for the shop's own users: this protects a leaked disk or backup, not a
+      fully taken-over server. Evidence packs name the clip by its format and add nothing that was not saved.
+      Server-side alert footage is deleted by retention only when an owner runs it.
 
   - id: clearcam_nvr_hub
     name: Encrypted clip vault, NVR timeline and segments
@@ -99,8 +132,47 @@ features:
     plan_phase: 3
     backend_prefix: /api/clearcam
     frontend_route: /clearcam
-    test_evidence: tests/test_phase26_clearcam_master.py
-    known_limits: Retention policy and floorplan are held in memory (lost on restart). Staff-uniform filter is an HSV colour heuristic.
+    test_evidence: tests/test_phase26_clearcam_master.py, tests/test_phase3_clips_retention_search.py
+    known_limits: >-
+      Retention policy and floorplan are stored in the database; changing or enforcing retention is for owners and
+      managers only and audit-logged (Phase 3; it was open to any user and could wipe stored footage). The server-side
+      "NVR segments" list was removed (nothing wrote to it and it was not per shop): recordings are on the shop PC
+      (onsite_recording). Staff-uniform filter is an HSV colour heuristic. No footage measure defined yet.
+
+  - id: live_view
+    name: Live view in the browser (through the shop's CamTrack box, or direct)
+    vertical: core
+    input_needed: a camera the edge agent (or the server) can reach
+    input_source: frame
+    status: EXPERIMENTAL
+    plan_phase: 3
+    frontend_route: /sites
+    test_evidence: tests/test_live_mjpeg_stream.py, frontend/e2e/phase3-live-recording.spec.js
+    known_limits: >-
+      Measured against the MediaMTX test relay on this laptop, not a physical camera: first picture 0.5-2.3 s after
+      opening (5 cold starts, script) and 2.3-2.5 s in the browser test (4 runs); 3.4-4.2 pictures a second; at most
+      960 px wide. Each camera is decoded on one thread (FFmpeg's default held back one picture per CPU thread, 16
+      here, about 1 s at 15 pictures a second). The agent hears about a viewer on its 2-second command poll. Frames are kept in the server's memory, so
+      the server must run as one process. Face blur uses OpenCV's frontal-face detector (best effort).
+
+  - id: onsite_recording
+    name: Continuous recording on the shop PC, retention, disk-full eviction, playback from the timeline
+    vertical: core
+    input_needed: owner turns recording on per camera; retention days and size cap
+    input_source: frame
+    status: EXPERIMENTAL
+    plan_phase: 3
+    frontend_route: /events
+    test_evidence: tests/test_phase3_recording.py, frontend/e2e/phase3-live-recording.spec.js, scripts/phase3/soak.py
+    known_limits: >-
+      WebM (VP8) at 5 frames a second, at most 960 px wide, 60-second segments; for review, the DVR keeps the
+      full-quality copy. Retention days and a size cap from Settings; oldest first; pauses below 5 GB free. Footage
+      leaves the shop only when someone plays it (at most 10 minutes per request, kept 24 hours on the server,
+      audit-logged). A pause of more than 3 s ends a segment, so an outage is never listed as recorded; the minute
+      being recorded can be pulled only once it is finished. Recordings are not blurred and not encrypted on the
+      shop PC. Measured on the test relay's 640x360 video (little movement): 5.4 KB/s, about 0.45 GB a day per
+      camera; recording covered 100% of the quiet windows in soak quick3 and resumed 9.3 s after a power loss. Real
+      cameras will use more. The 7-day soak (retention and eviction over days) has not been run yet.
 
   - id: event_search
     name: Plain-language search over event metadata
@@ -115,28 +187,149 @@ features:
     known_limits: TF-IDF ranking; the 20-question ground-truth check has not been run.
 
   - id: alerts_telegram_webpush
-    name: Telegram and web push alerts with feedback
+    name: Alerts on Telegram, email and browser, with photo, clip and the rule that sent them
     vertical: core
-    input_needed: Telegram bot token / browser push subscription
+    input_needed: Owner's Telegram bot token and chat; operator SMTP sender; operator VAPID key for browser alerts
     input_source: webhook
     status: EXPERIMENTAL
     plan_phase: 4
-    backend_prefixes: [/api/settings, /api/alerts]
+    backend_prefixes: [/api/settings, /api/alerts, /api/alert-channels, /api/alert-deliveries, /api/push]
     frontend_route: /settings
-    test_evidence: tests/test_phase5_integrations.py
-    known_limits: No real Telegram token tested yet. Alert precision before/after feedback not measured.
+    test_evidence: >-
+      tests/test_phase4_channels.py (RFC 8291 Appendix A vectors, VAPID signature check, Telegram/web push against
+      local fake servers over HTTP, email message), tests/test_phase4_rules_engine.py (retries, back-off,
+      retry_after), frontend/e2e/phase4-alerts.spec.js (browser: token, chat id finder, rule, alert with photo and
+      clip to a stand-in Bot API, event -> Bot API call 1.08-1.14 s of which 1.0 s was before upload), scripts/phase4/telegram_latency.py
+    known_limits: >-
+      Not yet sent to real Telegram, a real mail server or a real browser push service: real delivery time is not
+      measured (needs the owner's bot token; email needs an SMTP sender; browser alerts need a VAPID key and HTTPS).
+      Sent means the channel accepted the message, not that the phone showed it. WhatsApp not offered (needs a
+      verified Meta Business account). A send cut off by a server restart may be delivered twice.
+
+  - id: alert_rules_engine
+    name: Alert rules and metric catalogue
+    vertical: core
+    input_needed: Owner-written rules over stored events
+    input_source: telemetry
+    status: EXPERIMENTAL
+    plan_phase: 4
+    backend_prefixes: [/api/alert-rules, /api/metrics]
+    frontend_route: /rules
+    test_evidence: tests/test_phase4_rules_engine.py, frontend/e2e/phase4-alerts.spec.js
+    known_limits: >-
+      Rules only decide who is told; they cannot make a detection more accurate. False alerts per rule are counted
+      from the owner's useful/false-alarm ratings and none have been collected yet (no real camera alerts so far).
+      Zone filters need events that carry zone_id.
 
   - id: owner_reports
-    name: Owner daily/summary report (EN/TA/HI)
+    name: Daily and weekly reports that match the event log
     vertical: core
-    input_needed: stored events, camera health, POS exceptions
+    input_needed: stored events, alert log, camera status history
     input_source: telemetry
     status: EXPERIMENTAL
     plan_phase: 4
     backend_prefix: /api/reports
     frontend_route: /reports
-    test_evidence: tests/test_phase2_reports.py
-    known_limits: Counts come from stored events only; no rupee values are invented. Report-vs-event-log reconciliation test not run on real data.
+    test_evidence: >-
+      tests/test_phase4_reports.py (local midnight, 23 and 25 hour days, 300 random events over 35 days and 5 weeks,
+      CSV rows, scheduled sending), scripts/phase4/reconcile_reports.py on copies of the three Phase 3 soak databases
+      (473 stored events, 6 windows, 0 mismatches), tests/test_phase2_reports.py
+    known_limits: >-
+      Calendar day/week in the shop's time zone; total counts every stored event, including test alerts, which are
+      shown separately. Not yet run on a real shop's events (none yet). The older rolling-24-hour report
+      (/api/reports/daily) and /api/reports/summary are kept for their screens and are not reconciled; since Phase 5
+      they, the keyword "Ask about your shop" search, the leakage score, the highlights reel and the WhatsApp preview
+      are shown only on the Labs page (/labs), not on Reports.
+
+  - id: owner_app_shell
+    name: Owner app (Today, Live, Alerts & Clips, Reports, Rules, Cameras & Sites, Settings, Labs) in EN/TA/HI
+    vertical: core
+    input_needed: none (presents stored data)
+    input_source: none
+    status: EXPERIMENTAL
+    plan_phase: 5
+    backend_prefixes: []
+    frontend_route: /
+    test_evidence: >-
+      frontend/e2e/phase5-shell.spec.js (axe-core WCAG 2.0/2.1 A+AA on 11 screens x 2 sizes plus the open More sheet
+      and rule editor: 24 runs, 0 violations; phone bottom bar and More sheet incl. focus trap and focus return;
+      language switch to Tamil and Hindi survives reload; Today's "needs a look" count follows the event log; a failed
+      camera list is reported as "could not check", never as "no cameras"),
+      frontend/e2e/phase2-screens.spec.js (17 screens, no crash / made-up numbers)
+    known_limits: >-
+      Usability gate (3 first-time owners x 5 tasks, docs/plan-v2/USABILITY_TEST.md) not run yet: needs three people.
+      Tamil and Hindi text is machine-drafted and awaits native-speaker review. Only the shell, Today, Live, Reports,
+      Labs, sign-in/register, page headers and the camera wizard are translated; the bodies of Alerts & Clips, Rules,
+      Cameras & Sites and Settings are still English. axe checks rules a machine can test; screen-reader runs with
+      TalkBack/VoiceOver have not been done. Labs screens keep their older layouts with the new palette.
+
+  - id: owner_assistant
+    name: Ask CamTrack assistant (setup guide, alert and metric explanations, answers from the shop's own data) in EN/TA/HI
+    vertical: core
+    input_needed: none (reads stored events, cameras, rules and channels); optional local model or cloud opt-in
+    input_source: none
+    status: EXPERIMENTAL
+    plan_phase: 6
+    backend_prefixes: [/api/assistant]
+    frontend_route: /  # Ask button on every signed-in page
+    test_evidence: >-
+      scripts/assistant_eval.py on tests/fixtures/assistant_eval_v1.json (50 questions frozen before the engine,
+      sha256 8a9e9ad1...7c87): built-in engine 50/50, refusals 10/10, 0 replies with an unchecked number
+      (docs/plan-v2/phase6_eval.json); rephrased set (30, written after the engine) 23/30 on first run;
+      tests/test_phase6_assistant.py (number check withholds invented numbers, org isolation, read-only, cloud
+      opt-in gate, tool loop and audit with a fake model, fallback on model failure, local model via fake server);
+      frontend/e2e/phase6-assistant.spec.js (count matches the Reports period total, Explain this alert, Tamil
+      answer, refusals leave rules unchanged, keyboard focus trap, axe 0 serious/critical at 390 and 1366 px)
+    known_limits: >-
+      The built-in engine matches question patterns: it answers one question at a time, does not use earlier turns,
+      and misses unusual phrasings (7 of 30 rephrased questions failed before tuning). The questions and the engine
+      were written by the same author. Local model qwen3:4b (Ollama) measured in Phase 7: model-only 32/50 (fails
+      the gate), hybrid 50/50 and 30/30 (the built-in engine answered almost all). No cloud model has been run
+      (needs owner approval and budget). Tamil and Hindi wording has not been reviewed by a
+      native speaker; romanised Hindi is not understood; "kal"/"कल" is read as yesterday.
+
+  - id: assistant_rule_drafting
+    name: Rules from plain words (assistant drafts, owner confirms; zones drawn on the card; undo; per-rule baseline; groups and conflicts) in EN/TA/HI
+    vertical: core
+    input_needed: the owner's words; a zone drawn on the camera picture when the place has none
+    input_source: none
+    status: EXPERIMENTAL
+    plan_phase: 7
+    backend_prefixes: [/api/assistant/rule-draft, /api/alert-rules/changes, /api/alert-rules/baseline, /api/alert-rules/organize]
+    frontend_route: /rules  # and the draft card in the Ask panel on every page
+    test_evidence: >-
+      scripts/rule_eval.py on tests/fixtures/rule_requests_v1.json (30 requests frozen before the drafter, sha256
+      4e550e06...6dfc): built-in parser 28/30 on first run, 30/30 after fixing two classes; rephrased set (20,
+      written after the drafter) 16/20 on first run, 20/20 after; notification audit replaying 840 synthetic events
+      through the real alert engine with every drafted rule saved: 886 alerts sent, 0 without a matching rule by an
+      independent re-implementation of rule matching, and 0 alerts from the 21 rules after undoing them
+      (docs/plan-v2/phase7_eval.json); tests/test_phase7_rules.py (drafts change nothing, confirm needs owner or
+      manager, zone drawn while confirming, undo create/update/delete and later-change-first, org isolation,
+      opening hours, baseline trend, daily summary per rule, local model and fallback with a fake Ollama);
+      frontend/e2e/phase7-rules.spec.js (draft, save, Rules page, undo; camera choice and zone sketch with the
+      keyboard path; opening hours; axe 0 serious/critical at 390 and 1366 px)
+    known_limits: >-
+      The built-in parser matches patterns and was written by the same author as both request sets. The audit
+      replays synthetic events, not camera footage. Draft summaries are in English even when the request is Tamil
+      or Hindi, and Tamil/Hindi requests need the English camera or zone name. A place name containing a word
+      CamTrack cannot measure ("cash drawer area") is refused. The edge box's own counter threshold (60 s) still
+      applies under a drafted "counter empty" rule. Real Telegram/email delivery of drafted rules is not yet tested.
+  - id: business_advisor
+    name: Business advisor, profile and industry setup packs
+    vertical: core
+    input_needed: business profile, camera zones, event and delivery history
+    input_source: event_log
+    status: EXPERIMENTAL
+    plan_phase: 8
+    backend_prefix: /api/advisor
+    frontend_route: /suggestions
+    test_evidence: tests/test_phase8_advisor.py (10), frontend/e2e/phase8-advisor.spec.js, docs/plan-v2/phase8_eval.json
+    known_limits: >-
+      Measured on synthetic data only (5 frozen profiles: 29 suggestions, 0 uncited numbers, 0 recount
+      discrepancies, 11/11 rule drafts, expected-signal recall 25/27). Usefulness (gate: >=80% judged useful) not yet
+      judged by an owner or expert; live camera validation pending. Advisor text and the Suggestions page are in
+      English. Peak windows on sparse data can miss a rush split across two hours. No individual productivity,
+      customer churn or order-delivery inference from cameras alone.
 
   - id: operational_service_monitor
     name: Owner rules, prompt-to-rule and service-flow monitoring
@@ -163,16 +356,50 @@ features:
     known_limits: Human-review workflow only; nothing is auto-accused.
 
   - id: pos_exception_matching
-    name: POS CSV / Tally / Petpooja import and exception review
+    name: Bill checks (POS export vs counter camera) for human review
     vertical: core
-    input_needed: POS CSV, Tally XML or Petpooja webhook
+    input_needed: POS CSV export with bill time and type; counter camera with queue, service, exit and counter zones
     input_source: pos_csv
     status: EXPERIMENTAL
-    plan_phase: 6
-    backend_prefixes: [/api/pos, /api/spot-checks, /api/benchmarks]
-    frontend_route: /ops
-    test_evidence: tests/test_phase5_ops.py
-    known_limits: Flags are for human review only; false-flag rate not measured on a real business day.
+    plan_phase: 9
+    backend_prefixes: [/api/exceptions, /api/pos, /api/spot-checks, /api/benchmarks]
+    frontend_route: /checks
+    test_evidence: tests/test_phase9_exceptions.py, frontend/e2e/phase9-checks.spec.js, tests/test_phase5_ops.py
+    known_limits: >-
+      Precision not measured on a real POS export and real footage (gate open). Synthetic tests only. Uses the edge
+      agent's anonymous queue and counter-zone samples, so a customer missed by the detector can list a refund
+      wrongly, and all counter cameras at a site are combined (a second till can hide a real problem). Tally
+      exports have no time of day and cannot be checked; Petpooja field names are unverified and its webhook needs
+      a CamTrack login. Owner/manager only; listed for a look, never an accusation.
+
+  - id: gate_register_checks
+    name: Gate register vs gate camera (vehicles by time)
+    vertical: industrial
+    input_needed: gate register CSV or typed lines; gate camera with a gate zone and status history
+    input_source: detector
+    status: EXPERIMENTAL
+    plan_phase: 9
+    backend_prefix: /api/exceptions
+    frontend_route: /checks
+    test_evidence: tests/test_phase9_exceptions.py
+    known_limits: >-
+      Matches by time only (no plate reading until Phase 10); direction not compared. Not measured on real gate
+      footage. Sightings closer than 60 s are joined, so two vehicles arriving together count as one.
+
+  - id: staff_consent_roster
+    name: Staff roster with recorded consent, badge/QR check-in and counter cover
+    vertical: core
+    input_needed: staff consent (method, notice version, language) recorded by the owner
+    input_source: manual
+    status: EXPERIMENTAL
+    plan_phase: 9
+    backend_prefix: /api/staff
+    frontend_route: /staff
+    test_evidence: tests/test_phase9_exceptions.py, frontend/e2e/phase9-checks.spec.js, tests/test_phase6_roster_and_exceptions.py
+    known_limits: >-
+      Consent flow tested end to end in the browser with synthetic data; not yet used with real staff. Tamil and
+      Hindi notices need a native speaker's review. Counter cover is shown only when one person is checked in on a
+      counter camera, and was not compared with a paper shift log. No face recognition and no work scores.
 
   - id: cloud_ai_vision
     name: Cloud AI (Gemini) frame Q&A, PTA report and alert summaries

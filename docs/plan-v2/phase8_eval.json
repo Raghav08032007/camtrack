@@ -1,0 +1,1599 @@
+{
+ "summary": {
+  "fixture": "tests/fixtures/advisor_profiles_v1.json",
+  "fixture_sha256": "24df59b3b78acf15c9bb1ca4f04a9afd402c3efa617bbb2a0d0db10e52ff98fe",
+  "seed": 8,
+  "days": 14,
+  "period_end_utc": "2026-12-24T18:30:00Z",
+  "profiles": 5,
+  "suggestions": 29,
+  "data_based": 21,
+  "evidence_items": 64,
+  "uncited": 0,
+  "no_evidence": 0,
+  "dropped": 0,
+  "recount_problems": 0,
+  "must_not": 0,
+  "expected": 27,
+  "expected_found": 25,
+  "drafts": 11,
+  "drafts_ok": 11,
+  "recall": "25/27",
+  "citation_gate": true,
+  "recompute_gate": true,
+  "must_not_gate": true,
+  "drafts_gate": true,
+  "usefulness": "pending: judged by the owner or an expert on docs/plan-v2/PHASE8_JUDGING_SHEET.md"
+ },
+ "profiles": [
+  {
+   "id": "retail",
+   "name": "Sri Lakshmi Supermarket",
+   "business_type": "retail",
+   "events": 956,
+   "events_by_type": {
+    "line_cross": 882,
+    "counter_unstaffed": 28,
+    "loitering": 14,
+    "camera_blurred": 14,
+    "queue_surge": 18
+   },
+   "ms": 36.6,
+   "suggestions": [
+    {
+     "id": "noisy:2",
+     "signal": "noisy_rule",
+     "kind": "review",
+     "title": "“Loitering watch” sends mostly false alarms",
+     "text": "11 of the 13 alerts you rated from “Loitering watch” in the last 14 days were false alarms. Check its zone covers only the area that matters, or give it a longer limit or quieter hours.",
+     "priority": 85,
+     "basis": "data",
+     "subject": "Loitering watch",
+     "evidence": [
+      {
+       "label": "Alerts you rated",
+       "value": 13,
+       "query": {
+        "rule_id": 2,
+        "rated": true
+       },
+       "href": null
+      },
+      {
+       "label": "Rated false alarm",
+       "value": 11,
+       "query": {
+        "rule_id": 2,
+        "feedback": "down"
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": null,
+     "link": {
+      "label": "Open Rules",
+      "href": "/rules"
+     }
+    },
+    {
+     "id": "camera:3",
+     "signal": "camera_problem",
+     "kind": "placement",
+     "title": "Fix Aisle 2's picture",
+     "text": "Aisle 2 had 14 blurred-picture notices in the last 14 days. Clean the lens and refocus the camera; a blurred picture misses people.",
+     "priority": 75,
+     "basis": "data",
+     "subject": "Aisle 2",
+     "evidence": [
+      {
+       "label": "Blurred-picture notices on Aisle 2",
+       "value": 14,
+       "query": {
+        "types": [
+         "camera_blurred"
+        ],
+        "camera_id": 3
+       },
+       "href": "/events?camera=3"
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": null,
+     "link": {
+      "label": "Open Live",
+      "href": "/live"
+     }
+    },
+    {
+     "id": "counter_gap",
+     "signal": "counter_gap",
+     "kind": "rule",
+     "title": "Counter left empty around 13:00–14:00",
+     "text": "28 of 28 empty-counter alerts in the last 14 days were between 13:00 and 14:00. Plan cover for the counter then, for example by moving a break. A rule can tell you when it happens.",
+     "priority": 70,
+     "basis": "data",
+     "subject": "",
+     "evidence": [
+      {
+       "label": "Counter left unstaffed 13:00–14:00",
+       "value": 28,
+       "query": {
+        "types": [
+         "counter_unstaffed"
+        ],
+        "hours": [
+         13,
+         14
+        ]
+       },
+       "href": "/reports?period=week"
+      },
+      {
+       "label": "All of them",
+       "value": 28,
+       "query": {
+        "types": [
+         "counter_unstaffed"
+        ]
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": "Tell me if the Counter is empty for 5 minutes during opening hours",
+     "link": null
+    },
+    {
+     "id": "queue_peak",
+     "signal": "queue_peak",
+     "kind": "rule",
+     "title": "Queues build up around 19:00–20:00",
+     "text": "12 of 18 long-queue alerts in the last 14 days were between 19:00 and 20:00. Open a second counter or add a hand then. A rule can tell you when the queue gets long.",
+     "priority": 65,
+     "basis": "data",
+     "subject": "",
+     "evidence": [
+      {
+       "label": "Long queue 19:00–20:00",
+       "value": 12,
+       "query": {
+        "types": [
+         "queue_surge"
+        ],
+        "hours": [
+         19,
+         20
+        ]
+       },
+       "href": "/reports?period=week"
+      },
+      {
+       "label": "All of them",
+       "value": 18,
+       "query": {
+        "types": [
+         "queue_surge"
+        ]
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": "Tell me if the Queue has more than 3 people during opening hours",
+     "link": null
+    },
+    {
+     "id": "busiest_hours",
+     "signal": "busiest_hours",
+     "kind": "insight",
+     "title": "Your busiest time is 18:00–20:00",
+     "text": "420 of 882 door-line crossings in the last 14 days (48%) were between 18:00 and 20:00. Plan staff and deliveries around it.",
+     "priority": 55,
+     "basis": "data",
+     "subject": "",
+     "evidence": [
+      {
+       "label": "Door-line crossings 18:00–20:00",
+       "value": 420,
+       "query": {
+        "types": [
+         "line_cross"
+        ],
+        "hours": [
+         18,
+         20
+        ]
+       },
+       "href": "/reports?period=week"
+      },
+      {
+       "label": "All door-line crossings",
+       "value": 882,
+       "query": {
+        "types": [
+         "line_cross"
+        ]
+       },
+       "href": null
+      },
+      {
+       "label": "Share",
+       "value": "48%",
+       "query": {
+        "share": true
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": null,
+     "link": {
+      "label": "Open Reports",
+      "href": "/reports?period=week"
+     }
+    },
+    {
+     "id": "pack:retail",
+     "signal": "pack",
+     "kind": "pack",
+     "title": "Turn on the shop pack",
+     "text": "The pack adds the usual rules for a shop and lists the zones to draw and where to point cameras. You see everything before anything is added, and it can be undone.",
+     "priority": 40,
+     "basis": "profile",
+     "subject": "retail",
+     "evidence": [],
+     "draft_text": null,
+     "link": {
+      "label": "See the pack",
+      "href": "/suggestions#pack"
+     }
+    }
+   ],
+   "dropped_uncited": 0,
+   "dropped": [],
+   "uncited": [],
+   "data_without_evidence": [],
+   "recount_problems": [],
+   "must_not_violations": [],
+   "expected": [
+    {
+     "signal": "busiest_hours",
+     "value": "18:00",
+     "found": true
+    },
+    {
+     "signal": "queue_peak",
+     "value": "18:00",
+     "found": false
+    },
+    {
+     "signal": "counter_gap",
+     "value": "13:00",
+     "found": true
+    },
+    {
+     "signal": "noisy_rule",
+     "value": "Loitering watch",
+     "found": true
+    },
+    {
+     "signal": "camera_problem",
+     "value": "Aisle 2",
+     "found": true
+    },
+    {
+     "signal": "pack",
+     "value": "retail",
+     "found": true
+    }
+   ],
+   "drafts": [
+    {
+     "id": "counter_gap",
+     "text": "Tell me if the Counter is empty for 5 minutes during opening hours",
+     "action": "create",
+     "missing": null,
+     "reason": null,
+     "summary": [
+      "Watch for: counter left unstaffed.",
+      "Where: Billing (zone Counter).",
+      "When: Counter empty for 5 minutes or more.",
+      "Active: every day, 09:00–21:30.",
+      "Send to: every channel you have set up.",
+      "Then quiet for 5 min per camera (no repeat alerts)."
+     ]
+    },
+    {
+     "id": "queue_peak",
+     "text": "Tell me if the Queue has more than 3 people during opening hours",
+     "action": "create",
+     "missing": null,
+     "reason": null,
+     "summary": [
+      "Watch for: long queue.",
+      "Where: every camera.",
+      "When: People in the queue: 4 or more.",
+      "Active: every day, 09:00–21:30.",
+      "Send to: every channel you have set up.",
+      "Then quiet for 5 min per camera (no repeat alerts)."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "restaurant",
+   "name": "Annapoorna Restaurant",
+   "business_type": "restaurant",
+   "events": 980,
+   "events_by_type": {
+    "line_cross": 924,
+    "queue_surge": 42,
+    "intrusion": 14
+   },
+   "ms": 116.1,
+   "suggestions": [
+    {
+     "id": "no_channel",
+     "signal": "no_channel",
+     "kind": "setup",
+     "title": "Nobody is told about alerts yet",
+     "text": "No alert channel is ready, so alerts are only saved on the Events page. Connect Telegram, email or this browser in Settings.",
+     "priority": 100,
+     "basis": "profile",
+     "subject": "",
+     "evidence": [],
+     "draft_text": null,
+     "link": {
+      "label": "Open Settings",
+      "href": "/settings"
+     }
+    },
+    {
+     "id": "after_hours:3",
+     "signal": "after_hours_activity",
+     "kind": "rule",
+     "title": "Activity after closing on Kitchen",
+     "text": "14 detections on Kitchen while you were closed in the last 14 days (not counting 30 minutes either side of opening hours), most between 01:00 and 02:00. A rule for after closing would tell you as it happens.",
+     "priority": 95,
+     "basis": "data",
+     "subject": "Kitchen",
+     "evidence": [
+      {
+       "label": "Detections on Kitchen outside opening hours",
+       "value": 14,
+       "query": {
+        "types": [
+         "after_hours",
+         "intrusion",
+         "line_cross",
+         "loitering",
+         "vehicle_gate_dwell",
+         "vehicle_gate_entry"
+        ],
+        "camera_id": 3,
+        "outside_opening": true,
+        "grace_minutes": 30
+       },
+       "href": "/events?camera=3"
+      },
+      {
+       "label": "Busiest hours after closing",
+       "value": "01:00–02:00",
+       "query": {
+        "types": [
+         "after_hours",
+         "intrusion",
+         "line_cross",
+         "loitering",
+         "vehicle_gate_dwell",
+         "vehicle_gate_entry"
+        ],
+        "camera_id": 3,
+        "outside_opening": true,
+        "grace_minutes": 30,
+        "peak": true
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": "Tell me if anyone enters the Kitchen when the shop is closed",
+     "link": null
+    },
+    {
+     "id": "queue_peak",
+     "signal": "queue_peak",
+     "kind": "rule",
+     "title": "Queues build up around 20:00–21:00",
+     "text": "42 of 42 long-queue alerts in the last 14 days were between 20:00 and 21:00. Open a second counter or add a hand then. A rule can tell you when the queue gets long.",
+     "priority": 65,
+     "basis": "data",
+     "subject": "",
+     "evidence": [
+      {
+       "label": "Long queue 20:00–21:00",
+       "value": 42,
+       "query": {
+        "types": [
+         "queue_surge"
+        ],
+        "hours": [
+         20,
+         21
+        ]
+       },
+       "href": "/reports?period=week"
+      },
+      {
+       "label": "All of them",
+       "value": 42,
+       "query": {
+        "types": [
+         "queue_surge"
+        ]
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": "Tell me if the Takeaway queue has more than 3 people during opening hours",
+     "link": null
+    },
+    {
+     "id": "busiest_hours",
+     "signal": "busiest_hours",
+     "kind": "insight",
+     "title": "Your busiest time is 20:00–22:00",
+     "text": "504 of 924 door-line crossings in the last 14 days (55%) were between 20:00 and 22:00. Plan staff and deliveries around it.",
+     "priority": 55,
+     "basis": "data",
+     "subject": "",
+     "evidence": [
+      {
+       "label": "Door-line crossings 20:00–22:00",
+       "value": 504,
+       "query": {
+        "types": [
+         "line_cross"
+        ],
+        "hours": [
+         20,
+         22
+        ]
+       },
+       "href": "/reports?period=week"
+      },
+      {
+       "label": "All door-line crossings",
+       "value": 924,
+       "query": {
+        "types": [
+         "line_cross"
+        ]
+       },
+       "href": null
+      },
+      {
+       "label": "Share",
+       "value": "55%",
+       "query": {
+        "share": true
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": null,
+     "link": {
+      "label": "Open Reports",
+      "href": "/reports?period=week"
+     }
+    },
+    {
+     "id": "pack:restaurant",
+     "signal": "pack",
+     "kind": "pack",
+     "title": "Turn on the restaurant pack",
+     "text": "The pack adds the usual rules for a restaurant and lists the zones to draw and where to point cameras. You see everything before anything is added, and it can be undone.",
+     "priority": 40,
+     "basis": "profile",
+     "subject": "restaurant",
+     "evidence": [],
+     "draft_text": null,
+     "link": {
+      "label": "See the pack",
+      "href": "/suggestions#pack"
+     }
+    }
+   ],
+   "dropped_uncited": 0,
+   "dropped": [],
+   "uncited": [],
+   "data_without_evidence": [],
+   "recount_problems": [],
+   "must_not_violations": [],
+   "expected": [
+    {
+     "signal": "busiest_hours",
+     "value": "20:00",
+     "found": true
+    },
+    {
+     "signal": "queue_peak",
+     "value": "20:00",
+     "found": true
+    },
+    {
+     "signal": "after_hours_activity",
+     "value": "Kitchen",
+     "found": true
+    },
+    {
+     "signal": "no_channel",
+     "value": "",
+     "found": true
+    },
+    {
+     "signal": "pack",
+     "value": "restaurant",
+     "found": true
+    }
+   ],
+   "drafts": [
+    {
+     "id": "after_hours:3",
+     "text": "Tell me if anyone enters the Kitchen when the shop is closed",
+     "action": "create",
+     "missing": null,
+     "reason": null,
+     "summary": [
+      "Watch for: someone in a watched area.",
+      "Where: Kitchen.",
+      "Active: every day, 23:00–11:00 (runs past midnight).",
+      "Send to: every channel you have set up.",
+      "Then quiet for 5 min per camera (no repeat alerts)."
+     ]
+    },
+    {
+     "id": "queue_peak",
+     "text": "Tell me if the Takeaway queue has more than 3 people during opening hours",
+     "action": "create",
+     "missing": null,
+     "reason": null,
+     "summary": [
+      "Watch for: long queue.",
+      "Where: Takeaway (zone Takeaway queue).",
+      "When: People in the queue: 4 or more.",
+      "Active: every day, 11:00–23:00.",
+      "Send to: every channel you have set up.",
+      "Then quiet for 5 min per camera (no repeat alerts)."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "clinic",
+   "name": "City Care Clinic",
+   "business_type": "clinic",
+   "events": 89,
+   "events_by_type": {
+    "loitering": 60,
+    "counter_unstaffed": 20,
+    "intrusion": 9
+   },
+   "ms": 20.6,
+   "suggestions": [
+    {
+     "id": "after_hours:3",
+     "signal": "after_hours_activity",
+     "kind": "rule",
+     "title": "Activity after closing on Pharmacy",
+     "text": "9 detections on Pharmacy while you were closed in the last 14 days (not counting 30 minutes either side of opening hours), most between 22:00 and 23:00. A rule for after closing would tell you as it happens.",
+     "priority": 95,
+     "basis": "data",
+     "subject": "Pharmacy",
+     "evidence": [
+      {
+       "label": "Detections on Pharmacy outside opening hours",
+       "value": 9,
+       "query": {
+        "types": [
+         "after_hours",
+         "intrusion",
+         "line_cross",
+         "loitering",
+         "vehicle_gate_dwell",
+         "vehicle_gate_entry"
+        ],
+        "camera_id": 3,
+        "outside_opening": true,
+        "grace_minutes": 30
+       },
+       "href": "/events?camera=3"
+      },
+      {
+       "label": "Busiest hours after closing",
+       "value": "22:00–23:00",
+       "query": {
+        "types": [
+         "after_hours",
+         "intrusion",
+         "line_cross",
+         "loitering",
+         "vehicle_gate_dwell",
+         "vehicle_gate_entry"
+        ],
+        "camera_id": 3,
+        "outside_opening": true,
+        "grace_minutes": 30,
+        "peak": true
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": "Tell me if anyone enters the Pharmacy store when the shop is closed",
+     "link": null
+    },
+    {
+     "id": "counter_gap",
+     "signal": "counter_gap",
+     "kind": "rule",
+     "title": "Counter left empty around 14:00–15:00",
+     "text": "20 of 20 empty-counter alerts in the last 14 days were between 14:00 and 15:00. Plan cover for the counter then, for example by moving a break. A rule can tell you when it happens.",
+     "priority": 70,
+     "basis": "data",
+     "subject": "",
+     "evidence": [
+      {
+       "label": "Counter left unstaffed 14:00–15:00",
+       "value": 20,
+       "query": {
+        "types": [
+         "counter_unstaffed"
+        ],
+        "hours": [
+         14,
+         15
+        ]
+       },
+       "href": "/reports?period=week"
+      },
+      {
+       "label": "All of them",
+       "value": 20,
+       "query": {
+        "types": [
+         "counter_unstaffed"
+        ]
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": "Tell me if the Reception desk is empty for 5 minutes during opening hours",
+     "link": null
+    },
+    {
+     "id": "busiest_hours",
+     "signal": "busiest_hours",
+     "kind": "insight",
+     "title": "Your busiest time is 11:00–12:00",
+     "text": "31 of 60 detections of people or vehicles in the last 14 days (52%) were between 11:00 and 12:00. Plan staff and deliveries around it.",
+     "priority": 50,
+     "basis": "data",
+     "subject": "",
+     "evidence": [
+      {
+       "label": "Detections of people or vehicles 11:00–12:00",
+       "value": 31,
+       "query": {
+        "types": [
+         "line_cross",
+         "loitering",
+         "queue_surge",
+         "vehicle_gate_entry"
+        ],
+        "hours": [
+         11,
+         12
+        ]
+       },
+       "href": "/reports?period=week"
+      },
+      {
+       "label": "All detections of people or vehicles",
+       "value": 60,
+       "query": {
+        "types": [
+         "line_cross",
+         "loitering",
+         "queue_surge",
+         "vehicle_gate_entry"
+        ]
+       },
+       "href": null
+      },
+      {
+       "label": "Share",
+       "value": "52%",
+       "query": {
+        "share": true
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": null,
+     "link": {
+      "label": "Open Reports",
+      "href": "/reports?period=week"
+     }
+    },
+    {
+     "id": "pack:clinic",
+     "signal": "pack",
+     "kind": "pack",
+     "title": "Turn on the clinic pack",
+     "text": "The pack adds the usual rules for a clinic and lists the zones to draw and where to point cameras. You see everything before anything is added, and it can be undone.",
+     "priority": 40,
+     "basis": "profile",
+     "subject": "clinic",
+     "evidence": [],
+     "draft_text": null,
+     "link": {
+      "label": "See the pack",
+      "href": "/suggestions#pack"
+     }
+    }
+   ],
+   "dropped_uncited": 0,
+   "dropped": [],
+   "uncited": [],
+   "data_without_evidence": [],
+   "recount_problems": [],
+   "must_not_violations": [],
+   "expected": [
+    {
+     "signal": "busiest_hours",
+     "value": "10:00",
+     "found": false
+    },
+    {
+     "signal": "counter_gap",
+     "value": "14:00",
+     "found": true
+    },
+    {
+     "signal": "after_hours_activity",
+     "value": "Pharmacy",
+     "found": true
+    },
+    {
+     "signal": "pack",
+     "value": "clinic",
+     "found": true
+    }
+   ],
+   "drafts": [
+    {
+     "id": "after_hours:3",
+     "text": "Tell me if anyone enters the Pharmacy store when the shop is closed",
+     "action": "create",
+     "missing": null,
+     "reason": null,
+     "summary": [
+      "Watch for: someone in a watched area.",
+      "Where: Pharmacy (zone Pharmacy store).",
+      "Active: every day, 19:00–09:00 (runs past midnight).",
+      "Send to: every channel you have set up.",
+      "Then quiet for 5 min per camera (no repeat alerts)."
+     ]
+    },
+    {
+     "id": "counter_gap",
+     "text": "Tell me if the Reception desk is empty for 5 minutes during opening hours",
+     "action": "create",
+     "missing": null,
+     "reason": null,
+     "summary": [
+      "Watch for: counter left unstaffed.",
+      "Where: Reception (zone Reception desk).",
+      "When: Counter empty for 5 minutes or more.",
+      "Active: Mon–Sat, 09:00–19:00.",
+      "Send to: every channel you have set up.",
+      "Then quiet for 5 min per camera (no repeat alerts)."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "warehouse",
+   "name": "Ganesh Logistics",
+   "business_type": "warehouse",
+   "events": 259,
+   "events_by_type": {
+    "vehicle_gate_entry": 221,
+    "vehicle_gate_dwell": 30,
+    "camera_moved": 8
+   },
+   "ms": 58.3,
+   "suggestions": [
+    {
+     "id": "after_hours:1",
+     "signal": "after_hours_activity",
+     "kind": "rule",
+     "title": "Activity after closing on Gate",
+     "text": "21 detections on Gate while you were closed in the last 14 days (not counting 30 minutes either side of opening hours), most between 23:00 and 01:00. Your rule “Gate vehicle” covers this; check its alerts are reaching you.",
+     "priority": 95,
+     "basis": "data",
+     "subject": "Gate",
+     "evidence": [
+      {
+       "label": "Detections on Gate outside opening hours",
+       "value": 21,
+       "query": {
+        "types": [
+         "after_hours",
+         "intrusion",
+         "line_cross",
+         "loitering",
+         "vehicle_gate_dwell",
+         "vehicle_gate_entry"
+        ],
+        "camera_id": 1,
+        "outside_opening": true,
+        "grace_minutes": 30
+       },
+       "href": "/events?camera=1"
+      },
+      {
+       "label": "Busiest hours after closing",
+       "value": "23:00–01:00",
+       "query": {
+        "types": [
+         "after_hours",
+         "intrusion",
+         "line_cross",
+         "loitering",
+         "vehicle_gate_dwell",
+         "vehicle_gate_entry"
+        ],
+        "camera_id": 1,
+        "outside_opening": true,
+        "grace_minutes": 30,
+        "peak": true
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": null,
+     "link": null
+    },
+    {
+     "id": "camera:2",
+     "signal": "camera_problem",
+     "kind": "placement",
+     "title": "Fix Dock's picture",
+     "text": "Dock had 8 camera-moved notices in the last 14 days. Tighten the camera's mount and check its view; then redraw its zones if the view changed.",
+     "priority": 80,
+     "basis": "data",
+     "subject": "Dock",
+     "evidence": [
+      {
+       "label": "Camera-moved notices on Dock",
+       "value": 8,
+       "query": {
+        "types": [
+         "camera_moved"
+        ],
+        "camera_id": 2
+       },
+       "href": "/events?camera=2"
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": null,
+     "link": {
+      "label": "Open Live",
+      "href": "/live"
+     }
+    },
+    {
+     "id": "held:2",
+     "signal": "held_back_quiet",
+     "kind": "review",
+     "title": "“Gate vehicle” alerts held back at night",
+     "text": "21 alerts from “Gate vehicle” were held back by your quiet hours in the last 14 days. If you want them at night, tick “also send during quiet hours” on the rule.",
+     "priority": 70,
+     "basis": "data",
+     "subject": "Gate vehicle",
+     "evidence": [
+      {
+       "label": "Held back by quiet hours",
+       "value": 21,
+       "query": {
+        "rule_id": 2,
+        "status": "suppressed",
+        "reason": "quiet_hours"
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": null,
+     "link": {
+      "label": "Open Rules",
+      "href": "/rules"
+     }
+    },
+    {
+     "id": "gate_dwell",
+     "signal": "gate_dwell",
+     "kind": "rule",
+     "title": "Vehicles wait at the gate around 07:00–08:00",
+     "text": "30 of 30 long vehicle waits at the gate in the last 14 days were between 07:00 and 08:00. Have the dock team ready then. A rule can tell you when a vehicle waits too long.",
+     "priority": 65,
+     "basis": "data",
+     "subject": "",
+     "evidence": [
+      {
+       "label": "Vehicle waiting at the gate 07:00–08:00",
+       "value": 30,
+       "query": {
+        "types": [
+         "vehicle_gate_dwell"
+        ],
+        "hours": [
+         7,
+         8
+        ]
+       },
+       "href": "/reports?period=week"
+      },
+      {
+       "label": "All of them",
+       "value": 30,
+       "query": {
+        "types": [
+         "vehicle_gate_dwell"
+        ]
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": "Tell me if a vehicle waits at the gate for more than 15 minutes",
+     "link": null
+    },
+    {
+     "id": "busiest_hours",
+     "signal": "busiest_hours",
+     "kind": "insight",
+     "title": "Your busiest time is 06:00–08:00",
+     "text": "140 of 221 vehicles at the gate in the last 14 days (63%) were between 06:00 and 08:00. Plan staff and deliveries around it.",
+     "priority": 55,
+     "basis": "data",
+     "subject": "",
+     "evidence": [
+      {
+       "label": "Vehicles at the gate 06:00–08:00",
+       "value": 140,
+       "query": {
+        "types": [
+         "vehicle_gate_entry"
+        ],
+        "hours": [
+         6,
+         8
+        ]
+       },
+       "href": "/reports?period=week"
+      },
+      {
+       "label": "All vehicles at the gate",
+       "value": 221,
+       "query": {
+        "types": [
+         "vehicle_gate_entry"
+        ]
+       },
+       "href": null
+      },
+      {
+       "label": "Share",
+       "value": "63%",
+       "query": {
+        "share": true
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": null,
+     "link": {
+      "label": "Open Reports",
+      "href": "/reports?period=week"
+     }
+    },
+    {
+     "id": "health_rule",
+     "signal": "goal_rule",
+     "kind": "rule",
+     "title": "Get told when a camera stops seeing",
+     "text": "You said cameras always working matters. A rule for picture problems tells you when a camera turns dark, blurred or is moved.",
+     "priority": 42,
+     "basis": "profile",
+     "subject": "",
+     "evidence": [],
+     "draft_text": "Tell me if any camera is covered or goes dark",
+     "link": null
+    },
+    {
+     "id": "pack:warehouse",
+     "signal": "pack",
+     "kind": "pack",
+     "title": "Turn on the warehouse pack",
+     "text": "The pack adds the usual rules for a warehouse and lists the zones to draw and where to point cameras. You see everything before anything is added, and it can be undone.",
+     "priority": 40,
+     "basis": "profile",
+     "subject": "warehouse",
+     "evidence": [],
+     "draft_text": null,
+     "link": {
+      "label": "See the pack",
+      "href": "/suggestions#pack"
+     }
+    }
+   ],
+   "dropped_uncited": 0,
+   "dropped": [],
+   "uncited": [],
+   "data_without_evidence": [],
+   "recount_problems": [],
+   "must_not_violations": [],
+   "expected": [
+    {
+     "signal": "busiest_hours",
+     "value": "07:00",
+     "found": true
+    },
+    {
+     "signal": "gate_dwell",
+     "value": "07:00",
+     "found": true
+    },
+    {
+     "signal": "after_hours_activity",
+     "value": "Gate",
+     "found": true
+    },
+    {
+     "signal": "held_back_quiet",
+     "value": "Gate vehicle",
+     "found": true
+    },
+    {
+     "signal": "camera_problem",
+     "value": "Dock",
+     "found": true
+    },
+    {
+     "signal": "pack",
+     "value": "warehouse",
+     "found": true
+    }
+   ],
+   "drafts": [
+    {
+     "id": "gate_dwell",
+     "text": "Tell me if a vehicle waits at the gate for more than 15 minutes",
+     "action": "create",
+     "missing": null,
+     "reason": null,
+     "summary": [
+      "Watch for: vehicle waiting at the gate.",
+      "Where: Gate.",
+      "When: Staying for 15 minutes or more.",
+      "Active: any time.",
+      "Send to: every channel you have set up.",
+      "Then quiet for 5 min per camera (no repeat alerts)."
+     ]
+    },
+    {
+     "id": "health_rule",
+     "text": "Tell me if any camera is covered or goes dark",
+     "action": "create",
+     "missing": null,
+     "reason": null,
+     "summary": [
+      "Watch for: camera dark or blocked.",
+      "Where: every camera.",
+      "Active: any time.",
+      "Send to: every channel you have set up.",
+      "Then quiet for 5 min per camera (no repeat alerts)."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "factory",
+   "name": "Precision Tools Works",
+   "business_type": "factory",
+   "events": 555,
+   "events_by_type": {
+    "intrusion": 25,
+    "line_cross": 520,
+    "fire_smoke_experimental": 10
+   },
+   "ms": 97.1,
+   "suggestions": [
+    {
+     "id": "after_hours:1",
+     "signal": "after_hours_activity",
+     "kind": "rule",
+     "title": "Activity after closing on Bay",
+     "text": "5 detections on Bay while you were closed in the last 14 days (not counting 30 minutes either side of opening hours), most between 21:00 and 22:00. A rule for after closing would tell you as it happens.",
+     "priority": 95,
+     "basis": "data",
+     "subject": "Bay",
+     "evidence": [
+      {
+       "label": "Detections on Bay outside opening hours",
+       "value": 5,
+       "query": {
+        "types": [
+         "after_hours",
+         "intrusion",
+         "line_cross",
+         "loitering",
+         "vehicle_gate_dwell",
+         "vehicle_gate_entry"
+        ],
+        "camera_id": 1,
+        "outside_opening": true,
+        "grace_minutes": 30
+       },
+       "href": "/events?camera=1"
+      },
+      {
+       "label": "Busiest hours after closing",
+       "value": "21:00–22:00",
+       "query": {
+        "types": [
+         "after_hours",
+         "intrusion",
+         "line_cross",
+         "loitering",
+         "vehicle_gate_dwell",
+         "vehicle_gate_entry"
+        ],
+        "camera_id": 1,
+        "outside_opening": true,
+        "grace_minutes": 30,
+        "peak": true
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": "Tell me if anyone enters the High-voltage bay when the shop is closed",
+     "link": null
+    },
+    {
+     "id": "noisy:2",
+     "signal": "noisy_rule",
+     "kind": "review",
+     "title": "“Fire watch” sends mostly false alarms",
+     "text": "7 of the 7 alerts you rated from “Fire watch” in the last 14 days were false alarms. It uses an experimental colour or shape check, not a tested detector: turn it off unless you want to keep testing it.",
+     "priority": 85,
+     "basis": "data",
+     "subject": "Fire watch",
+     "evidence": [
+      {
+       "label": "Alerts you rated",
+       "value": 7,
+       "query": {
+        "rule_id": 2,
+        "rated": true
+       },
+       "href": null
+      },
+      {
+       "label": "Rated false alarm",
+       "value": 7,
+       "query": {
+        "rule_id": 2,
+        "feedback": "down"
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": "Turn off the Fire watch",
+     "link": {
+      "label": "Open Rules",
+      "href": "/rules"
+     }
+    },
+    {
+     "id": "silent:3",
+     "signal": "silent_rule",
+     "kind": "setup",
+     "title": "“Counter cover” can never fire",
+     "text": "“Counter cover” had 0 matching events in the last 14 days, and it can't fire yet: no camera has a counter zone drawn. Draw one on the camera that sees it, or turn the rule off.",
+     "priority": 80,
+     "basis": "data",
+     "subject": "Counter cover",
+     "evidence": [
+      {
+       "label": "Matching events",
+       "value": 0,
+       "query": {
+        "rule_id": 3,
+        "matches": true
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": null,
+     "link": {
+      "label": "Open Cameras",
+      "href": "/sites"
+     }
+    },
+    {
+     "id": "zone_missing:2",
+     "signal": "zone_missing",
+     "kind": "setup",
+     "title": "Draw a zone on Shop floor",
+     "text": "Shop floor has 0 zones, so zone-based measurements are not configured yet. You said it sees the shop floor: draw a zone for how long people stay on it.",
+     "priority": 55,
+     "basis": "data",
+     "subject": "Shop floor",
+     "evidence": [
+      {
+       "label": "Zones on Shop floor",
+       "value": 0,
+       "query": {
+        "zones_on_camera": 2
+       },
+       "href": null
+      }
+     ],
+     "draft_text": null,
+     "link": {
+      "label": "Open Cameras",
+      "href": "/sites"
+     }
+    },
+    {
+     "id": "busiest_hours",
+     "signal": "busiest_hours",
+     "kind": "insight",
+     "title": "Your busiest times are 08:00–09:00 and 18:00–19:00",
+     "text": "400 of 520 door-line crossings in the last 14 days (77%) were between 08:00 and 09:00 and between 18:00 and 19:00. Plan staff and deliveries around it.",
+     "priority": 50,
+     "basis": "data",
+     "subject": "",
+     "evidence": [
+      {
+       "label": "Door-line crossings 08:00–09:00",
+       "value": 187,
+       "query": {
+        "types": [
+         "line_cross"
+        ],
+        "hours": [
+         8,
+         9
+        ]
+       },
+       "href": "/reports?period=week"
+      },
+      {
+       "label": "Door-line crossings 18:00–19:00",
+       "value": 213,
+       "query": {
+        "types": [
+         "line_cross"
+        ],
+        "hours": [
+         18,
+         19
+        ]
+       },
+       "href": "/reports?period=week"
+      },
+      {
+       "label": "Both busy times together",
+       "value": 400,
+       "query": {
+        "types": [
+         "line_cross"
+        ],
+        "hours_sum": true
+       },
+       "href": null
+      },
+      {
+       "label": "All door-line crossings",
+       "value": 520,
+       "query": {
+        "types": [
+         "line_cross"
+        ]
+       },
+       "href": null
+      },
+      {
+       "label": "Share",
+       "value": "77%",
+       "query": {
+        "share": true
+       },
+       "href": null
+      },
+      {
+       "label": "Days looked at",
+       "value": 14,
+       "query": {
+        "days": 14
+       },
+       "href": null
+      }
+     ],
+     "draft_text": null,
+     "link": {
+      "label": "Open Reports",
+      "href": "/reports?period=week"
+     }
+    },
+    {
+     "id": "health_rule",
+     "signal": "goal_rule",
+     "kind": "rule",
+     "title": "Get told when a camera stops seeing",
+     "text": "You said cameras always working matters. A rule for picture problems tells you when a camera turns dark, blurred or is moved.",
+     "priority": 42,
+     "basis": "profile",
+     "subject": "",
+     "evidence": [],
+     "draft_text": "Tell me if any camera is covered or goes dark",
+     "link": null
+    },
+    {
+     "id": "pack:factory",
+     "signal": "pack",
+     "kind": "pack",
+     "title": "Turn on the factory pack",
+     "text": "The pack adds the usual rules for a factory and lists the zones to draw and where to point cameras. You see everything before anything is added, and it can be undone.",
+     "priority": 40,
+     "basis": "profile",
+     "subject": "factory",
+     "evidence": [],
+     "draft_text": null,
+     "link": {
+      "label": "See the pack",
+      "href": "/suggestions#pack"
+     }
+    }
+   ],
+   "dropped_uncited": 0,
+   "dropped": [],
+   "uncited": [],
+   "data_without_evidence": [],
+   "recount_problems": [],
+   "must_not_violations": [],
+   "expected": [
+    {
+     "signal": "busiest_hours",
+     "value": "08:00",
+     "found": true
+    },
+    {
+     "signal": "after_hours_activity",
+     "value": "Bay",
+     "found": true
+    },
+    {
+     "signal": "noisy_rule",
+     "value": "Fire watch",
+     "found": true
+    },
+    {
+     "signal": "silent_rule",
+     "value": "Counter cover",
+     "found": true
+    },
+    {
+     "signal": "zone_missing",
+     "value": "Shop floor",
+     "found": true
+    },
+    {
+     "signal": "pack",
+     "value": "factory",
+     "found": true
+    }
+   ],
+   "drafts": [
+    {
+     "id": "after_hours:1",
+     "text": "Tell me if anyone enters the High-voltage bay when the shop is closed",
+     "action": "create",
+     "missing": null,
+     "reason": null,
+     "summary": [
+      "Watch for: someone in a watched area.",
+      "Where: every camera.",
+      "Active: every day, 18:30–08:30 (runs past midnight).",
+      "Send to: every channel you have set up.",
+      "Then quiet for 5 min per camera (no repeat alerts)."
+     ]
+    },
+    {
+     "id": "noisy:2",
+     "text": "Turn off the Fire watch",
+     "action": "update",
+     "missing": null,
+     "reason": null,
+     "summary": [
+      "Rule: “Fire watch”.",
+      "Turn it off (it stays in your list and can be turned back on)."
+     ]
+    },
+    {
+     "id": "health_rule",
+     "text": "Tell me if any camera is covered or goes dark",
+     "action": "create",
+     "missing": null,
+     "reason": null,
+     "summary": [
+      "Watch for: camera dark or blocked.",
+      "Where: every camera.",
+      "Active: any time.",
+      "Send to: every channel you have set up.",
+      "Then quiet for 5 min per camera (no repeat alerts)."
+     ]
+    }
+   ]
+  }
+ ]
+}

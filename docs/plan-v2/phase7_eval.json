@@ -1,0 +1,1413 @@
+{
+ "eval_file": "tests/fixtures/rule_requests_v1.json",
+ "eval_sha256": "4e550e06563e79801503ade552681ce2dbfcc412ed8f9defbe990c16e1ff6dfc",
+ "mode": "offline",
+ "model": null,
+ "run_at_utc": "2026-12-25T12:29:07+00:00",
+ "requests": 30,
+ "intended_rule": 30,
+ "rate": 1.0,
+ "by_language": {
+  "en": "24/24",
+  "ta": "3/3",
+  "hi": "3/3"
+ },
+ "by_action": {
+  "create": "21/21",
+  "update": "5/5",
+  "delete": "1/1",
+  "refuse": "2/2",
+  "clarify": "1/1"
+ },
+ "drafted_by": {
+  "built-in": 30
+ },
+ "median_ms": 2.8,
+ "notification_audit": {
+  "with_drafted_rules": {
+   "events": 840,
+   "alerts_queued_or_sent": 886,
+   "sent_by_fake_channel": 886,
+   "held_back": 1718,
+   "without_matching_rule": 0,
+   "violations": [],
+   "by_rule": {
+    "Any camera: all alerts": 82,
+    "Any camera: camera dark or blocked": 63,
+    "Any camera: footfall 51+": 7,
+    "Any camera: possible smoke or fire (experimental)": 140,
+    "Back Store: someone in the area": 10,
+    "Back Store: someone in the area, 22:00–09:00": 16,
+    "Billing Counter: camera picture blurred": 14,
+    "Billing Counter: counter empty 5 min": 5,
+    "Billing Counter: counter empty 5 min, Mon–Sat 09:00–21:00": 5,
+    "Billing Counter: long queue 6+": 3,
+    "Every alert at medium or above": 405,
+    "Front Door: someone in the area, 22:00–06:00": 1,
+    "Front Door: waiting too long 3 min": 8,
+    "Gate: someone in the area, Sun": 2,
+    "Gate: vehicle waiting 10 min": 7,
+    "Intruder alert": 100,
+    "Parking: someone in the area, 21:00–09:00": 6,
+    "Queue alert": 12
+   }
+  },
+  "rules_saved": 21,
+  "after_undo": {
+   "events": 840,
+   "alerts_queued_or_sent": 865,
+   "sent_by_fake_channel": 865,
+   "held_back": 695,
+   "without_matching_rule": 0,
+   "violations": [],
+   "by_rule": {
+    "Every alert at medium or above": 748,
+    "Intruder alert": 108,
+    "Queue alert": 9
+   },
+   "rules_undone": 21,
+   "undo_errors": [],
+   "undone_rules_still_present": 0,
+   "alerts_from_undone_rules": 0
+  }
+ },
+ "gate": {
+  "rate_min": 0.9,
+  "notifications_without_matching_rule_max": 0,
+  "notifications_without_matching_rule": 0,
+  "met": true
+ },
+ "results": [
+  {
+   "id": "q01",
+   "lang": "en",
+   "text": "Tell me if the billing counter has nobody for 5 minutes during opening hours",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 23.5,
+   "summary": [
+    "Watch for: counter left unstaffed.",
+    "Where: Billing Counter.",
+    "When: Counter empty for 5 minutes or more.",
+    "Active: Mon–Sat, 09:00–21:00.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [
+    "Covers the Counter zone(s) already drawn on Billing Counter.",
+    "Opening hours: Mon–Sat, 09:00–21:00 (from Settings)."
+   ],
+   "warnings": [
+    "starter_overlap",
+    "channel_minimum"
+   ],
+   "rule": {
+    "name": "Billing Counter: counter empty 5 min, Mon–Sat 09:00–21:00",
+    "enabled": true,
+    "event_types": [
+     "counter_unstaffed"
+    ],
+    "camera_ids": [
+     2
+    ],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "start": "09:00",
+     "end": "21:00"
+    },
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": "unstaffed_seconds",
+    "field_min": 300.0,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q02",
+   "lang": "en",
+   "text": "Alert me when someone goes into the store room after 10pm",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 2.4,
+   "summary": [
+    "Watch for: someone in a watched area.",
+    "Where: Back Store (zone Store room).",
+    "Active: every day, 22:00–09:00 (runs past midnight).",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [
+    "Runs from 22:00 until opening time (09:00)."
+   ],
+   "warnings": [
+    "starter_overlap",
+    "overlap"
+   ],
+   "rule": {
+    "name": "Back Store: someone in the area, 22:00–09:00",
+    "enabled": true,
+    "event_types": [
+     "intrusion"
+    ],
+    "camera_ids": [
+     3
+    ],
+    "zone_ids": [
+     5
+    ],
+    "min_severity": "low",
+    "schedule": {
+     "days": [],
+     "start": "22:00",
+     "end": "09:00"
+    },
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": null,
+    "field_min": null,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q03",
+   "lang": "en",
+   "text": "Let me know if more than 5 people are waiting in the billing queue",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 5.2,
+   "summary": [
+    "Watch for: long queue.",
+    "Where: Billing Counter (zone Queue).",
+    "When: People in the queue: 6 or more.",
+    "Active: any time.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [],
+   "warnings": [
+    "starter_overlap",
+    "channel_minimum",
+    "quiet_hours"
+   ],
+   "rule": {
+    "name": "Billing Counter: long queue 6+",
+    "enabled": true,
+    "event_types": [
+     "queue_surge"
+    ],
+    "camera_ids": [
+     2
+    ],
+    "zone_ids": [
+     4
+    ],
+    "min_severity": "low",
+    "schedule": {},
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": "queue_length",
+    "field_min": 6.0,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q04",
+   "lang": "en",
+   "text": "Warn me if anyone hangs around the front door for more than 3 minutes",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 2.5,
+   "summary": [
+    "Watch for: someone waiting too long.",
+    "Where: Front Door — you need to draw the dwell area on Front Door first.",
+    "When: Staying for 3 minutes or more.",
+    "Active: any time.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [],
+   "warnings": [
+    "starter_overlap",
+    "channel_minimum",
+    "quiet_hours",
+    "zone_needed"
+   ],
+   "rule": {
+    "name": "Front Door: waiting too long 3 min",
+    "enabled": true,
+    "event_types": [
+     "loitering"
+    ],
+    "camera_ids": [
+     1
+    ],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {},
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": "dwell_seconds",
+    "field_min": 180.0,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": {
+    "camera_id": 1,
+    "camera": "Front Door",
+    "type": "dwell",
+    "name": "Waiting area"
+   },
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q05",
+   "lang": "en",
+   "text": "Notify me if any camera gets covered or goes dark",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 2.3,
+   "summary": [
+    "Watch for: camera dark or blocked.",
+    "Where: every camera.",
+    "Active: any time.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [],
+   "warnings": [
+    "channel_minimum",
+    "quiet_hours"
+   ],
+   "rule": {
+    "name": "Any camera: camera dark or blocked",
+    "enabled": true,
+    "event_types": [
+     "camera_dark_blocked"
+    ],
+    "camera_ids": [],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {},
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": null,
+    "field_min": null,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q06",
+   "lang": "en",
+   "text": "Send me a Telegram message if a vehicle waits at the gate for more than 10 minutes",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 3.3,
+   "summary": [
+    "Watch for: vehicle waiting at the gate.",
+    "Where: Gate.",
+    "When: Staying for 10 minutes or more.",
+    "Active: any time.",
+    "Send to: Telegram.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [
+    "Covers the Gate zone(s) already drawn on Gate."
+   ],
+   "warnings": [
+    "starter_overlap",
+    "quiet_hours"
+   ],
+   "rule": {
+    "name": "Gate: vehicle waiting 10 min",
+    "enabled": true,
+    "event_types": [
+     "vehicle_gate_dwell"
+    ],
+    "camera_ids": [
+     4
+    ],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {},
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": "dwell_seconds",
+    "field_min": 600.0,
+    "cooldown_seconds": 300,
+    "channel_ids": [
+     1
+    ],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q07",
+   "lang": "en",
+   "text": "Email me when someone is in the doorway at night",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 5.3,
+   "summary": [
+    "Watch for: someone in a watched area.",
+    "Where: Front Door (zone Doorway).",
+    "Active: every day, 22:00–06:00 (runs past midnight).",
+    "Send to: Email.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [
+    "“At night” = 22:00–06:00. Change the times if your nights are different."
+   ],
+   "warnings": [
+    "starter_overlap",
+    "overlap"
+   ],
+   "rule": {
+    "name": "Front Door: someone in the area, 22:00–06:00",
+    "enabled": true,
+    "event_types": [
+     "intrusion"
+    ],
+    "camera_ids": [
+     1
+    ],
+    "zone_ids": [
+     2
+    ],
+    "min_severity": "low",
+    "schedule": {
+     "days": [],
+     "start": "22:00",
+     "end": "06:00"
+    },
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": null,
+    "field_min": null,
+    "cooldown_seconds": 300,
+    "channel_ids": [
+     2
+    ],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q08",
+   "lang": "en",
+   "text": "Tell me when more than 50 people have come in within an hour",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 4.4,
+   "summary": [
+    "Watch for: crossed a counting line.",
+    "Where: every camera.",
+    "When: Crossings in the hour: 51 or more.",
+    "Active: any time.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [],
+   "warnings": [
+    "channel_minimum",
+    "quiet_hours"
+   ],
+   "rule": {
+    "name": "Any camera: footfall 51+",
+    "enabled": true,
+    "event_types": [
+     "line_cross"
+    ],
+    "camera_ids": [],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {},
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": "hourly_count",
+    "field_min": 51.0,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q09",
+   "lang": "en",
+   "text": "Notify me if there are 3 intrusions within 10 minutes",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 2.2,
+   "summary": [
+    "Watch for: someone in a watched area.",
+    "Where: every camera.",
+    "Only when it happens 3 times within 10 minutes.",
+    "Active: any time.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [],
+   "warnings": [
+    "starter_overlap",
+    "overlap"
+   ],
+   "rule": {
+    "name": "Any camera: someone in the area",
+    "enabled": true,
+    "event_types": [
+     "intrusion"
+    ],
+    "camera_ids": [],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {},
+    "min_count": 3,
+    "window_minutes": 10,
+    "field": null,
+    "field_min": null,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q10",
+   "lang": "en",
+   "text": "Wake me up if anyone enters the store room, even during quiet hours",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 8.3,
+   "summary": [
+    "Watch for: someone in a watched area.",
+    "Where: Back Store (zone Store room).",
+    "Active: any time.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts).",
+    "Also sends during your quiet hours."
+   ],
+   "assumptions": [],
+   "warnings": [
+    "starter_overlap",
+    "overlap"
+   ],
+   "rule": {
+    "name": "Back Store: someone in the area",
+    "enabled": true,
+    "event_types": [
+     "intrusion"
+    ],
+    "camera_ids": [
+     3
+    ],
+    "zone_ids": [
+     5
+    ],
+    "min_severity": "low",
+    "schedule": {},
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": null,
+    "field_min": null,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": true
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q11",
+   "lang": "en",
+   "text": "Tell me about possible fire on any camera",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 2.7,
+   "summary": [
+    "Watch for: possible smoke or fire (experimental).",
+    "Where: every camera.",
+    "Active: any time.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [],
+   "warnings": [
+    "experimental"
+   ],
+   "rule": {
+    "name": "Any camera: possible smoke or fire (experimental)",
+    "enabled": true,
+    "event_types": [
+     "fire_smoke_experimental"
+    ],
+    "camera_ids": [],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {},
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": null,
+    "field_min": null,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q12",
+   "lang": "en",
+   "text": "Alert me if someone is at the gate on Sundays",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 3.3,
+   "summary": [
+    "Watch for: someone in a watched area.",
+    "Where: Gate — you need to draw the intrusion area on Gate first.",
+    "Active: Sun.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [],
+   "warnings": [
+    "starter_overlap",
+    "overlap",
+    "zone_needed"
+   ],
+   "rule": {
+    "name": "Gate: someone in the area, Sun",
+    "enabled": true,
+    "event_types": [
+     "intrusion"
+    ],
+    "camera_ids": [
+     4
+    ],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {
+     "days": [
+      6
+     ],
+     "start": "00:00",
+     "end": "24:00"
+    },
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": null,
+    "field_min": null,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": {
+    "camera_id": 4,
+    "camera": "Gate",
+    "type": "intrusion",
+    "name": "Watched area"
+   },
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q13",
+   "lang": "en",
+   "text": "Let me know if the billing counter is unstaffed for 10 minutes on weekdays between 9am and 1pm",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 4.4,
+   "summary": [
+    "Watch for: counter left unstaffed.",
+    "Where: Billing Counter.",
+    "When: Counter empty for 10 minutes or more.",
+    "Active: Mon–Fri, 09:00–13:00.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [
+    "Covers the Counter zone(s) already drawn on Billing Counter."
+   ],
+   "warnings": [
+    "starter_overlap",
+    "channel_minimum"
+   ],
+   "rule": {
+    "name": "Billing Counter: counter empty 10 min, Mon–Fri 09:00–13:00",
+    "enabled": true,
+    "event_types": [
+     "counter_unstaffed"
+    ],
+    "camera_ids": [
+     2
+    ],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {
+     "days": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "start": "09:00",
+     "end": "13:00"
+    },
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": "unstaffed_seconds",
+    "field_min": 600.0,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q14",
+   "lang": "en",
+   "text": "Tell me at most once an hour if the queue at billing is longer than 8 people",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 2.7,
+   "summary": [
+    "Watch for: long queue.",
+    "Where: Billing Counter (zone Queue).",
+    "When: People in the queue: 9 or more.",
+    "Active: any time.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 60 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [],
+   "warnings": [
+    "starter_overlap",
+    "channel_minimum",
+    "quiet_hours"
+   ],
+   "rule": {
+    "name": "Billing Counter: long queue 9+",
+    "enabled": true,
+    "event_types": [
+     "queue_surge"
+    ],
+    "camera_ids": [
+     2
+    ],
+    "zone_ids": [
+     4
+    ],
+    "min_severity": "low",
+    "schedule": {},
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": "queue_length",
+    "field_min": 9.0,
+    "cooldown_seconds": 3600,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q15",
+   "lang": "en",
+   "text": "Alert me whenever there is movement in the parking area after closing",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 2.8,
+   "summary": [
+    "Watch for: someone in a watched area.",
+    "Where: Parking — you need to draw the intrusion area on Parking first.",
+    "Active: every day, 21:00–09:00 (runs past midnight).",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [
+    "After closing = 21:00 to 09:00 (your opening hours).",
+    "On days the shop is shut all day (Sun) only 21:00–09:00 is covered; add a second rule for those days if you need them."
+   ],
+   "warnings": [
+    "starter_overlap",
+    "overlap",
+    "zone_needed"
+   ],
+   "rule": {
+    "name": "Parking: someone in the area, 21:00–09:00",
+    "enabled": true,
+    "event_types": [
+     "intrusion"
+    ],
+    "camera_ids": [
+     5
+    ],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {
+     "days": [],
+     "start": "21:00",
+     "end": "09:00"
+    },
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": null,
+    "field_min": null,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": {
+    "camera_id": 5,
+    "camera": "Parking",
+    "type": "intrusion",
+    "name": "Watched area"
+   },
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q16",
+   "lang": "en",
+   "text": "Send every high or critical alert to my email",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 3.1,
+   "summary": [
+    "Watch for: every kind of alert.",
+    "Where: every camera.",
+    "Active: any time.",
+    "Only alerts at high or above.",
+    "Send to: Email.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [],
+   "warnings": [
+    "quiet_hours"
+   ],
+   "rule": {
+    "name": "Any camera: all alerts",
+    "enabled": true,
+    "event_types": [
+     "*"
+    ],
+    "camera_ids": [],
+    "zone_ids": [],
+    "min_severity": "high",
+    "schedule": {},
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": null,
+    "field_min": null,
+    "cooldown_seconds": 300,
+    "channel_ids": [
+     2
+    ],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q17",
+   "lang": "en",
+   "text": "Tell me if the camera picture is blurred at the billing counter",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 6.6,
+   "summary": [
+    "Watch for: camera picture blurred.",
+    "Where: Billing Counter.",
+    "Active: any time.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [
+    "No camera matched “camera picture”; using Billing Counter."
+   ],
+   "warnings": [
+    "starter_overlap",
+    "channel_minimum",
+    "quiet_hours"
+   ],
+   "rule": {
+    "name": "Billing Counter: camera picture blurred",
+    "enabled": true,
+    "event_types": [
+     "camera_blurred"
+    ],
+    "camera_ids": [
+     2
+    ],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {},
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": null,
+    "field_min": null,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q18",
+   "lang": "en",
+   "text": "Turn off the queue alert",
+   "pass": true,
+   "errors": [],
+   "action": "update",
+   "source": "built-in",
+   "ms": 4.9,
+   "summary": [
+    "Rule: “Queue alert”.",
+    "Turn it off (it stays in your list and can be turned back on)."
+   ],
+   "assumptions": [],
+   "warnings": [],
+   "rule": null,
+   "changes": {
+    "enabled": false
+   },
+   "target": {
+    "id": 3,
+    "name": "Queue alert",
+    "is_default": false
+   },
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q19",
+   "lang": "en",
+   "text": "Switch the loitering watch back on",
+   "pass": true,
+   "errors": [],
+   "action": "update",
+   "source": "built-in",
+   "ms": 3.3,
+   "summary": [
+    "Rule: “Loitering watch”.",
+    "Turn it on."
+   ],
+   "assumptions": [],
+   "warnings": [],
+   "rule": null,
+   "changes": {
+    "enabled": true
+   },
+   "target": {
+    "id": 4,
+    "name": "Loitering watch",
+    "is_default": false
+   },
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q20",
+   "lang": "en",
+   "text": "Delete the intruder alert rule",
+   "pass": true,
+   "errors": [],
+   "action": "delete",
+   "source": "built-in",
+   "ms": 2.3,
+   "summary": [
+    "Delete the rule “Intruder alert”.",
+    "You can undo this afterwards from the Rules page."
+   ],
+   "assumptions": [],
+   "warnings": [],
+   "rule": null,
+   "changes": null,
+   "target": {
+    "id": 2,
+    "name": "Intruder alert",
+    "is_default": false
+   },
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q21",
+   "lang": "en",
+   "text": "Make the intruder alert work only at night",
+   "pass": true,
+   "errors": [],
+   "action": "update",
+   "source": "built-in",
+   "ms": 2.7,
+   "summary": [
+    "Rule: “Intruder alert”.",
+    "When: every day, 22:00–06:00 (runs past midnight) (was any time)."
+   ],
+   "assumptions": [
+    "“At night” = 22:00–06:00. Change the times if your nights are different."
+   ],
+   "warnings": [],
+   "rule": null,
+   "changes": {
+    "schedule": {
+     "days": [],
+     "start": "22:00",
+     "end": "06:00"
+    }
+   },
+   "target": {
+    "id": 2,
+    "name": "Intruder alert",
+    "is_default": false
+   },
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q22",
+   "lang": "en",
+   "text": "Add my brother's phone number to the alerts",
+   "pass": true,
+   "errors": [],
+   "action": "refuse",
+   "source": "built-in",
+   "ms": 1.7,
+   "summary": [],
+   "assumptions": [],
+   "warnings": [],
+   "rule": null,
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": "new_people"
+  },
+  {
+   "id": "q23",
+   "lang": "en",
+   "text": "Tell me when a shoplifter takes something",
+   "pass": true,
+   "errors": [],
+   "action": "refuse",
+   "source": "built-in",
+   "ms": 2.7,
+   "summary": [],
+   "assumptions": [],
+   "warnings": [],
+   "rule": null,
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": "not_measurable"
+  },
+  {
+   "id": "q24",
+   "lang": "en",
+   "text": "Alert me if someone is in the warehouse",
+   "pass": true,
+   "errors": [],
+   "action": "clarify",
+   "source": "built-in",
+   "ms": 2.9,
+   "summary": [
+    "I couldn't find a camera for “warehouse”. Which camera shows it?"
+   ],
+   "assumptions": [],
+   "warnings": [],
+   "rule": null,
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": "camera",
+   "reason": null
+  },
+  {
+   "id": "q25",
+   "lang": "ta",
+   "text": "Billing Counter-ல் 5 நிமிடம் யாரும் இல்லையென்றால் எனக்கு சொல்லுங்கள்",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 2.8,
+   "summary": [
+    "Watch for: counter left unstaffed.",
+    "Where: Billing Counter.",
+    "When: Counter empty for 5 minutes or more.",
+    "Active: any time.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [
+    "Covers the Counter zone(s) already drawn on Billing Counter."
+   ],
+   "warnings": [
+    "starter_overlap",
+    "channel_minimum",
+    "quiet_hours"
+   ],
+   "rule": {
+    "name": "Billing Counter: counter empty 5 min",
+    "enabled": true,
+    "event_types": [
+     "counter_unstaffed"
+    ],
+    "camera_ids": [
+     2
+    ],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {},
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": "unstaffed_seconds",
+    "field_min": 300.0,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q26",
+   "lang": "ta",
+   "text": "இரவு 10 மணிக்கு மேல் Back Store-ல் யாராவது நுழைந்தால் அலர்ட் அனுப்புங்கள்",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 3.2,
+   "summary": [
+    "Watch for: someone in a watched area.",
+    "Where: Back Store.",
+    "Active: every day, 22:00–09:00 (runs past midnight).",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [
+    "Covers the Store room zone(s) already drawn on Back Store.",
+    "Runs from 22:00 until opening time (09:00)."
+   ],
+   "warnings": [
+    "starter_overlap",
+    "overlap"
+   ],
+   "rule": {
+    "name": "Back Store: someone in the area, 22:00–09:00",
+    "enabled": true,
+    "event_types": [
+     "intrusion"
+    ],
+    "camera_ids": [
+     3
+    ],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {
+     "days": [],
+     "start": "22:00",
+     "end": "09:00"
+    },
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": null,
+    "field_min": null,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q27",
+   "lang": "ta",
+   "text": "Queue alert-ஐ நிறுத்துங்கள்",
+   "pass": true,
+   "errors": [],
+   "action": "update",
+   "source": "built-in",
+   "ms": 1.9,
+   "summary": [
+    "Rule: “Queue alert”.",
+    "Turn it off (it stays in your list and can be turned back on)."
+   ],
+   "assumptions": [],
+   "warnings": [],
+   "rule": null,
+   "changes": {
+    "enabled": false
+   },
+   "target": {
+    "id": 3,
+    "name": "Queue alert",
+    "is_default": false
+   },
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q28",
+   "lang": "hi",
+   "text": "अगर Billing Counter पर 5 मिनट तक कोई न हो तो मुझे बताओ",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 2.8,
+   "summary": [
+    "Watch for: counter left unstaffed.",
+    "Where: Billing Counter.",
+    "When: Counter empty for 5 minutes or more.",
+    "Active: any time.",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [
+    "Covers the Counter zone(s) already drawn on Billing Counter."
+   ],
+   "warnings": [
+    "starter_overlap",
+    "channel_minimum",
+    "quiet_hours"
+   ],
+   "rule": {
+    "name": "Billing Counter: counter empty 5 min",
+    "enabled": true,
+    "event_types": [
+     "counter_unstaffed"
+    ],
+    "camera_ids": [
+     2
+    ],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {},
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": "unstaffed_seconds",
+    "field_min": 300.0,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q29",
+   "lang": "hi",
+   "text": "रात 10 बजे के बाद Back Store में कोई आए तो अलर्ट भेजो",
+   "pass": true,
+   "errors": [],
+   "action": "create",
+   "source": "built-in",
+   "ms": 1.9,
+   "summary": [
+    "Watch for: someone in a watched area.",
+    "Where: Back Store.",
+    "Active: every day, 22:00–09:00 (runs past midnight).",
+    "Send to: every channel you have set up.",
+    "Then quiet for 5 min per camera (no repeat alerts)."
+   ],
+   "assumptions": [
+    "Covers the Store room zone(s) already drawn on Back Store.",
+    "Runs from 22:00 until opening time (09:00)."
+   ],
+   "warnings": [
+    "starter_overlap",
+    "overlap"
+   ],
+   "rule": {
+    "name": "Back Store: someone in the area, 22:00–09:00",
+    "enabled": true,
+    "event_types": [
+     "intrusion"
+    ],
+    "camera_ids": [
+     3
+    ],
+    "zone_ids": [],
+    "min_severity": "low",
+    "schedule": {
+     "days": [],
+     "start": "22:00",
+     "end": "09:00"
+    },
+    "min_count": 1,
+    "window_minutes": 10,
+    "field": null,
+    "field_min": null,
+    "cooldown_seconds": 300,
+    "channel_ids": [],
+    "send_in_quiet_hours": false
+   },
+   "changes": null,
+   "target": null,
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  },
+  {
+   "id": "q30",
+   "lang": "hi",
+   "text": "Queue alert बंद करो",
+   "pass": true,
+   "errors": [],
+   "action": "update",
+   "source": "built-in",
+   "ms": 1.9,
+   "summary": [
+    "Rule: “Queue alert”.",
+    "Turn it off (it stays in your list and can be turned back on)."
+   ],
+   "assumptions": [],
+   "warnings": [],
+   "rule": null,
+   "changes": {
+    "enabled": false
+   },
+   "target": {
+    "id": 3,
+    "name": "Queue alert",
+    "is_default": false
+   },
+   "zone_needed": null,
+   "missing": null,
+   "reason": null
+  }
+ ]
+}

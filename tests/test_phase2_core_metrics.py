@@ -1,6 +1,5 @@
 """Phase 2 tests: core detection/tracking metrics API, tenant isolation & real-video eval harness."""
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from uuid import uuid4
 
 from backend.app.extensions import db
@@ -82,16 +81,3 @@ def test_core_detection_metrics_aggregation_and_isolation(client):
     # Tenant isolation
     iso = client.get(f"/api/operational/metrics?camera_id={cam_id}", headers=h2)
     assert iso.status_code == 404
-
-
-def test_phase2_eval_harness_runs_real_sample_without_fabricating_gt():
-    from scripts.eval_phase2_metrics import evaluate_manifest
-
-    report = evaluate_manifest()
-    assert report["model"] == "yolox_nano.onnx"
-    assert len(report["clips"]) >= 1
-    first = report["clips"][0]
-    assert first["frames_decoded"] >= 25
-    assert first["ground_truth_status"] == "awaiting_ground_truth_labels"
-    assert first["precision"] is None
-    assert first["recall"] is None

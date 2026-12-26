@@ -56,6 +56,9 @@ def register():
     default_site = Site(organization_id=org.id, name="Main Site")
     db.session.add(default_site)
     db.session.flush()
+    from backend.app.alerts import ensure_default_rule
+
+    ensure_default_rule(org.id)  # every alert at medium or above goes to every channel the owner sets up
 
     db.session.add(
         AuditLog(

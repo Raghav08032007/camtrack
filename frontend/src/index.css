@@ -1,236 +1,136 @@
+@import "@fontsource-variable/noto-sans";
+@import "@fontsource-variable/noto-sans-tamil";
+@import "@fontsource-variable/noto-sans-devanagari";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* Phase 5 tokens (docs/plan-v2/PHASE5_DESIGN.md). Contrast on white: ink 17.9:1, ink-soft 10.3:1,
+   ink-muted 4.8:1, brand 6.7:1, ok 5.0:1, warn 5.0:1, danger 6.5:1, labs 7.1:1. */
+:root {
+  --canvas: 248 250 252;
+  --surface: 255 255 255;
+  --line: 226 232 240;
+  --ink: 15 23 42;
+  --ink-soft: 51 65 85;
+  --ink-muted: 100 116 139;
+  --brand: 29 78 216;
+  --brand-strong: 30 64 175;
+  --brand-soft: 239 246 255;
+  --ok: 21 128 61;
+  --ok-soft: 240 253 244;
+  --warn: 180 83 9;
+  --warn-soft: 255 251 235;
+  --danger: 185 28 28;
+  --danger-soft: 254 242 242;
+  --labs: 109 40 217;
+  --labs-soft: 245 243 255;
+}
+
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: rgb(29 78 216 / 0.12);
+  }
+  a, button, select, input, label, summary {
+    touch-action: manipulation;
+  }
   body {
-    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-    letter-spacing: -0.01em;
-    background: #eef2ff;
+    @apply bg-canvas font-sans text-ink antialiased;
+    font-size: 16px;
+    line-height: 1.5;
   }
-
+  :lang(ta) body,
+  :lang(hi) body,
+  html[lang="ta"] body,
+  html[lang="hi"] body {
+    line-height: 1.7;
+  }
   h1, h2, h3, h4 {
-    font-family: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
-    letter-spacing: -0.02em;
+    @apply font-semibold text-ink;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  p, li, figcaption {
+    text-wrap: pretty;
+  }
+  /* A faint neutral edge so photos do not blur into white cards or the dark live tiles. */
+  main img {
+    outline: 1px solid rgb(0 0 0 / 0.1);
+    outline-offset: -1px;
+  }
+  a,
+  button,
+  [role="button"],
+  summary,
+  label[for],
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
-/* --- Magic UI / Aceternity / Motion Animations --- */
-@keyframes auroraDrift {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
+@layer components {
+  .page { @apply mx-auto w-full max-w-6xl px-4 pb-36 pt-4 sm:px-6 lg:px-8 lg:pb-24 lg:pt-8; } /* clears the bottom bar and the Ask button */
+  .card { @apply rounded-card border border-line bg-surface; }
+  .card-pad { @apply p-4 sm:p-5; }
+  .section-title { @apply text-base font-semibold text-ink; }
+  .muted { @apply text-ink-muted; }
+
+  .btn {
+    @apply inline-flex min-h-touch items-center justify-center gap-2 rounded-control px-4 text-sm font-semibold
+      duration-150 ease-out active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
+    transition-property: color, background-color, border-color, transform;
   }
-  33% {
-    transform: translate3d(28px, -22px, 0) scale(1.06);
+  .btn-primary { @apply bg-brand text-white hover:bg-brand-strong; }
+  .btn-secondary { @apply border border-line bg-surface text-ink hover:bg-canvas; }
+  .btn-ghost { @apply text-brand hover:bg-brand-soft; }
+  .btn-danger { @apply border border-danger/30 bg-surface text-danger hover:bg-danger-soft; }
+  .btn-sm { @apply min-h-[40px] px-3 text-sm; }
+
+  .field-label { @apply mb-1 block text-sm font-medium text-ink-soft; }
+  .input {
+    @apply min-h-touch w-full rounded-control border border-line bg-surface px-3 text-base text-ink
+      placeholder:text-ink-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30;
   }
-  66% {
-    transform: translate3d(-20px, 18px, 0) scale(0.97);
-  }
+
+  .badge { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold; }
+  .badge-ok { @apply bg-ok-soft text-ok; }
+  .badge-warn { @apply bg-warn-soft text-warn; }
+  .badge-danger { @apply bg-danger-soft text-danger; }
+  .badge-info { @apply bg-brand-soft text-brand; }
+  .badge-neutral { @apply bg-canvas text-ink-soft ring-1 ring-line; }
+  .badge-labs { @apply bg-labs-soft text-labs; }
+
+  .skeleton { @apply animate-pulse rounded-control bg-line/70; }
+
+  /* Phone "More" sheet: rises in, quickly. Reduced-motion users get it instantly (base layer). */
+  .sheet-enter { animation: sheet-in 180ms ease-out; }
+  .scrim-enter { animation: scrim-in 180ms ease-out; }
 }
 
-@keyframes pageEnter3D {
-  0% {
-    opacity: 0;
-    transform: perspective(1200px) translateY(18px) scale(0.982);
-    filter: blur(6px);
-  }
-  100% {
-    opacity: 1;
-    transform: perspective(1200px) translateY(0) scale(1);
-    filter: blur(0);
-  }
-}
+/* Effects used by screens written before Phase 5. They are kept as names so those screens (now under Labs)
+   still render, but they no longer move, glow or blur. */
+.card-3d, .iso-board, .iso-tile { box-shadow: none; }
+.glass-panel { background: rgb(var(--surface)); }
+.btn-3d { position: relative; }
+.page-transition, .animate-float-slow, .gradient-animate { animation: none; }
+.bg-grid-pattern { background-image: none; }
 
-@keyframes gradientFlow {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
-@keyframes marqueeScroll {
-  0% {
-    transform: translateX(0%);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
-}
-
-@keyframes camtrackEnter {
-  0% {
-    opacity: 0;
-    transform: translateY(12px) scale(0.99);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes camtrackMarquee {
-  0% {
-    transform: translateX(0%);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
-}
-
-@keyframes shimmerSweep {
-  0% {
-    transform: translateX(-120%) skewX(-18deg);
-  }
-  100% {
-    transform: translateX(220%) skewX(-18deg);
-  }
-}
-
-@keyframes pulseRing {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.35);
-  }
-  50% {
-    box-shadow: 0 0 0 8px rgba(99, 102, 241, 0);
-  }
-}
-
-.animate-float-slow {
-  animation: auroraDrift 11s ease-in-out infinite;
-}
-
-.page-transition {
-  animation: pageEnter3D 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.gradient-animate {
-  background-size: 240% 240%;
-  animation: gradientFlow 7s ease infinite;
-}
-
-.bg-grid-pattern {
-  background-image: radial-gradient(rgba(99, 102, 241, 0.16) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-/* Magic UI Marquee */
-.marquee-wrapper {
-  overflow: hidden;
-  position: relative;
-}
-
-.marquee-track {
-  display: flex;
-  width: max-content;
-  animation: marqueeScroll 24s linear infinite;
-}
-
-.marquee-wrapper:hover .marquee-track {
-  animation-play-state: paused;
-}
-
-/* Upright 3D Spotlight Card (Magic UI + Aceternity + SLDS clarity, zero slant) */
-.card-3d {
-  position: relative;
-  transition:
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.25s ease,
-    background-color 0.28s ease;
-  box-shadow:
-    0 12px 32px -12px rgba(79, 70, 229, 0.18),
-    0 4px 14px -4px rgba(15, 23, 42, 0.07);
-}
-
-.card-3d:hover {
-  transform: translateY(-6px) scale(1.012);
-  box-shadow:
-    0 24px 48px -12px rgba(99, 102, 241, 0.34),
-    0 12px 26px -8px rgba(6, 182, 212, 0.24),
-    0 0 0 1px rgba(99, 102, 241, 0.25);
-}
-
-.card-3d:active {
-  transform: translateY(1px) scale(0.978);
-  box-shadow: 0 8px 18px -6px rgba(79, 70, 229, 0.28);
-}
-
-.glass-panel {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(245, 247, 255, 0.88) 100%);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-}
-
-/* Magic UI Shimmer Button */
-.btn-3d {
-  position: relative;
-  overflow: hidden;
-  transition:
-    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.22s ease,
-    filter 0.22s ease;
-}
-
-.btn-3d::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 45%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
-  transform: translateX(-140%) skewX(-18deg);
-}
-
-.btn-3d:hover::after {
-  animation: shimmerSweep 0.75s ease forwards;
-}
-
-.btn-3d:hover {
-  transform: translateY(-2.5px) scale(1.015);
-  filter: brightness(1.06);
-}
-
-.btn-3d:active {
-  transform: translateY(1px) scale(0.965);
-}
-
-/* Upright Command Twin Boards (no slant, luminous 3D depth) */
-.iso-stage {
-  perspective: none;
-}
-
-.iso-board {
-  transform: none;
-  transition:
-    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.32s ease;
-  box-shadow: 0 24px 54px -14px rgba(30, 27, 75, 0.42);
-}
-
-.iso-board:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 32px 68px -12px rgba(99, 102, 241, 0.42);
-}
-
-.iso-tile {
-  transform: none;
-  transition:
-    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 0.25s ease,
-    border-color 0.25s ease,
-    box-shadow 0.25s ease;
-}
-
-.iso-tile:hover {
-  transform: translateY(-4px) scale(1.02);
-  border-color: rgba(255, 255, 255, 0.45);
-  box-shadow: 0 14px 28px -10px rgba(34, 211, 238, 0.45);
-}
-
-.iso-tile:active {
-  transform: translateY(0px) scale(0.975);
-}
+/* The sheet slides without fading, so its text is never shown at low contrast; only the scrim fades. */
+@keyframes sheet-in { from { transform: translateY(24px); } to { transform: none; } }
+@keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }

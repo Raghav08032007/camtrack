@@ -33,12 +33,17 @@ class OnnxDetector(BaseDetector):
         input_size: tuple[int, int] | None = None,
         conf_threshold: float = 0.45,
         model_variant: str = "auto",
+        intra_op_threads: int = 2,
     ) -> None:
         import onnxruntime as ort
 
         avail = set(ort.get_available_providers())
         providers = [p for p in self.PREFERRED_PROVIDERS if p in avail] or ["CPUExecutionProvider"]
-        self.session = ort.InferenceSession(model_path, providers=providers)
+        opts = ort.SessionOptions()
+        # Default would use every core for one camera; cap it so several cameras share the box.
+        if intra_op_threads and intra_op_threads > 0:
+            opts.intra_op_num_threads = int(intra_op_threads)
+        self.session = ort.InferenceSession(model_path, sess_options=opts, providers=providers)
         self.active_providers = self.session.get_providers()
         self.model_variant = model_variant
         self.is_yolox = "yolox" in str(model_path).lower() or model_variant in {"nano", "s", "yolox"}

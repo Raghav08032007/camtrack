@@ -34,9 +34,9 @@ def test_clearcam_all_6_phases_end_to_end():
         agent = c.post("/api/edge-agents", json={"name": "ClearCam Node", "site_id": site["id"]}, headers=hdr).get_json()
         edge_hdr = {"X-API-Key": agent["api_key"]}
 
-        # Phase 1: E2EE Vault + ClearCam Bridge Ingest
-        e2ee = c.post("/api/clearcam/e2ee-clip-roundtrip", json={}, headers=hdr)
-        assert e2ee.status_code == 200 and e2ee.get_json()["e2ee_verified"] is True
+        # Encryption self-test + ClearCam bridge ingest. Server-held key: must never claim end-to-end.
+        enc = c.post("/api/clearcam/encryption-roundtrip", json={}, headers=hdr)
+        assert enc.status_code == 200 and enc.get_json()["roundtrip_ok"] is True and enc.get_json()["end_to_end"] is False
 
         b64_img = base64.b64encode(b"\xff\xd8\xff\xe0TESTJPG").decode("ascii")
         ing = c.post("/api/edge/clearcam-ingest", json={
@@ -49,7 +49,7 @@ def test_clearcam_all_6_phases_end_to_end():
             "vlm_summary": "Person entered front door",
         }, headers=edge_hdr)
         assert ing.status_code == 201
-        assert ing.get_json()["e2ee"] is True
+        assert ing.get_json()["encrypted_at_rest"] is True and ing.get_json()["end_to_end"] is False
 
         # Phase 2: Visual & Semantic Search
         vs = c.post("/api/clearcam/visual-search", json={"query": "person front door"}, headers=hdr)

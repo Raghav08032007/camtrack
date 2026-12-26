@@ -1,4 +1,4 @@
-"""Retail vision analytics: Shoplifting Concealment Heuristic (Veesion parity) & Visual Shelf-Gap Detection."""
+"""Retail vision: visual shelf-gap detection. (Concealment / shoplifting detection is NOT_FEASIBLE in features.yaml.)"""
 
 from __future__ import annotations
 

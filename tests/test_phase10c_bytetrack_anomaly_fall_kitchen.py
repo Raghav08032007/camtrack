@@ -131,6 +131,8 @@ def test_rider_handover_and_kitchen_hygiene_api(client):
     assert stats["rider_count"] == 3
     assert stats["sla_breaches"] == 1
     assert stats["status"] == "alert"
+    empty = analyze_rider_handover([], sla_seconds=180.0)
+    assert empty["status"] == "no_data" and empty["sla_compliance_pct"] is None  # never 100% from no data
 
     t1 = _register_and_login(client, "kit1")
     t2 = _register_and_login(client, "kit2")
@@ -151,7 +153,9 @@ def test_rider_handover_and_kitchen_hygiene_api(client):
     assert res.status_code == 200
     body = json.loads(res.data)
     assert body["rider_handover"]["sla_breaches"] == 1
-    assert body["kitchen_hygiene"]["hygiene_score"] >= 80
+    pic = body["kitchen_picture"]
+    assert "hygiene_score" not in pic and "verdict" not in pic and pic["validated"] is False
+    assert isinstance(pic["lighting_ok"], bool) and 0.0 <= pic["blue_pixels_pct"] <= 100.0
 
     # Cross-org isolation check
     denied = client.post(

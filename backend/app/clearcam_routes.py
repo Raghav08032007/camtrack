@@ -1,6 +1,7 @@
-"""Phases 1-6: ClearCam NVR Hub, E2EE Roundtrip, Visual Search, VLM Push, Timeline, Floorplan & Emergency Share."""
+"""ClearCam NVR hub: encryption self-test, event search, alert summaries, timeline, floor plan and emergency share."""
 
 import base64
+import math
 
 from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import get_jwt, jwt_required
@@ -28,20 +29,39 @@ from edge_core.web_push import (
 clearcam_bp = Blueprint("clearcam", __name__, url_prefix="/api/clearcam")
 
 
+def _can_manage() -> bool:
+    return str(get_jwt().get("role") or "owner") in ("owner", "manager")
+
+
+def _audit_change(action: str, detail: str) -> None:
+    from flask_jwt_extended import get_jwt_identity
+
+    from backend.app.models import AuditLog
+
+    try:
+        user_id = int(get_jwt_identity())
+    except (TypeError, ValueError):
+        user_id = None
+    db.session.add(AuditLog(organization_id=_org_id(), user_id=user_id, action=action, detail=detail))
+
+
 def _org_id() -> int:
     return int(get_jwt()["org_id"])
 
 
-@clearcam_bp.post("/e2ee-clip-roundtrip")
+@clearcam_bp.post("/encryption-roundtrip")
 @jwt_required()
-def cc_e2ee_roundtrip():
+def cc_encryption_roundtrip():
+    """Encrypt and decrypt a test sample with this server's key. Proves storage encryption works; it is NOT
+    end-to-end encryption, because the server holds the key."""
     storage = current_app.config["STORAGE"]
     fkey = current_app.config["FERNET_KEY"]
-    sample = b"CAMTRACK_E2EE_CLIP_SAMPLE_BYTES"
+    sample = b"CAMTRACK_ENCRYPTION_SELF_TEST"
     key = f"org_{_org_id()}/e2ee/verify_sample.bin.enc"
     storage.save_encrypted_bytes(key, sample, fkey)
     decrypted = storage.read_decrypted_bytes(key, fkey)
-    return jsonify({"e2ee_verified": decrypted == sample, "storage_key": key})
+    return jsonify({"roundtrip_ok": decrypted == sample, "end_to_end": False, "scheme": "Fernet with a server-held key",
+                    "storage_key": key})
 
 
 @clearcam_bp.post("/visual-search")
@@ -199,13 +219,27 @@ def cc_view_emergency_share(token: str):
 @clearcam_bp.post("/retention-policy")
 @jwt_required()
 def cc_set_retention():
+    """How long footage is kept (days) and how much disk recordings on the shop PC may use (GB).
+
+    The edge agent deletes recordings older than this, oldest first, and when they pass the size cap.
+    Only owners and managers may change it; every change is audit-logged."""
+    if not _can_manage():
+        return jsonify({"error": "Only owners or managers can change how long footage is kept."}), 403
     p = request.get_json(silent=True) or {}
-    days = max(1, min(365, int(p.get("retention_days", 30))))
-    max_gb = max(0.001, min(10000.0, float(p.get("max_storage_gb", 50.0))))
+    try:
+        days = int(p.get("retention_days", 30))
+        max_gb = float(p.get("max_storage_gb", 50.0))
+    except (TypeError, ValueError):
+        return jsonify({"error": "retention_days and max_storage_gb must be numbers"}), 400
+    if not 1 <= days <= 365:
+        return jsonify({"error": "Keep footage for 1 to 365 days"}), 400
+    if not (math.isfinite(max_gb) and 0.1 <= max_gb <= 10000):
+        return jsonify({"error": "The storage cap must be between 0.1 and 10000 GB"}), 400
     org = db.session.get(Organization, _org_id())
     if org:
         org.retention_days = days
         org.max_storage_gb = max_gb
+        _audit_change("SET_RETENTION", f"Footage kept {days} days, recordings capped at {max_gb:g} GB")
         db.session.commit()
     return jsonify({"organization_id": _org_id(), "retention_days": days, "max_storage_gb": max_gb})
 
@@ -224,20 +258,16 @@ def cc_get_retention():
 @clearcam_bp.post("/enforce-retention")
 @jwt_required()
 def cc_enforce_retention():
+    """Delete this shop's stored alert footage that is past the retention it set (owners/managers; audit-logged).
+    Uses only the saved policy: a caller cannot pass a smaller size and wipe the evidence."""
+    if not _can_manage():
+        return jsonify({"error": "Only owners or managers can delete old footage."}), 403
     org = db.session.get(Organization, _org_id())
     days = org.retention_days if org else 30
     max_gb = org.max_storage_gb if org else 50.0
-    p = request.get_json(silent=True) or {}
-    max_bytes = int(p.get("max_bytes_override") or (max_gb * 1024 * 1024 * 1024))
+    max_bytes = int(max_gb * 1024 * 1024 * 1024)
     storage = current_app.config["STORAGE"]
     result = storage.enforce_retention(f"org_{_org_id()}", max_bytes=max_bytes, retention_days=days)
+    _audit_change("ENFORCE_RETENTION", f"Deleted {result.get('deleted_files', 0)} file(s) past {days} days / {max_gb:g} GB")
+    db.session.commit()
     return jsonify({"organization_id": _org_id(), "retention_days": days, "max_storage_gb": max_gb, **result})
-
-
-@clearcam_bp.get("/nvr-segments")
-@jwt_required()
-def cc_list_nvr_segments():
-    from edge_core.nvr_recorder import ContinuousRingRecorder
-    cam_id = request.args.get("camera_id", type=int)
-    rec = ContinuousRingRecorder()
-    return jsonify({"segments": rec.list_segments(camera_id=cam_id)}), 200

@@ -1,0 +1,55 @@
+import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+const API = "http://127.0.0.1:5050";
+const SQUARE = [{ x: .1, y: .1 }, { x: .9, y: .1 }, { x: .9, y: .9 }, { x: .1, y: .9 }];
+
+test("owner sets restaurant goals, previews and confirms scoped rules, asks for advice", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  page.setDefaultTimeout(15_000);
+  const id = Date.now();
+  const reg = await (await request.post(`${API}/api/auth/register`, { data: { organization_name: `Cafe ${id}`, name: "Owner", email: `cafe-${id}@example.com`, password: "Sup3r-secret-pass!" } })).json();
+  const headers = { Authorization: `Bearer ${reg.access_token}` };
+  const cam = await (await request.post(`${API}/api/cameras`, { headers, data: { name: "Takeaway camera", rtsp_url: "rtsp://192.0.2.20:554/cam", seed_retail_zones: false } })).json();
+  const z = await request.post(`${API}/api/cameras/${cam.id}/zones`, { headers, data: { name: "Takeaway queue", type: "queue", polygon_json: SQUARE } });
+  expect(z.status()).toBe(201);
+  expect((await request.put(`${API}/api/settings/alerts`, { headers, data: { opening_hours: { start: "09:00", end: "21:00", days: [0,1,2,3,4,5,6] } } })).status()).toBe(200);
+  await page.goto("/login");
+  await page.evaluate((token) => { localStorage.setItem("ct_access_token", token); localStorage.setItem("ct_lang", "en"); }, reg.access_token);
+  await page.goto("/");
+  await page.getByRole("link", { name: /Business advisor/ }).click();
+  await expect(page.getByRole("heading", { name: "Business advisor" })).toBeVisible();
+  await page.getByLabel("Business type", { exact: true }).selectOption("restaurant");
+  await page.getByLabel("Queues and waiting").check();
+  await page.getByLabel("Takeaway camera").selectOption("billing_counter");
+  await page.getByRole("button", { name: "Save business setup" }).click();
+  await expect(page.getByText("Business setup saved.", { exact: false })).toBeVisible();
+  await expect(page.getByTestId("advisor-suggestion").first()).toBeVisible();
+  await page.getByLabel("Choose an industry").selectOption("restaurant");
+  const preview = page.getByTestId("pack-preview");
+  await expect(preview).toContainText("Takeaway queue");
+  await expect(preview).toContainText("Skipped");
+  await expect(preview).toContainText("Not supported by this pack");
+  const apply = preview.getByRole("button", { name: "Apply business pack" });
+  await expect(apply).toBeDisabled();
+  const before = (await (await request.get(`${API}/api/alert-rules`, { headers })).json()).rules;
+  await preview.getByRole("checkbox", { name: /I reviewed the preview/ }).check();
+  await apply.click();
+  await expect(preview.getByRole("status")).toContainText("Added 2 rules");
+  const after = (await (await request.get(`${API}/api/alert-rules`, { headers })).json()).rules;
+  expect(after.length).toBe(before.length + 2);
+  expect(after.find((r) => r.event_types.includes("queue_surge")).zone_ids).toEqual([(await z.json()).id]);
+  console.log("Pack activation and scope verified");
+  await page.getByTestId("assistant-open").click();
+  await page.locator("#assistant-input").fill("Recommend features for my business");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("assistant-answer").last().getByRole("link", { name: "Suggestions" })).toBeVisible();
+  await page.getByTestId("assistant-answer").last().getByRole("link", { name: "Suggestions" }).click();
+  await expect(page).toHaveURL(/\/suggestions$/);
+  console.log("Assistant advice link verified");
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    console.log(`Accessibility scan ${viewport.width}`);
+    const scan = await new AxeBuilder({ page }).analyze();
+    expect(scan.violations.filter((v) => ["serious", "critical"].includes(v.impact))).toEqual([]);
+  }
+});

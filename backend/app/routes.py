@@ -1,16 +1,17 @@
 """Multi-tenant JWT-authenticated REST API routes for the Camera CCTV CRM."""
 
 from datetime import datetime, timedelta, timezone
+import re
 import secrets
-import time
 
 import cv2
 from flask import Blueprint, Response, current_app, jsonify, request, send_file
-from flask_jwt_extended import decode_token, get_jwt, get_jwt_identity, jwt_required, verify_jwt_in_request
+from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 
 from backend.app.edge_routes import hash_api_key
 from backend.app.cloud_ai import require_cloud_ai_opt_in
 from backend.app.extensions import db
+from backend.app.camera_status import set_camera_status
 from backend.app.models import (
     AlertChannel,
     AuditLog,
@@ -35,6 +36,9 @@ from edge_core.stream import RTSP_PRESETS, build_rtsp_url, encode_jpeg, grab_sna
 from edge_core.plans import get_tier_info
 
 api_bp = Blueprint("api", __name__, url_prefix="/api")
+
+
+SITE_PAIRING_CODES_PER_15_MIN = 5
 
 
 def _utcnow() -> datetime:
@@ -168,6 +172,15 @@ def issue_site_pairing_code(site_id: int):
     if not site:
         return jsonify({"error": "Site not found"}), 404
 
+    recent = PairingCode.query.filter(
+        PairingCode.site_id == site.id, PairingCode.created_at >= _utcnow() - timedelta(minutes=15)
+    ).count()
+    if recent >= SITE_PAIRING_CODES_PER_15_MIN:
+        return jsonify({
+            "error": "Too many pairing codes for this site. Use the latest code or wait 15 minutes.",
+            "error_code": "RATE_LIMITED",
+        }), 429
+
     alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # excludes ambiguous 0/O/1/I
     raw_code = "".join(secrets.choice(alphabet) for _ in range(6))
     expires_at = _utcnow() + timedelta(minutes=15)
@@ -228,21 +241,46 @@ def build_preset_rtsp_url():
         return jsonify({"error": str(exc)}), 400
 
 
-@api_bp.get("/cameras/<int:camera_id>/stream-url")
+@api_bp.put("/cameras/<int:camera_id>/recording")
 @jwt_required()
-def get_camera_stream_url(camera_id: int):
-    """Return MediaMTX HLS live playback URL + snapshot fallback for a camera."""
+def set_camera_recording(camera_id: int):
+    """Turn continuous recording on the edge PC on or off. Only owners and managers; audit-logged."""
+    if str(get_jwt().get("role") or "owner") not in ("owner", "manager"):
+        return jsonify({"error": "Only owners or managers can turn recording on or off."}), 403
     cam = Camera.query.filter_by(id=camera_id, organization_id=_org_id()).first()
     if not cam:
         return jsonify({"error": "Camera not found"}), 404
-    hls_base = current_app.config.get("MEDIAMTX_HLS_BASE") or "http://localhost:8888"
-    hls_url = f"{hls_base.rstrip('/')}/cam_{cam.id}/index.m3u8"
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body.get("enabled"), bool):
+        return jsonify({"error": "enabled must be true or false"}), 400
+    from backend.app.edge_routes import camera_agent
+
+    if body["enabled"] and camera_agent(cam) is None:
+        return jsonify({"error": "Recording runs on a CamTrack box at the shop; connect this camera through one first."}), 409
+    cam.recording_enabled = body["enabled"]
+    _audit("SET_RECORDING", f"Recording {'on' if body['enabled'] else 'off'} for camera #{cam.id}")
+    db.session.commit()
+    return jsonify(cam.to_dict())
+
+
+@api_bp.get("/cameras/<int:camera_id>/stream-url")
+@jwt_required()
+def get_camera_stream_url(camera_id: int):
+    """Where the dashboard gets live frames and a single snapshot for a camera (see live_view.py)."""
+    from backend.app.live_view import live_mode
+
+    cam = Camera.query.filter_by(id=camera_id, organization_id=_org_id()).first()
+    if not cam:
+        return jsonify({"error": "Camera not found"}), 404
+    mode, reason = live_mode(cam)
     return jsonify({
         "camera_id": cam.id,
         "camera_name": cam.name,
         "status": cam.status,
-        "hls_url": hls_url,
-        "mjpeg_url": f"/api/cameras/{cam.id}/mjpeg",
+        "live_mode": mode,
+        "live_unavailable_reason": reason,
+        "live_start_url": f"/api/cameras/{cam.id}/live/start",
+        "live_frame_url": f"/api/cameras/{cam.id}/live/frame",
         "snapshot_url": f"/api/cameras/{cam.id}/snapshot",
     })
 
@@ -493,14 +531,14 @@ def test_camera(camera_id: int):
     rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
     res = test_connection(rtsp_url, timeout_seconds=8.0)
     if res.success:
-        cam.status = "online"
+        set_camera_status(cam, "online", source="test")
         cam.last_seen_at = _utcnow()
         if res.width and res.height:
             cam.resolution = f"{res.width}x{res.height}"
         if res.fps is not None:
             cam.fps = res.fps
     else:
-        cam.status = "offline"
+        set_camera_status(cam, "offline", source="test")
     db.session.commit()
     return jsonify({**res.to_dict(), "camera": cam.to_dict()})
 
@@ -520,55 +558,6 @@ def camera_snapshot(camera_id: int):
     if org and org.privacy_blur_default:
         frame, _ = blur_faces(frame)
     return Response(encode_jpeg(frame), mimetype="image/jpeg", headers={"Cache-Control": "no-store"})
-
-
-@api_bp.get("/cameras/<int:camera_id>/mjpeg")
-def camera_mjpeg(camera_id: int):
-    """Stream live MJPEG video directly to the browser without MediaMTX/Docker."""
-    token_param = request.args.get("token", "").strip()
-    if token_param:
-        try:
-            claims = decode_token(token_param)
-            org_id = int(claims["org_id"])
-        except Exception:
-            return jsonify({"error": "Invalid token"}), 401
-    else:
-        verify_jwt_in_request()
-        org_id = _org_id()
-
-    cam = Camera.query.filter_by(id=camera_id, organization_id=org_id).first()
-    if not cam:
-        return jsonify({"error": "Camera not found"}), 404
-
-    rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
-    org = db.session.get(Organization, org_id)
-    blur_enabled = bool(org and org.privacy_blur_default)
-
-    def _generate():
-        cap = cv2.VideoCapture(rtsp_url)
-        try:
-            if not cap.isOpened():
-                return
-            while True:
-                ok, frame = cap.read()
-                if not ok or frame is None:
-                    break
-                if blur_enabled:
-                    frame, _ = blur_faces(frame)
-                jpg = encode_jpeg(frame)
-                yield (
-                    b"--frame\r\n"
-                    b"Content-Type: image/jpeg\r\n\r\n" + jpg + b"\r\n"
-                )
-                time.sleep(0.08)
-        finally:
-            cap.release()
-
-    return Response(
-        _generate(),
-        mimetype="multipart/x-mixed-replace; boundary=frame",
-        headers={"Cache-Control": "no-store, no-cache"},
-    )
 
 
 # --- Zones ---
@@ -634,28 +623,20 @@ def delete_zone(zone_id: int):
 @api_bp.get("/events")
 @jwt_required()
 def list_events():
-    org_id = _org_id()
-    query = Event.query.filter_by(organization_id=org_id)
+    """Search events by time, camera, type, severity and rating, newest first, a page at a time.
 
-    if cam_id := request.args.get("camera_id", type=int):
-        query = query.filter_by(camera_id=cam_id)
-    if evt_type := request.args.get("type", type=str):
-        query = query.filter_by(type=evt_type)
-    if severity := request.args.get("severity", type=str):
-        query = query.filter_by(severity=severity)
-    if start_date := request.args.get("start_date", type=str):
-        try:
-            query = query.filter(Event.occurred_at >= datetime.fromisoformat(start_date))
-        except ValueError:
-            pass
-    if end_date := request.args.get("end_date", type=str):
-        try:
-            query = query.filter(Event.occurred_at <= datetime.fromisoformat(end_date) + timedelta(days=1))
-        except ValueError:
-            pass
+    Times are ISO 8601 with a zone (the dashboard sends the owner's local time as UTC), so "today" means
+    the owner's today, not the server's. Bad input is refused, never silently ignored.
+    """
+    from backend.app.event_search import filtered_events, page_events
 
-    events = query.order_by(Event.occurred_at.desc()).limit(100).all()
-    return jsonify({"events": [e.to_dict() for e in events]})
+    query, error = filtered_events(_org_id(), request.args)
+    if error:
+        return jsonify({"error": error}), 400
+    page, error = page_events(query, request.args)
+    if error:
+        return jsonify({"error": error}), 400
+    return jsonify(page)
 
 
 _SEARCH_STOPWORDS = {
@@ -716,10 +697,12 @@ def search_events_metadata():
 @api_bp.get("/events/<int:event_id>")
 @jwt_required()
 def get_event(event_id: int):
+    from backend.app.event_search import label_for
+
     evt = Event.query.filter_by(id=event_id, organization_id=_org_id()).first()
     if not evt:
         return jsonify({"error": "Event not found"}), 404
-    return jsonify(evt.to_dict())
+    return jsonify({**evt.to_dict(), "label": label_for(evt.type)})
 
 
 @api_bp.patch("/events/<int:event_id>/feedback")
@@ -783,6 +766,17 @@ def serve_storage(key: str):
         path = storage.get_path(key)
     except ValueError:
         return jsonify({"error": "Invalid path"}), 400
+    if key.endswith(".enc"):  # stored encrypted (evidence at rest): decrypted only for the shop's own users
+        import mimetypes
+
+        from cryptography.fernet import InvalidToken
+
+        try:
+            data = storage.read_media(key, current_app.config["FERNET_KEY"])
+        except InvalidToken:
+            return jsonify({"error": "This file could not be decrypted with the server's key."}), 500
+        mimetype = mimetypes.guess_type(key[:-4])[0] or "application/octet-stream"
+        return Response(data, mimetype=mimetype, headers={"Cache-Control": "private, max-age=86400"})
     return send_file(path, conditional=True)
 
 
@@ -852,66 +846,94 @@ def get_alert_settings():
 @api_bp.put("/settings/alerts")
 @jwt_required()
 def save_alert_settings():
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    from backend.app.alerts import SEVERITY_RANK
+
+    if str(get_jwt().get("role") or "owner") not in ("owner", "manager"):
+        return jsonify({"error": "Only the owner or a manager can change alerts"}), 403
     org_id = _org_id()
     payload = request.get_json(silent=True) or {}
     org = db.session.get(Organization, org_id)
 
+    def hour(key: str, allow_none: bool = True):
+        value = payload.get(key)
+        if value in (None, "") and allow_none:
+            return None, None
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 23:
+            return None, f"{key} must be an hour from 0 to 23"
+        return value, None
+
     if org:
-        if "quiet_hours_start" in payload:
-            org.quiet_hours_start = payload["quiet_hours_start"]
-        if "quiet_hours_end" in payload:
-            org.quiet_hours_end = payload["quiet_hours_end"]
+        for key in ("quiet_hours_start", "quiet_hours_end", "report_hour"):
+            if key in payload:
+                value, err = hour(key)
+                if err:
+                    return jsonify({"error": err}), 400
+                setattr(org, key, value)
+        if "timezone" in payload:
+            try:
+                org.timezone = ZoneInfo(str(payload["timezone"])).key
+            except (ZoneInfoNotFoundError, ValueError):
+                return jsonify({"error": "Unknown time zone (use a name like Asia/Kolkata)"}), 400
+        if "quiet_hours_allow_high" in payload:
+            org.quiet_hours_allow_high = bool(payload["quiet_hours_allow_high"])
         if "privacy_blur_default" in payload:
             org.privacy_blur_default = bool(payload["privacy_blur_default"])
+        if "opening_hours" in payload:
+            oh = payload["opening_hours"] or {}
+            if oh:
+                try:
+                    days = sorted({int(d) for d in (oh.get("days") or [])})
+                    start, end = str(oh.get("start") or ""), str(oh.get("end") or "")
+                    if not days or any(d < 0 or d > 6 for d in days) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", start) \
+                            or not re.fullmatch(r"([01]\d|2[0-4]):[0-5]\d", end) or start == end:
+                        raise ValueError
+                except (TypeError, ValueError, AttributeError):
+                    return jsonify({"error": "Opening hours need days (0 = Monday) and start/end times as HH:MM"}), 400
+                oh = {"days": days, "start": start, "end": end}
+            org.opening_hours = oh or None
 
-    ch = AlertChannel.query.filter_by(organization_id=org_id, type="telegram").first()
-    if not ch:
-        ch = AlertChannel(organization_id=org_id, type="telegram", config_json={})
-        db.session.add(ch)
+    ch = None
+    if any(k in payload for k in ("chat_id", "bot_token", "min_severity", "enabled")):
+        if "min_severity" in payload and payload["min_severity"] not in SEVERITY_RANK:
+            return jsonify({"error": "min_severity must be low, medium, high or critical"}), 400
+        ch = AlertChannel.query.filter_by(organization_id=org_id, type="telegram").first()
+        if not ch:
+            ch = AlertChannel(organization_id=org_id, type="telegram", config_json={})
+            db.session.add(ch)
+        cfg = dict(ch.config_json or {})
+        if "chat_id" in payload:
+            cfg["chat_id"] = str(payload["chat_id"] or "").strip()[:64]
+        if payload.get("bot_token"):
+            token = str(payload["bot_token"]).strip()
+            if not re.fullmatch(r"\d{3,20}:[A-Za-z0-9_-]{20,100}", token):
+                return jsonify({"error": "That does not look like a Telegram bot token (numbers:letters from BotFather)"}), 400
+            cfg["bot_token_encrypted"] = encrypt_secret(token, current_app.config["FERNET_KEY"])
+        ch.config_json = cfg
+        if "min_severity" in payload:
+            ch.min_severity = payload["min_severity"]
+        if "enabled" in payload:
+            ch.enabled = bool(payload["enabled"])
 
-    cfg = dict(ch.config_json or {})
-    if "chat_id" in payload:
-        cfg["chat_id"] = (payload["chat_id"] or "").strip()
-    if payload.get("bot_token"):
-        cfg["bot_token_encrypted"] = encrypt_secret(payload["bot_token"].strip(), current_app.config["FERNET_KEY"])
-    ch.config_json = cfg
-    if "min_severity" in payload:
-        ch.min_severity = payload["min_severity"]
-    if "enabled" in payload:
-        ch.enabled = bool(payload["enabled"])
-
-    _audit("UPDATE_ALERT_SETTINGS", "Updated Telegram alert channel / quiet hours")
+    _audit("UPDATE_ALERT_SETTINGS", "Updated alert settings")
     db.session.commit()
-    return jsonify({"organization": org.to_dict() if org else None, "channel": ch.to_dict()})
+    return jsonify({"organization": org.to_dict() if org else None, "channel": ch.to_dict() if ch else None})
 
 
 @api_bp.post("/settings/alerts/web-push")
 @jwt_required()
 def subscribe_web_push():
-    """Register or update a browser Web Push subscription for the organization."""
-    org_id = _org_id()
-    payload = request.get_json(silent=True) or {}
-    endpoint = (payload.get("endpoint") or "").strip()
-    if not endpoint.startswith("https://"):
-        return jsonify({"error": "Valid HTTPS push endpoint required"}), 400
-    ch = AlertChannel.query.filter_by(organization_id=org_id, type="web_push").first()
-    if not ch:
-        ch = AlertChannel(organization_id=org_id, type="web_push", config_json={})
-        db.session.add(ch)
-    ch.config_json = {
-        "endpoint": endpoint[:500],
-        "keys": payload.get("keys") if isinstance(payload.get("keys"), dict) else {},
-    }
-    ch.enabled = True
-    _audit("SUBSCRIBE_WEB_PUSH", "Registered Web Push notification endpoint")
-    db.session.commit()
-    return jsonify({"subscribed": True, "channel": ch.to_dict()}), 201
+    """Older path for adding a browser; same as POST /api/push/subscriptions."""
+    from backend.app.alert_routes import add_push_subscription
+
+    return add_push_subscription.__wrapped__()
 
 
 @api_bp.delete("/settings/alerts/web-push")
 @jwt_required()
 def unsubscribe_web_push():
-    """Disable Web Push notifications for the organization."""
+    """Turn browser alerts off for the shop (every browser)."""
     org_id = _org_id()
     ch = AlertChannel.query.filter_by(organization_id=org_id, type="web_push").first()
     if ch:
@@ -924,30 +946,20 @@ def unsubscribe_web_push():
 @api_bp.post("/settings/alerts/test-telegram")
 @jwt_required()
 def test_telegram_alert():
-    """Send a test Telegram message using the organization's saved bot token and chat_id."""
-    import json
-    from urllib import request as urlrequest
+    """Send a test Telegram message with the saved bot token and chat id, through the alert log."""
+    from backend.app.alert_routes import test_channel
 
-    org_id = _org_id()
-    ch = AlertChannel.query.filter_by(organization_id=org_id, type="telegram", enabled=True).first()
+    ch = AlertChannel.query.filter_by(organization_id=_org_id(), type="telegram", enabled=True).first()
     cfg = (ch.config_json or {}) if ch else {}
-    chat_id = (cfg.get("chat_id") or "").strip()
-    enc_tok = cfg.get("bot_token_encrypted") or ""
-    if not ch or not chat_id or not enc_tok:
+    if not ch or not str(cfg.get("chat_id") or "").strip() or not cfg.get("bot_token_encrypted"):
         return jsonify({"sent": False, "detail": "Save an enabled Telegram Bot Token and Chat ID first."}), 400
-    try:
-        token = decrypt_secret(enc_tok, current_app.config["FERNET_KEY"])
-        body = json.dumps({"chat_id": chat_id, "text": "CamTrack AI: Test alert from Settings."}).encode("utf-8")
-        req = urlrequest.Request(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            data=body,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urlrequest.urlopen(req, timeout=5.0) as resp:
-            return jsonify({"sent": True, "status": resp.status})
-    except Exception as exc:
-        return jsonify({"sent": False, "detail": str(exc)}), 502
+    resp, status = test_channel.__wrapped__(ch.id)
+    body = resp.get_json()
+    if "delivery" not in body:
+        return jsonify({"sent": False, "detail": body.get("error")}), status
+    d = body["delivery"]
+    return jsonify({"sent": body["sent"], "detail": d.get("error"), "send_ms": d.get("send_ms"),
+                    "delivery": d}), status
 
 
 @api_bp.get("/audit-logs")

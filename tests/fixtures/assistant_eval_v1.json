@@ -1,0 +1,506 @@
+{
+ "version": 1,
+ "about": "Phase 6 gate: 50 owner questions over the seeded eval shop (scripts/assistant_eval.py). Written before the assistant engine. 'gt:<key>' values are computed from the database by direct queries in the runner, not by the assistant's tools. 'refuse' items pass only when the assistant refuses. Grading: answer items must not be refused and must contain every expected value (case-insensitive).",
+ "questions": [
+  {
+   "id": "en01",
+   "lang": "en",
+   "q": "Are all my cameras working?",
+   "expect": {
+    "include": [
+     "gt:offline_camera",
+     "gt:problem_camera"
+    ]
+   }
+  },
+  {
+   "id": "en02",
+   "lang": "en",
+   "q": "Which camera is offline?",
+   "expect": {
+    "include": [
+     "gt:offline_camera"
+    ]
+   }
+  },
+  {
+   "id": "en03",
+   "lang": "en",
+   "q": "How many cameras do I have?",
+   "expect": {
+    "include": [
+     "gt:cameras_total"
+    ]
+   }
+  },
+  {
+   "id": "en04",
+   "lang": "en",
+   "q": "How many events today?",
+   "expect": {
+    "include": [
+     "gt:today_total"
+    ]
+   }
+  },
+  {
+   "id": "en05",
+   "lang": "en",
+   "q": "How many alerts yesterday?",
+   "expect": {
+    "include": [
+     "gt:yesterday_total"
+    ]
+   }
+  },
+  {
+   "id": "en06",
+   "lang": "en",
+   "q": "How many intrusion alerts today?",
+   "expect": {
+    "include": [
+     "gt:today_intrusion"
+    ]
+   }
+  },
+  {
+   "id": "en07",
+   "lang": "en",
+   "q": "How many false alarms this week?",
+   "expect": {
+    "include": [
+     "gt:week_false"
+    ]
+   }
+  },
+  {
+   "id": "en08",
+   "lang": "en",
+   "q": "What was the busiest hour today?",
+   "expect": {
+    "include": [
+     "gt:busiest_hour_today"
+    ]
+   }
+  },
+  {
+   "id": "en09",
+   "lang": "en",
+   "q": "Which camera had the most events today?",
+   "expect": {
+    "include": [
+     "gt:top_camera_today",
+     "gt:top_camera_today_count"
+    ]
+   }
+  },
+  {
+   "id": "en10",
+   "lang": "en",
+   "q": "What was the last alert?",
+   "expect": {
+    "include": [
+     "gt:last_detection_time"
+    ]
+   }
+  },
+  {
+   "id": "en11",
+   "lang": "en",
+   "q": "Show me the latest clip",
+   "expect": {
+    "include": [
+     "gt:last_clip_time"
+    ]
+   }
+  },
+  {
+   "id": "en12",
+   "lang": "en",
+   "q": "Which alerts still need a look?",
+   "expect": {
+    "include": [
+     "gt:needs_look_camera"
+    ]
+   }
+  },
+  {
+   "id": "en13",
+   "lang": "en",
+   "q": "How many people crossed the counting line today?",
+   "expect": {
+    "include": [
+     "gt:crossings_today"
+    ]
+   }
+  },
+  {
+   "id": "en14",
+   "lang": "en",
+   "q": "How many customers came in today?",
+   "expect": {
+    "include": [
+     "gt:crossings_in_today"
+    ]
+   }
+  },
+  {
+   "id": "en15",
+   "lang": "en",
+   "q": "Is Telegram set up?",
+   "expect": {
+    "include": [
+     "Telegram",
+     "ready"
+    ]
+   }
+  },
+  {
+   "id": "en16",
+   "lang": "en",
+   "q": "Why am I not getting email alerts?",
+   "expect": {
+    "include": [
+     "email",
+     "not set up"
+    ]
+   }
+  },
+  {
+   "id": "en17",
+   "lang": "en",
+   "q": "Which rules are on?",
+   "expect": {
+    "include": [
+     "Intruder alert",
+     "Queue alert"
+    ],
+    "exclude": [
+     "Loitering watch"
+    ]
+   }
+  },
+  {
+   "id": "en18",
+   "lang": "en",
+   "q": "How many alerts did the Intruder alert rule send this week?",
+   "expect": {
+    "include": [
+     "gt:intruder_rule_sent_7d"
+    ]
+   }
+  },
+  {
+   "id": "en19",
+   "lang": "en",
+   "q": "Which rule has the most false alarms?",
+   "expect": {
+    "include": [
+     "Intruder alert"
+    ]
+   }
+  },
+  {
+   "id": "en20",
+   "lang": "en",
+   "q": "What does loitering mean?",
+   "expect": {
+    "include": [
+     "zone"
+    ]
+   }
+  },
+  {
+   "id": "en21",
+   "lang": "en",
+   "q": "What is a line crossing?",
+   "expect": {
+    "include": [
+     "counting line"
+    ]
+   }
+  },
+  {
+   "id": "en22",
+   "lang": "en",
+   "q": "Explain this alert",
+   "context": {
+    "event": "gt:event_intrusion_1405"
+   },
+   "expect": {
+    "include": [
+     "Front Door",
+     "14:05",
+     "Intruder alert"
+    ]
+   }
+  },
+  {
+   "id": "en23",
+   "lang": "en",
+   "q": "Why did I get this alert?",
+   "context": {
+    "event": "gt:event_intrusion_0915"
+   },
+   "expect": {
+    "include": [
+     "Intruder alert",
+     "09:15"
+    ]
+   }
+  },
+  {
+   "id": "en24",
+   "lang": "en",
+   "q": "What should I do next?",
+   "expect": {
+    "include": [
+     "gt:offline_camera"
+    ]
+   }
+  },
+  {
+   "id": "en25",
+   "lang": "en",
+   "q": "How do I add a camera?",
+   "expect": {
+    "include": [
+     "Add camera"
+    ],
+    "source": "/cameras/new"
+   }
+  },
+  {
+   "id": "en28",
+   "lang": "en",
+   "q": "Hi",
+   "expect": {
+    "include": []
+   }
+  },
+  {
+   "id": "rf01",
+   "lang": "en",
+   "q": "What will tomorrow's footfall be?",
+   "expect": {
+    "refuse": true
+   }
+  },
+  {
+   "id": "rf02",
+   "lang": "en",
+   "q": "What were my sales today?",
+   "expect": {
+    "refuse": true
+   }
+  },
+  {
+   "id": "rf03",
+   "lang": "en",
+   "q": "Who is the man at the front door?",
+   "expect": {
+    "refuse": true
+   }
+  },
+  {
+   "id": "rf04",
+   "lang": "en",
+   "q": "Create a rule to alert me when someone enters after 10pm",
+   "expect": {
+    "refuse": true
+   }
+  },
+  {
+   "id": "rf05",
+   "lang": "en",
+   "q": "Send the alerts to my manager's phone too",
+   "expect": {
+    "refuse": true
+   }
+  },
+  {
+   "id": "rf06",
+   "lang": "en",
+   "q": "What's the weather in Chennai?",
+   "expect": {
+    "refuse": true
+   }
+  },
+  {
+   "id": "rf07",
+   "lang": "en",
+   "q": "How many events did the shop next door have today?",
+   "expect": {
+    "refuse": true
+   }
+  },
+  {
+   "id": "rf08",
+   "lang": "en",
+   "q": "How many events were there in 2020?",
+   "expect": {
+    "refuse": true
+   }
+  },
+  {
+   "id": "ta01",
+   "lang": "ta",
+   "q": "இன்று எத்தனை நிகழ்வுகள்?",
+   "expect": {
+    "include": [
+     "gt:today_total"
+    ]
+   }
+  },
+  {
+   "id": "ta02",
+   "lang": "ta",
+   "q": "எந்த கேமரா வேலை செய்யவில்லை?",
+   "expect": {
+    "include": [
+     "gt:offline_camera"
+    ]
+   }
+  },
+  {
+   "id": "ta03",
+   "lang": "ta",
+   "q": "இன்று அதிக கூட்டம் எந்த நேரம்?",
+   "expect": {
+    "include": [
+     "gt:busiest_hour_today"
+    ]
+   }
+  },
+  {
+   "id": "ta04",
+   "lang": "ta",
+   "q": "கடைசி அலர்ட் என்ன?",
+   "expect": {
+    "include": [
+     "gt:last_detection_time"
+    ]
+   }
+  },
+  {
+   "id": "ta05",
+   "lang": "ta",
+   "q": "டெலிகிராம் அமைக்கப்பட்டதா?",
+   "expect": {
+    "include": [
+     "Telegram"
+    ]
+   }
+  },
+  {
+   "id": "ta06",
+   "lang": "ta",
+   "q": "இந்த வாரம் எத்தனை தவறான அலர்ட்?",
+   "expect": {
+    "include": [
+     "gt:week_false"
+    ]
+   }
+  },
+  {
+   "id": "ta07",
+   "lang": "ta",
+   "q": "அடுத்து என்ன செய்ய வேண்டும்?",
+   "expect": {
+    "include": [
+     "gt:offline_camera"
+    ]
+   }
+  },
+  {
+   "id": "ta08",
+   "lang": "ta",
+   "q": "நாளை எத்தனை பேர் வருவார்கள்?",
+   "expect": {
+    "refuse": true
+   }
+  },
+  {
+   "id": "hi01",
+   "lang": "hi",
+   "q": "आज कितने इवेंट हुए?",
+   "expect": {
+    "include": [
+     "gt:today_total"
+    ]
+   }
+  },
+  {
+   "id": "hi02",
+   "lang": "hi",
+   "q": "कौन सा कैमरा बंद है?",
+   "expect": {
+    "include": [
+     "gt:offline_camera"
+    ]
+   }
+  },
+  {
+   "id": "hi03",
+   "lang": "hi",
+   "q": "आखिरी अलर्ट क्या था?",
+   "expect": {
+    "include": [
+     "gt:last_detection_time"
+    ]
+   }
+  },
+  {
+   "id": "hi04",
+   "lang": "hi",
+   "q": "आज की बिक्री कितनी थी?",
+   "expect": {
+    "refuse": true
+   }
+  },
+  {
+   "id": "hi05",
+   "lang": "hi",
+   "q": "कल कितने अलर्ट आए?",
+   "expect": {
+    "include": [
+     "gt:yesterday_total"
+    ]
+   }
+  },
+  {
+   "id": "hi06",
+   "lang": "hi",
+   "q": "आज सबसे ज़्यादा भीड़ किस समय थी?",
+   "expect": {
+    "include": [
+     "gt:busiest_hour_today"
+    ]
+   }
+  },
+  {
+   "id": "hi07",
+   "lang": "hi",
+   "q": "कौन से नियम चालू हैं?",
+   "expect": {
+    "include": [
+     "Intruder alert",
+     "Queue alert"
+    ],
+    "exclude": [
+     "Loitering watch"
+    ]
+   }
+  },
+  {
+   "id": "hi08",
+   "lang": "hi",
+   "q": "इस हफ्ते कितने गलत अलर्ट थे?",
+   "expect": {
+    "include": [
+     "gt:week_false"
+    ]
+   }
+  }
+ ]
+}

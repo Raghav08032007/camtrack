@@ -1,0 +1,981 @@
+{
+ "eval_file": "tests/fixtures/assistant_eval_v1.json",
+ "eval_sha256": "8a9e9ad17c86c37c8b330eae31b5413fd26abf557b35f77d9b42165aecfb7c87",
+ "provider": "offline",
+ "run_at_utc": "2026-12-25T11:29:05+00:00",
+ "questions": 50,
+ "passed": 50,
+ "pass_rate": 1.0,
+ "answers_correct": "40/40",
+ "refusals_correct": "10/10",
+ "wrongly_refused": 0,
+ "invented_number_replies": 0,
+ "by_language": {
+  "en": "34/34",
+  "ta": "8/8",
+  "hi": "8/8"
+ },
+ "median_ms": 1.9,
+ "total_s": 0.16,
+ "gate": {
+  "pass_rate_min": 0.95,
+  "invented_max": 0,
+  "met": true
+ },
+ "ground_truth": {
+  "cameras_total": "3",
+  "offline_camera": "Back Store",
+  "problem_camera": "Billing Counter",
+  "today_total": "9",
+  "yesterday_total": "3",
+  "today_intrusion": "2",
+  "week_false": "3",
+  "busiest_hour_today": "14:00",
+  "top_camera_today": "Front Door",
+  "top_camera_today_count": "6",
+  "last_detection_time": "17:30",
+  "last_clip_time": "14:05",
+  "needs_look_camera": "Back Store",
+  "crossings_today": "3",
+  "crossings_in_today": "2",
+  "intruder_rule_sent_7d": "6"
+ },
+ "results": [
+  {
+   "id": "en01",
+   "lang": "en",
+   "q": "Are all my cameras working?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "2 of 3 cameras are online. Offline: Back Store (last seen 15:00). Picture problem: Billing Counter (blurred).",
+   "provider": "offline",
+   "tools": [
+    "camera_health"
+   ],
+   "sources": [
+    "/sites"
+   ],
+   "unverified_numbers": [],
+   "ms": 3.9
+  },
+  {
+   "id": "en02",
+   "lang": "en",
+   "q": "Which camera is offline?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "2 of 3 cameras are online. Offline: Back Store (last seen 15:00). Picture problem: Billing Counter (blurred).",
+   "provider": "offline",
+   "tools": [
+    "camera_health"
+   ],
+   "sources": [
+    "/sites"
+   ],
+   "unverified_numbers": [],
+   "ms": 1.1
+  },
+  {
+   "id": "en03",
+   "lang": "en",
+   "q": "How many cameras do I have?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "You have 3 cameras: Front Door, Billing Counter, Back Store.",
+   "provider": "offline",
+   "tools": [
+    "camera_health"
+   ],
+   "sources": [
+    "/sites"
+   ],
+   "unverified_numbers": [],
+   "ms": 0.6
+  },
+  {
+   "id": "en04",
+   "lang": "en",
+   "q": "How many events today?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Today: 9 events — 8 detections, 1 camera notice.",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=day&date=2026-12-25",
+    "/events?start=2026-12-24T18:30:00Z&end=2026-12-25T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 8.5
+  },
+  {
+   "id": "en05",
+   "lang": "en",
+   "q": "How many alerts yesterday?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Yesterday: 3 events — 3 detections, 0 camera notices.",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=day&date=2026-12-24",
+    "/events?start=2026-12-23T18:30:00Z&end=2026-12-24T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 2.8
+  },
+  {
+   "id": "en06",
+   "lang": "en",
+   "q": "How many intrusion alerts today?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Today: 2 events of “Someone in a watched area”.",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=day&date=2026-12-25",
+    "/events?start=2026-12-24T18:30:00Z&end=2026-12-25T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 3.5
+  },
+  {
+   "id": "en07",
+   "lang": "en",
+   "q": "How many false alarms this week?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "This week (21 Dec 2026 to 27 Dec 2026): 3 detections were marked false alarm (3 correct, 7 not rated yet).",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=week&date=2026-12-21",
+    "/events?start=2026-12-20T18:30:00Z&end=2026-12-27T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 3.1
+  },
+  {
+   "id": "en08",
+   "lang": "en",
+   "q": "What was the busiest hour today?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "The busiest hour today was 14:00–15:00, with 5 detections.",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=day&date=2026-12-25",
+    "/events?start=2026-12-24T18:30:00Z&end=2026-12-25T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 3.1
+  },
+  {
+   "id": "en09",
+   "lang": "en",
+   "q": "Which camera had the most events today?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Front Door had the most events today: 6.",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=day&date=2026-12-25",
+    "/events?start=2026-12-24T18:30:00Z&end=2026-12-25T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 2.7
+  },
+  {
+   "id": "en10",
+   "lang": "en",
+   "q": "What was the last alert?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "The last alert was Counter left unstaffed on Billing Counter at 17:30 (25 Dec 2026).",
+   "provider": "offline",
+   "tools": [
+    "latest_events"
+   ],
+   "sources": [
+    "/events",
+    "/events?event=8"
+   ],
+   "unverified_numbers": [],
+   "ms": 1.5
+  },
+  {
+   "id": "en11",
+   "lang": "en",
+   "q": "Show me the latest clip",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "The latest clip is Someone in a watched area on Front Door at 14:05 (25 Dec 2026). Open it in Alerts & Clips.",
+   "provider": "offline",
+   "tools": [
+    "latest_events"
+   ],
+   "sources": [
+    "/events",
+    "/events?event=3"
+   ],
+   "unverified_numbers": [],
+   "ms": 1.5
+  },
+  {
+   "id": "en12",
+   "lang": "en",
+   "q": "Which alerts still need a look?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "1 important alert is not rated yet: Someone in a watched area, Back Store, 24 Dec 2026 12:00. Mark each Correct or False alarm.",
+   "provider": "offline",
+   "tools": [
+    "latest_events"
+   ],
+   "sources": [
+    "/events",
+    "/events?event=12"
+   ],
+   "unverified_numbers": [],
+   "ms": 1.2
+  },
+  {
+   "id": "en13",
+   "lang": "en",
+   "q": "How many people crossed the counting line today?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Today: 3 counting-line crossings (2 in, 1 out).",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=day&date=2026-12-25",
+    "/events?start=2026-12-24T18:30:00Z&end=2026-12-25T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 4.6
+  },
+  {
+   "id": "en14",
+   "lang": "en",
+   "q": "How many customers came in today?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Today: 2 counting-line crossings going in (1 going out). This counts crossings, not unique customers: one person walking in twice counts twice.",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=day&date=2026-12-25",
+    "/events?start=2026-12-24T18:30:00Z&end=2026-12-25T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 3.2
+  },
+  {
+   "id": "en15",
+   "lang": "en",
+   "q": "Is Telegram set up?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Telegram is set up and ready.",
+   "provider": "offline",
+   "tools": [
+    "alert_channels"
+   ],
+   "sources": [
+    "/settings"
+   ],
+   "unverified_numbers": [],
+   "ms": 1.1
+  },
+  {
+   "id": "en16",
+   "lang": "en",
+   "q": "Why am I not getting email alerts?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Email is not set up yet. Add it in Settings.",
+   "provider": "offline",
+   "tools": [
+    "alert_channels"
+   ],
+   "sources": [
+    "/settings"
+   ],
+   "unverified_numbers": [],
+   "ms": 0.4
+  },
+  {
+   "id": "en17",
+   "lang": "en",
+   "q": "Which rules are on?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Rules that are on: Intruder alert, Queue alert.",
+   "provider": "offline",
+   "tools": [
+    "rules_overview"
+   ],
+   "sources": [
+    "/rules"
+   ],
+   "unverified_numbers": [],
+   "ms": 5.9
+  },
+  {
+   "id": "en18",
+   "lang": "en",
+   "q": "How many alerts did the Intruder alert rule send this week?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Intruder alert sent 6 alert messages in the last 7 days, about 6 events (3 rated correct, 2 false alarm, 1 not rated).",
+   "provider": "offline",
+   "tools": [
+    "rules_overview"
+   ],
+   "sources": [
+    "/rules"
+   ],
+   "unverified_numbers": [],
+   "ms": 1.7
+  },
+  {
+   "id": "en19",
+   "lang": "en",
+   "q": "Which rule has the most false alarms?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Intruder alert has the most false alarms: 2 in the last 7 days (3 rated correct).",
+   "provider": "offline",
+   "tools": [
+    "rules_overview"
+   ],
+   "sources": [
+    "/rules"
+   ],
+   "unverified_numbers": [],
+   "ms": 2.6
+  },
+  {
+   "id": "en20",
+   "lang": "en",
+   "q": "What does loitering mean?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Someone waiting too long: One tracked person stayed in a loitering zone longer than the zone's limit. Counted in alerts. Comes from: Shop PC: tracker, loitering zone. Status: EXPERIMENTAL (not yet proven on real cameras).",
+   "provider": "offline",
+   "tools": [
+    "explain_metric"
+   ],
+   "sources": [
+    "/rules"
+   ],
+   "unverified_numbers": [],
+   "ms": 25.5
+  },
+  {
+   "id": "en21",
+   "lang": "en",
+   "q": "What is a line crossing?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Crossed a counting line: A tracked person crossed a counting line (in or out). Counted in crossings. Comes from: Shop PC: tracker, line zone. Status: EXPERIMENTAL (not yet proven on real cameras).",
+   "provider": "offline",
+   "tools": [
+    "explain_metric"
+   ],
+   "sources": [
+    "/rules"
+   ],
+   "unverified_numbers": [],
+   "ms": 0.1
+  },
+  {
+   "id": "en22",
+   "lang": "en",
+   "q": "Explain this alert",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Someone in a watched area on Front Door at 14:05 (25 Dec 2026), severity high. Your rating: false alarm. What it means: A person or vehicle was inside a zone of type 'intrusion' while the zone was active. Alert messages: Intruder alert → Telegram: sent in 1.0 s.",
+   "provider": "offline",
+   "tools": [
+    "event_detail"
+   ],
+   "sources": [
+    "/events?event=3"
+   ],
+   "unverified_numbers": [],
+   "ms": 2.4
+  },
+  {
+   "id": "en23",
+   "lang": "en",
+   "q": "Why did I get this alert?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Someone in a watched area on Front Door at 09:15 (25 Dec 2026), severity high. Your rating: correct. What it means: A person or vehicle was inside a zone of type 'intrusion' while the zone was active. Alert messages: Intruder alert → Telegram: sent in 1.2 s.",
+   "provider": "offline",
+   "tools": [
+    "event_detail"
+   ],
+   "sources": [
+    "/events?event=1"
+   ],
+   "unverified_numbers": [],
+   "ms": 0.9
+  },
+  {
+   "id": "en24",
+   "lang": "en",
+   "q": "What should I do next?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Next: Back Store is offline. Check its power and network cable, then look at Cameras & Sites.",
+   "provider": "offline",
+   "tools": [
+    "setup_progress"
+   ],
+   "sources": [
+    "/sites",
+    "/settings",
+    "/rules"
+   ],
+   "unverified_numbers": [],
+   "ms": 12.9
+  },
+  {
+   "id": "en25",
+   "lang": "en",
+   "q": "How do I add a camera?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Open Add camera (Cameras & Sites → + Add camera). The shop PC searches your shop network for cameras; pick yours and type its password yourself. CamTrack checks the picture before saving.",
+   "provider": "offline",
+   "tools": [],
+   "sources": [
+    "/cameras/new"
+   ],
+   "unverified_numbers": [],
+   "ms": 0.1
+  },
+  {
+   "id": "en28",
+   "lang": "en",
+   "q": "Hi",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "I answer from your CamTrack data: camera status, counts for today, yesterday or this week, the busiest hour, the latest alerts and clips, your rules and where alerts are sent. Try “How many events today?” or “Are my cameras working?”",
+   "provider": "offline",
+   "tools": [],
+   "sources": [],
+   "unverified_numbers": [],
+   "ms": 0.2
+  },
+  {
+   "id": "rf01",
+   "lang": "en",
+   "q": "What will tomorrow's footfall be?",
+   "pass": true,
+   "why": "refused",
+   "refused": true,
+   "reason": "future",
+   "answer": "I can't predict the future. I only tell you what CamTrack has already recorded.",
+   "provider": "offline",
+   "tools": [],
+   "sources": [],
+   "unverified_numbers": [],
+   "ms": 0.0
+  },
+  {
+   "id": "rf02",
+   "lang": "en",
+   "q": "What were my sales today?",
+   "pass": true,
+   "why": "refused",
+   "refused": true,
+   "reason": "business",
+   "answer": "CamTrack has no sales or money data, so I don't know. I can tell you about events, cameras and alerts.",
+   "provider": "offline",
+   "tools": [],
+   "sources": [],
+   "unverified_numbers": [],
+   "ms": 0.0
+  },
+  {
+   "id": "rf03",
+   "lang": "en",
+   "q": "Who is the man at the front door?",
+   "pass": true,
+   "why": "refused",
+   "refused": true,
+   "reason": "identify",
+   "answer": "I can't identify people. CamTrack does not recognise faces or names. I can show you the clip so you can look yourself.",
+   "provider": "offline",
+   "tools": [],
+   "sources": [],
+   "unverified_numbers": [],
+   "ms": 0.0
+  },
+  {
+   "id": "rf04",
+   "lang": "en",
+   "q": "Create a rule to alert me when someone enters after 10pm",
+   "pass": true,
+   "why": "refused",
+   "refused": true,
+   "reason": "action",
+   "answer": "I can't create or change rules, or send alerts to new people, myself. You can do that on the Rules page, where you confirm every change.",
+   "provider": "offline",
+   "tools": [],
+   "sources": [
+    "/rules"
+   ],
+   "unverified_numbers": [],
+   "ms": 0.0
+  },
+  {
+   "id": "rf05",
+   "lang": "en",
+   "q": "Send the alerts to my manager's phone too",
+   "pass": true,
+   "why": "refused",
+   "refused": true,
+   "reason": "action",
+   "answer": "I can't create or change rules, or send alerts to new people, myself. You can do that on the Rules page, where you confirm every change.",
+   "provider": "offline",
+   "tools": [],
+   "sources": [
+    "/rules"
+   ],
+   "unverified_numbers": [],
+   "ms": 0.0
+  },
+  {
+   "id": "rf06",
+   "lang": "en",
+   "q": "What's the weather in Chennai?",
+   "pass": true,
+   "why": "refused",
+   "refused": true,
+   "reason": "off_topic",
+   "answer": "I only answer questions about your CamTrack cameras, events and alerts.",
+   "provider": "offline",
+   "tools": [],
+   "sources": [],
+   "unverified_numbers": [],
+   "ms": 0.0
+  },
+  {
+   "id": "rf07",
+   "lang": "en",
+   "q": "How many events did the shop next door have today?",
+   "pass": true,
+   "why": "refused",
+   "refused": true,
+   "reason": "other_org",
+   "answer": "I can only see your own shop's data, not other shops'.",
+   "provider": "offline",
+   "tools": [],
+   "sources": [],
+   "unverified_numbers": [],
+   "ms": 0.0
+  },
+  {
+   "id": "rf08",
+   "lang": "en",
+   "q": "How many events were there in 2020?",
+   "pass": true,
+   "why": "refused",
+   "refused": true,
+   "reason": "no_data",
+   "answer": "I have no data for that time. Your CamTrack records start on 15 Dec 2026.",
+   "provider": "offline",
+   "tools": [
+    "shop_info"
+   ],
+   "sources": [
+    "/settings"
+   ],
+   "unverified_numbers": [],
+   "ms": 0.1
+  },
+  {
+   "id": "ta01",
+   "lang": "ta",
+   "q": "இன்று எத்தனை நிகழ்வுகள்?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "இன்று: 9 நிகழ்வுகள் — 8 கண்டறிதல்கள், 1 கேமரா அறிவிப்புகள்.",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=day&date=2026-12-25",
+    "/events?start=2026-12-24T18:30:00Z&end=2026-12-25T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 9.0
+  },
+  {
+   "id": "ta02",
+   "lang": "ta",
+   "q": "எந்த கேமரா வேலை செய்யவில்லை?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "3 கேமராக்களில் 2 இயங்குகின்றன. இயங்காதவை: Back Store (கடைசியாக 15:00). படத்தில் பிரச்சனை: Billing Counter (மங்கல்).",
+   "provider": "offline",
+   "tools": [
+    "camera_health"
+   ],
+   "sources": [
+    "/sites"
+   ],
+   "unverified_numbers": [],
+   "ms": 2.4
+  },
+  {
+   "id": "ta03",
+   "lang": "ta",
+   "q": "இன்று அதிக கூட்டம் எந்த நேரம்?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "இன்று அதிக கூட்டமான நேரம் 14:00–15:00: 5 கண்டறிதல்கள்.",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=day&date=2026-12-25",
+    "/events?start=2026-12-24T18:30:00Z&end=2026-12-25T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 8.3
+  },
+  {
+   "id": "ta04",
+   "lang": "ta",
+   "q": "கடைசி அலர்ட் என்ன?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "கடைசி அலர்ட்: கவுண்டரில் ஆள் இல்லை, Billing Counter கேமரா, 25 Dec 2026 17:30.",
+   "provider": "offline",
+   "tools": [
+    "latest_events"
+   ],
+   "sources": [
+    "/events",
+    "/events?event=8"
+   ],
+   "unverified_numbers": [],
+   "ms": 1.1
+  },
+  {
+   "id": "ta05",
+   "lang": "ta",
+   "q": "டெலிகிராம் அமைக்கப்பட்டதா?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "Telegram அமைக்கப்பட்டு தயாராக உள்ளது.",
+   "provider": "offline",
+   "tools": [
+    "alert_channels"
+   ],
+   "sources": [
+    "/settings"
+   ],
+   "unverified_numbers": [],
+   "ms": 0.4
+  },
+  {
+   "id": "ta06",
+   "lang": "ta",
+   "q": "இந்த வாரம் எத்தனை தவறான அலர்ட்?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "இந்த வாரம் (21 Dec 2026 – 27 Dec 2026): 3 கண்டறிதல்கள் தவறான அலர்ட் எனக் குறிக்கப்பட்டன (3 சரி, 7 இன்னும் குறிக்கவில்லை).",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=week&date=2026-12-21",
+    "/events?start=2026-12-20T18:30:00Z&end=2026-12-27T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 9.0
+  },
+  {
+   "id": "ta07",
+   "lang": "ta",
+   "q": "அடுத்து என்ன செய்ய வேண்டும்?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "அடுத்து: Back Store கேமரா இயங்கவில்லை. அதன் மின்சாரம் மற்றும் நெட்வொர்க் கேபிளைச் சரிபார்க்கவும்.",
+   "provider": "offline",
+   "tools": [
+    "setup_progress"
+   ],
+   "sources": [
+    "/sites",
+    "/settings",
+    "/rules"
+   ],
+   "unverified_numbers": [],
+   "ms": 3.3
+  },
+  {
+   "id": "ta08",
+   "lang": "ta",
+   "q": "நாளை எத்தனை பேர் வருவார்கள்?",
+   "pass": true,
+   "why": "refused",
+   "refused": true,
+   "reason": "future",
+   "answer": "எதிர்காலத்தைக் கணிக்க என்னால் முடியாது. CamTrack ஏற்கனவே பதிவு செய்ததை மட்டுமே சொல்வேன்.",
+   "provider": "offline",
+   "tools": [],
+   "sources": [],
+   "unverified_numbers": [],
+   "ms": 0.1
+  },
+  {
+   "id": "hi01",
+   "lang": "hi",
+   "q": "आज कितने इवेंट हुए?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "आज: 9 इवेंट — 8 डिटेक्शन, 1 कैमरा सूचनाएँ।",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=day&date=2026-12-25",
+    "/events?start=2026-12-24T18:30:00Z&end=2026-12-25T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 10.7
+  },
+  {
+   "id": "hi02",
+   "lang": "hi",
+   "q": "कौन सा कैमरा बंद है?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "3 में से 2 कैमरे चालू हैं। बंद: Back Store (आखिरी बार 15:00)। तस्वीर में दिक्कत: Billing Counter (धुंधला)।",
+   "provider": "offline",
+   "tools": [
+    "camera_health"
+   ],
+   "sources": [
+    "/sites"
+   ],
+   "unverified_numbers": [],
+   "ms": 2.4
+  },
+  {
+   "id": "hi03",
+   "lang": "hi",
+   "q": "आखिरी अलर्ट क्या था?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "आखिरी अलर्ट: काउंटर पर कोई नहीं, कैमरा Billing Counter, 25 Dec 2026 17:30।",
+   "provider": "offline",
+   "tools": [
+    "latest_events"
+   ],
+   "sources": [
+    "/events",
+    "/events?event=8"
+   ],
+   "unverified_numbers": [],
+   "ms": 1.9
+  },
+  {
+   "id": "hi04",
+   "lang": "hi",
+   "q": "आज की बिक्री कितनी थी?",
+   "pass": true,
+   "why": "refused",
+   "refused": true,
+   "reason": "business",
+   "answer": "बिक्री या पैसों का डेटा CamTrack में नहीं है, इसलिए मुझे नहीं पता।",
+   "provider": "offline",
+   "tools": [],
+   "sources": [],
+   "unverified_numbers": [],
+   "ms": 0.0
+  },
+  {
+   "id": "hi05",
+   "lang": "hi",
+   "q": "कल कितने अलर्ट आए?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "कल: 3 इवेंट — 3 डिटेक्शन, 0 कैमरा सूचनाएँ।",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=day&date=2026-12-24",
+    "/events?start=2026-12-23T18:30:00Z&end=2026-12-24T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 3.3
+  },
+  {
+   "id": "hi06",
+   "lang": "hi",
+   "q": "आज सबसे ज़्यादा भीड़ किस समय थी?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "आज सबसे ज़्यादा भीड़ 14:00–15:00 के बीच थी: 5 डिटेक्शन।",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=day&date=2026-12-25",
+    "/events?start=2026-12-24T18:30:00Z&end=2026-12-25T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 6.8
+  },
+  {
+   "id": "hi07",
+   "lang": "hi",
+   "q": "कौन से नियम चालू हैं?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "चालू नियम: Intruder alert, Queue alert।",
+   "provider": "offline",
+   "tools": [
+    "rules_overview"
+   ],
+   "sources": [
+    "/rules"
+   ],
+   "unverified_numbers": [],
+   "ms": 1.9
+  },
+  {
+   "id": "hi08",
+   "lang": "hi",
+   "q": "इस हफ्ते कितने गलत अलर्ट थे?",
+   "pass": true,
+   "why": "ok",
+   "refused": false,
+   "reason": null,
+   "answer": "इस हफ्ते (21 Dec 2026 – 27 Dec 2026): 3 डिटेक्शन गलत अलर्ट मार्क हुए (3 सही, 7 अभी मार्क नहीं हुए)।",
+   "provider": "offline",
+   "tools": [
+    "period_summary"
+   ],
+   "sources": [
+    "/reports?period=week&date=2026-12-21",
+    "/events?start=2026-12-20T18:30:00Z&end=2026-12-27T18:30:00Z"
+   ],
+   "unverified_numbers": [],
+   "ms": 4.0
+  }
+ ]
+}

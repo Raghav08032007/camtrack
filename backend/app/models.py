@@ -24,13 +24,28 @@ class Organization(db.Model):
     retention_days = db.Column(db.Integer, nullable=False, default=30)
     max_storage_gb = db.Column(db.Float, nullable=False, default=50.0)
     floorplan_json = db.Column(db.JSON, nullable=True)
+    # Phase 4: the shop's clock. Quiet hours, rule schedules and daily/weekly reports use this time zone.
+    timezone = db.Column(db.String(64), nullable=False, default="Asia/Kolkata", server_default="Asia/Kolkata")
+    quiet_hours_allow_high = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    report_hour = db.Column(db.Integer, nullable=True)  # local hour to send yesterday's report (and Monday's weekly)
+    last_daily_report_on = db.Column(db.Date, nullable=True)
+    last_weekly_report_on = db.Column(db.Date, nullable=True)
+    # Phase 7: {} = not set; {"days": [0-6], "start": "09:00", "end": "21:00"} in the shop's time zone
+    opening_hours = db.Column(db.JSON, nullable=True)
+    # Phase 8: the owner's answers to the setup questions: {"goals": [...], "camera_views": {camera name: view}}
+    business_profile = db.Column(db.JSON, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "name": self.name,
+            "opening_hours": dict(self.opening_hours or {}),
+            "business_profile": dict(self.business_profile or {}),
             "business_type": self.business_type,
+            "timezone": self.timezone or "Asia/Kolkata",
+            "quiet_hours_allow_high": bool(self.quiet_hours_allow_high),
+            "report_hour": self.report_hour,
             "quiet_hours_start": self.quiet_hours_start,
             "quiet_hours_end": self.quiet_hours_end,
             "privacy_blur_default": self.privacy_blur_default,
@@ -102,16 +117,68 @@ class EdgeAgent(db.Model):
     name = db.Column(db.String(120), nullable=False)
     api_key_hash = db.Column(db.String(128), nullable=False, unique=True, index=True)
     last_heartbeat_at = db.Column(db.DateTime, nullable=True)
+    offline_alerted_at = db.Column(db.DateTime, nullable=True)
+    agent_version = db.Column(db.String(32), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # Phase 3: the agent's delivery report from its last heartbeat (ledger, last_seq, pending and
+    # rejected sequence ranges, clips dropped) and its clock offset (server time minus agent time).
+    delivery_json = db.Column(db.JSON, nullable=True)
+    clock_skew_s = db.Column(db.Float, nullable=True)
+
+    def is_online(self, offline_seconds: int = 90) -> bool:
+        if not self.last_heartbeat_at:
+            return False
+        return (utcnow().replace(tzinfo=None) - self.last_heartbeat_at).total_seconds() <= offline_seconds
 
     def to_dict(self) -> dict[str, Any]:
+        online = self.is_online()
         return {
             "id": self.id,
             "organization_id": self.organization_id,
             "site_id": self.site_id,
             "name": self.name,
+            "online": online,
+            "offline_since": (self.last_heartbeat_at.isoformat() + "Z") if (self.last_heartbeat_at and not online) else None,
+            "agent_version": self.agent_version,
             "last_heartbeat_at": self.last_heartbeat_at.isoformat() + "Z" if self.last_heartbeat_at else None,
             "created_at": self.created_at.isoformat() + "Z",
+        }
+
+
+class EdgeCommand(db.Model):
+    """Job for an edge agent (discover / probe / snapshot). Agents poll for these over HTTPS,
+    so the shop network needs no open ports. Secrets in the payload are Fernet-encrypted and
+    wiped once the job finishes."""
+
+    __tablename__ = "edge_commands"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    edge_agent_id = db.Column(
+        db.Integer, db.ForeignKey("edge_agents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    kind = db.Column(db.String(24), nullable=False)  # discover | probe | snapshot
+    status = db.Column(db.String(16), nullable=False, default="pending")  # pending|running|done|failed|expired
+    payload_encrypted = db.Column(db.Text, nullable=True)
+    result_json = db.Column(db.JSON, nullable=True)
+    result_secret_encrypted = db.Column(db.Text, nullable=True)  # working stream URL with credentials
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    picked_at = db.Column(db.DateTime, nullable=True)
+    completed_at = db.Column(db.DateTime, nullable=True)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "edge_agent_id": self.edge_agent_id,
+            "kind": self.kind,
+            "status": self.status,
+            "result": self.result_json,
+            "has_stream": bool(self.result_secret_encrypted),
+            "created_at": self.created_at.isoformat() + "Z",
+            "completed_at": self.completed_at.isoformat() + "Z" if self.completed_at else None,
         }
 
 
@@ -154,7 +221,17 @@ class Camera(db.Model):
     last_seen_at = db.Column(db.DateTime, nullable=True)
     resolution = db.Column(db.String(32), nullable=True)
     fps = db.Column(db.Float, nullable=True)
+    source_kind = db.Column(db.String(16), nullable=False, default="rtsp")  # rtsp | http | usb
+    brand = db.Column(db.String(40), nullable=True)
+    mac_address = db.Column(db.String(17), nullable=True)
+    onvif_id = db.Column(db.String(128), nullable=True)
+    stream_path = db.Column(db.String(255), nullable=True)
+    health_state = db.Column(db.String(16), nullable=True)  # ok|blocked|dark|blurred|moved|frozen|offline
+    health_detail = db.Column(db.String(255), nullable=True)
+    health_checked_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # Phase 3: continuous recording on the edge PC; off until the owner turns it on (footage stays on site)
+    recording_enabled = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
 
     site = db.relationship("Site", back_populates="cameras")
     zones = db.relationship("Zone", back_populates="camera", cascade="all, delete-orphan", lazy="dynamic")
@@ -172,7 +249,15 @@ class Camera(db.Model):
             "last_seen_at": self.last_seen_at.isoformat() + "Z" if self.last_seen_at else None,
             "resolution": self.resolution,
             "fps": self.fps,
+            "source_kind": self.source_kind,
+            "brand": self.brand,
+            "mac_address": self.mac_address,
+            "stream_path": self.stream_path,
+            "health_state": self.health_state,
+            "health_detail": self.health_detail,
+            "health_checked_at": self.health_checked_at.isoformat() + "Z" if self.health_checked_at else None,
             "created_at": self.created_at.isoformat() + "Z",
+            "recording_enabled": bool(self.recording_enabled),
         }
 
 
@@ -205,6 +290,22 @@ class Zone(db.Model):
         }
 
 
+class CameraStatusChange(db.Model):
+    """Phase 2: one row each time a camera's status changes, so a live run knows the hours it was really online."""
+
+    __tablename__ = "camera_status_changes"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    camera_id = db.Column(db.Integer, db.ForeignKey("cameras.id", ondelete="CASCADE"), nullable=False, index=True)
+    status = db.Column(db.String(16), nullable=False)
+    previous = db.Column(db.String(16), nullable=True)  # null on the starting row written by the migration
+    changed_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+    source = db.Column(db.String(24), nullable=True)  # heartbeat | event | stale_check | agent_silent | test | migration
+
+
 class Event(db.Model):
     __tablename__ = "events"
 
@@ -221,6 +322,14 @@ class Event(db.Model):
     clip_path = db.Column(db.String(255), nullable=True)
     meta_json = db.Column(db.JSON, nullable=False, default=dict)
     feedback = db.Column(db.String(16), nullable=True)  # null | up | down
+    # Phase 3: the edge agent's ledger and sequence number, to prove no event was lost on the way.
+    agent_ledger = db.Column(db.String(32), nullable=True)
+    agent_seq = db.Column(db.Integer, nullable=True)
+
+    __table_args__ = (
+        db.Index("ix_events_ledger_seq", "agent_ledger", "agent_seq"),
+        db.Index("ix_events_org_time", "organization_id", "occurred_at"),
+    )
 
     camera = db.relationship("Camera", back_populates="events")
 
@@ -257,6 +366,12 @@ class AlertChannel(db.Model):
         safe_cfg = dict(self.config_json or {})
         if "bot_token_encrypted" in safe_cfg:
             safe_cfg["bot_token_configured"] = bool(safe_cfg.pop("bot_token_encrypted"))
+        if self.type == "web_push":  # browser keys stay on the server; show only how many browsers
+            subs = list(safe_cfg.pop("subscriptions", None) or [])
+            if safe_cfg.pop("endpoint", None):
+                subs.append({})
+            safe_cfg.pop("keys", None)
+            safe_cfg["browsers"] = len(subs)
         return {
             "id": self.id,
             "organization_id": self.organization_id,
@@ -265,6 +380,128 @@ class AlertChannel(db.Model):
             "min_severity": self.min_severity,
             "enabled": self.enabled,
             "created_at": self.created_at.isoformat() + "Z",
+        }
+
+
+class AlertRule(db.Model):
+    """Phase 4: when an event becomes an alert, and where it goes.
+
+    A rule matches events by type, camera, zone, severity and a weekly schedule (in the shop's time zone), can
+    require several matching events in a window or a measured value over a threshold, and is held back by a
+    cool-down. Every alert records the rule that fired it (AlertDelivery.rule_id).
+    """
+
+    __tablename__ = "alert_rules"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name = db.Column(db.String(120), nullable=False)
+    enabled = db.Column(db.Boolean, nullable=False, default=True)
+    event_types = db.Column(db.JSON, nullable=False, default=list)  # ["*"] = every type
+    camera_ids = db.Column(db.JSON, nullable=False, default=list)  # [] = every camera
+    zone_ids = db.Column(db.JSON, nullable=False, default=list)  # [] = every zone (and events without one)
+    min_severity = db.Column(db.String(16), nullable=False, default="medium")
+    schedule_json = db.Column(db.JSON, nullable=False, default=dict)  # {} = always; {"days": [0-6], "start", "end"}
+    min_count = db.Column(db.Integer, nullable=False, default=1)
+    window_minutes = db.Column(db.Integer, nullable=False, default=10)
+    field = db.Column(db.String(48), nullable=True)  # a measured value from the metric catalogue
+    field_min = db.Column(db.Float, nullable=True)
+    cooldown_seconds = db.Column(db.Integer, nullable=False, default=300)
+    channel_ids = db.Column(db.JSON, nullable=False, default=list)  # [] = every enabled channel
+    send_in_quiet_hours = db.Column(db.Boolean, nullable=False, default=False)
+    is_default = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id, "name": self.name, "enabled": self.enabled,
+            "event_types": list(self.event_types or []), "camera_ids": list(self.camera_ids or []),
+            "zone_ids": list(self.zone_ids or []), "min_severity": self.min_severity,
+            "schedule": dict(self.schedule_json or {}), "min_count": self.min_count,
+            "window_minutes": self.window_minutes, "field": self.field, "field_min": self.field_min,
+            "cooldown_seconds": self.cooldown_seconds, "channel_ids": list(self.channel_ids or []),
+            "send_in_quiet_hours": self.send_in_quiet_hours, "is_default": self.is_default,
+            "created_at": self.created_at.isoformat() + "Z",
+            "updated_at": self.updated_at.isoformat() + "Z" if self.updated_at else None,
+        }
+
+
+class RuleChange(db.Model):
+    """Phase 7: every change to an alert rule, with the rule before and after, so any change can be undone.
+
+    action: create | update | delete. source: assistant | rules_page | undo. undone_by points at the change that
+    reversed this one.
+    """
+
+    __tablename__ = "rule_changes"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    rule_id = db.Column(db.Integer, nullable=True)  # no foreign key: a deleted rule keeps its history
+    rule_name = db.Column(db.String(120), nullable=False)
+    action = db.Column(db.String(16), nullable=False)
+    source = db.Column(db.String(16), nullable=False, default="rules_page")
+    before_json = db.Column(db.JSON, nullable=True)
+    after_json = db.Column(db.JSON, nullable=True)
+    request_text = db.Column(db.String(500), nullable=True)  # the owner's words, for assistant changes
+    undone_by = db.Column(db.Integer, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"id": self.id, "rule_id": self.rule_id, "rule_name": self.rule_name, "action": self.action,
+                "source": self.source, "before": self.before_json, "after": self.after_json,
+                "request_text": self.request_text, "undone_by": self.undone_by, "user_id": self.user_id,
+                "created_at": self.created_at.isoformat() + "Z"}
+
+
+class AlertDelivery(db.Model):
+    """Phase 4: one alert (or notice, or report) on one channel: queued, sent, failed or held back, and why.
+
+    For an alert, latency_s is the time from the event happening to the channel accepting the message
+    (Telegram's API answering ok, the mail server accepting it, the push service answering 201). That is not the
+    moment a phone shows it, which no channel reports back.
+    """
+
+    __tablename__ = "alert_deliveries"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind = db.Column(db.String(16), nullable=False, default="alert")  # alert | notice | report | test
+    event_id = db.Column(db.Integer, db.ForeignKey("events.id", ondelete="CASCADE"), nullable=True, index=True)
+    rule_id = db.Column(db.Integer, db.ForeignKey("alert_rules.id", ondelete="SET NULL"), nullable=True, index=True)
+    rule_name = db.Column(db.String(120), nullable=True)  # kept if the rule is later deleted
+    channel_id = db.Column(db.Integer, db.ForeignKey("alert_channels.id", ondelete="SET NULL"), nullable=True)
+    channel_type = db.Column(db.String(24), nullable=True)
+    status = db.Column(db.String(16), nullable=False, default="pending")  # pending | sent | failed | suppressed
+    reason = db.Column(db.String(48), nullable=True)
+    text = db.Column(db.Text, nullable=True)  # notices and reports carry their own text
+    attempts = db.Column(db.Integer, nullable=False, default=0)
+    next_attempt_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+    sent_at = db.Column(db.DateTime, nullable=True)
+    latency_s = db.Column(db.Float, nullable=True)
+    send_ms = db.Column(db.Float, nullable=True)
+    provider_ref = db.Column(db.String(64), nullable=True)
+    error = db.Column(db.String(255), nullable=True)
+
+    __table_args__ = (db.Index("ix_alert_deliveries_due", "status", "next_attempt_at"),)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id, "kind": self.kind, "event_id": self.event_id, "rule_id": self.rule_id,
+            "rule_name": self.rule_name, "channel_id": self.channel_id, "channel_type": self.channel_type,
+            "status": self.status, "reason": self.reason, "attempts": self.attempts,
+            "created_at": self.created_at.isoformat() + "Z",
+            "sent_at": self.sent_at.isoformat() + "Z" if self.sent_at else None,
+            "latency_s": self.latency_s, "send_ms": self.send_ms, "error": self.error,
         }
 
 
@@ -311,6 +548,13 @@ class PosException(db.Model):
     review_notes = db.Column(db.String(255), nullable=True)
     reviewed_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # Phase 9: where the item came from, why it needs a look, and what the cameras showed.
+    source = db.Column(db.String(16), nullable=False, default="pos", server_default="pos")  # pos | gate
+    flag_rule = db.Column(db.String(40), nullable=True)  # null = the video explains it; otherwise the rule that flagged it
+    check_state = db.Column(db.String(16), nullable=True)  # flagged | explained | no_video
+    evidence_json = db.Column(db.JSON, nullable=True)
+    reviewed_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    import_batch = db.Column(db.String(32), nullable=True, index=True)
 
     matched_event = db.relationship("Event")
 
@@ -333,6 +577,41 @@ class PosException(db.Model):
                 if self.matched_event and self.matched_event.snapshot_path
                 else None
             ),
+            "source": self.source or "pos",
+            "flag_rule": self.flag_rule,
+            "check_state": self.check_state,
+            "evidence": self.evidence_json or {},
+            "reviewed_by_user_id": self.reviewed_by_user_id,
+            "import_batch": self.import_batch,
+        }
+
+
+class GateRegisterEntry(db.Model):
+    """One line of the gate register (the guard's vehicle log), imported or typed, to compare with the gate camera."""
+
+    __tablename__ = "gate_register_entries"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    site_id = db.Column(db.Integer, db.ForeignKey("sites.id", ondelete="CASCADE"), nullable=False, index=True)
+    occurred_at = db.Column(db.DateTime, nullable=False, index=True)  # UTC
+    direction = db.Column(db.String(8), nullable=False, default="in")  # in | out
+    vehicle = db.Column(db.String(40), nullable=True)  # as written in the register; never read from video
+    note = db.Column(db.String(120), nullable=True)
+    import_batch = db.Column(db.String(32), nullable=True, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "site_id": self.site_id,
+            "occurred_at": self.occurred_at.isoformat() + "Z",
+            "direction": self.direction,
+            "vehicle": self.vehicle or "",
+            "note": self.note or "",
+            "import_batch": self.import_batch,
         }
 
 
@@ -508,6 +787,12 @@ class StaffMember(db.Model):
     consent_recorded_at = db.Column(db.DateTime, nullable=True)
     active = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # Phase 9: how consent was given, by whom it was recorded, which notice they saw, and withdrawal.
+    consent_method = db.Column(db.String(24), nullable=True)  # signed_form | verbal_witnessed | own_phone
+    consent_recorded_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    consent_notice_version = db.Column(db.String(16), nullable=True)
+    consent_language = db.Column(db.String(8), nullable=True)
+    consent_withdrawn_at = db.Column(db.DateTime, nullable=True)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -519,6 +804,10 @@ class StaffMember(db.Model):
             "assigned_zone_type": self.assigned_zone_type,
             "consent_granted": self.consent_granted,
             "consent_recorded_at": self.consent_recorded_at.isoformat() + "Z" if self.consent_recorded_at else None,
+            "consent_method": self.consent_method,
+            "consent_notice_version": self.consent_notice_version,
+            "consent_language": self.consent_language,
+            "consent_withdrawn_at": self.consent_withdrawn_at.isoformat() + "Z" if self.consent_withdrawn_at else None,
             "active": self.active,
         }
 

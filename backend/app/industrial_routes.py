@@ -176,11 +176,12 @@ def industrial_safety_audit_pack():
     org = db.session.get(Organization, org_id)
     events = Event.query.filter_by(organization_id=org_id).order_by(Event.occurred_at.desc()).limit(100).all()
     high_cnt = sum(1 for e in events if e.severity == "high")
-    score = max(0, 100 - high_cnt * 10)
+    # Facts only: no invented score. No verdict until at least one event has been recorded.
+    verdict = None if not events else ("ACTION_REQUIRED" if high_cnt else "NO_HIGH_RISK_EVENTS")
     return jsonify({
         "organization_name": org.name if org else "Plant",
-        "safety_audit_score": score,
-        "verdict": "PASS" if score >= 80 else "ACTION_REQUIRED",
+        "events_checked": len(events),
+        "verdict": verdict,
         "high_risk_events": high_cnt,
         "highlights": [e.to_dict() for e in events[:5]],
     })

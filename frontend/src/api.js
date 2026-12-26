@@ -40,7 +40,10 @@ async function request(path, options = {}) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || data.fix_message || `Request failed (${res.status})`);
+    const err = new Error(data.error || data.fix_message || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.reasonCode = data.reason_code || data.error_code || null;
+    throw err;
   }
   return data;
 }
@@ -80,20 +83,73 @@ export const api = {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
     return request(`/events${q ? `?${q}` : ""}`);
   },
+  eventTypes: () => request("/events/types"),
+  eventTimeline: (params = {}) => {
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+    return request(`/events/timeline?${q}`);
+  },
+  getEvent: (id) => request(`/events/${id}`),
+  setCameraRecording: (id, enabled) =>
+    request(`/cameras/${id}/recording`, { method: "PUT", body: JSON.stringify({ enabled }) }),
   feedbackEvent: (id, feedback) =>
     request(`/events/${id}/feedback`, { method: "PATCH", body: JSON.stringify({ feedback }) }),
   listAgents: () => request("/edge-agents"),
+  rtspLibrary: () => request("/rtsp-library"),
+  createAgentCommand: (agentId, kind, payload = {}) =>
+    request(`/edge-agents/${agentId}/commands`, { method: "POST", body: JSON.stringify({ kind, payload }) }),
+  getAgentCommand: (agentId, commandId) => request(`/edge-agents/${agentId}/commands/${commandId}`),
+  addCameraFromProbe: (siteId, payload) =>
+    request(`/sites/${siteId}/cameras/from-probe`, { method: "POST", body: JSON.stringify(payload) }),
+  sendTestAlert: (cameraId) => request(`/cameras/${cameraId}/test-alert`, { method: "POST", body: JSON.stringify({}) }),
   createAgent: (payload) => request("/edge-agents", { method: "POST", body: JSON.stringify(payload) }),
   deleteAgent: (id) => request(`/edge-agents/${id}`, { method: "DELETE" }),
   getAlertSettings: () => request("/settings/alerts"),
   saveAlertSettings: (payload) => request("/settings/alerts", { method: "PUT", body: JSON.stringify(payload) }),
   testTelegramAlert: () => request("/settings/alerts/test-telegram", { method: "POST", body: JSON.stringify({}) }),
-  subscribeWebPush: (payload) => request("/settings/alerts/web-push", { method: "POST", body: JSON.stringify(payload) }),
-  unsubscribeWebPush: () => request("/settings/alerts/web-push", { method: "DELETE" }),
   integrationsStatus: () => request("/integrations/status"),
+  // Phase 4: alert rules, channels, delivery log, period reports
+  metricCatalogue: () => request("/metrics/catalogue"),
+  listAlertRules: () => request("/alert-rules"),
+  createAlertRule: (payload) => request("/alert-rules", { method: "POST", body: JSON.stringify(payload) }),
+  updateAlertRule: (id, payload) => request(`/alert-rules/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
+  deleteAlertRule: (id) => request(`/alert-rules/${id}`, { method: "DELETE" }),
+  alertRuleStats: (days = 7) => request(`/alert-rules/stats?days=${days}`),
+  alertDeliveries: (limit = 50) => request(`/alert-deliveries?limit=${limit}`),
+  eventDeliveries: (eventId) => request(`/events/${eventId}/deliveries`),
+  listAlertChannels: () => request("/alert-channels"),
+  saveEmailChannel: (payload) => request("/alert-channels/email", { method: "PUT", body: JSON.stringify(payload) }),
+  testAlertChannel: (id) => request(`/alert-channels/${id}/test`, { method: "POST", body: JSON.stringify({}) }),
+  findTelegramChat: () => request("/alert-channels/telegram/find-chat", { method: "POST", body: JSON.stringify({}) }),
+  pushPublicKey: () => request("/push/public-key"),
+  addPushSubscription: (sub) => request("/push/subscriptions", { method: "POST", body: JSON.stringify(sub) }),
+  removePushSubscription: (endpoint) =>
+    request("/push/subscriptions", { method: "DELETE", body: JSON.stringify({ endpoint }) }),
+  periodReport: (period = "day", date = "") => request(`/reports/period?period=${period}${date ? `&date=${date}` : ""}`),
   listModules: () => request("/modules"),
   dailyReport: () => request("/reports/daily"),
   leakageScore: () => request("/reports/leakage-score"),
+  advisorSuggestions: (days = 14) => request(`/advisor/suggestions?days=${days}`),
+  advisorProfile: () => request("/advisor/profile"),
+  saveAdvisorProfile: (body) => request("/advisor/profile", { method: "PUT", body: JSON.stringify(body) }),
+  advisorPacks: () => request("/advisor/packs"),
+  advisorPack: (key) => request(`/advisor/packs/${key}`),
+  applyAdvisorPack: (key, preview_token) => request(`/advisor/packs/${key}/apply`, { method: "POST", body: JSON.stringify({ confirm: true, preview_token }) }),
+  checks: (show = "needs_look") => request(`/exceptions?show=${show}`),
+  importPosExport: (body) => request("/exceptions/pos/import", { method: "POST", body: JSON.stringify(body) }),
+  reviewCheck: (id, verdict, note = "") =>
+    request(`/exceptions/${id}/review`, { method: "PATCH", body: JSON.stringify({ verdict, note }) }),
+  importGateRegister: (body) => request("/exceptions/gate/register", { method: "POST", body: JSON.stringify(body) }),
+  gateRegister: () => request("/exceptions/gate/register"),
+  staffConsentNotice: (lang = "en") => request(`/staff/consent-notice?lang=${lang}`),
+  setStaffConsent: (id, body) => request(`/staff/${id}/consent`, { method: "POST", body: JSON.stringify(body) }),
+  assistantChat: (body) => request("/assistant/chat", { method: "POST", body: JSON.stringify(body) }),
+  assistantConfirmRule: (body) => request("/assistant/rule-draft/confirm", { method: "POST", body: JSON.stringify(body) }),
+  ruleChanges: (limit = 20) => request(`/alert-rules/changes?limit=${limit}`),
+  undoRuleChange: (id) => request(`/alert-rules/changes/${id}/undo`, { method: "POST", body: "{}" }),
+  ruleBaselines: (days = 7) => request(`/alert-rules/baseline?days=${days}`),
+  ruleOrganize: () => request("/alert-rules/organize"),
+  cameraSnapshotUrl: (id) => `${API_BASE}/cameras/${id}/snapshot`,
+  assistantStatus: () => request("/assistant/status"),
   askCopilot: (question, use_ollama = false) =>
     request("/copilot/ask", { method: "POST", body: JSON.stringify({ question, use_ollama }) }),
   learningPrecision: () => request("/learning/precision"),
@@ -186,10 +242,12 @@ export const api = {
     request("/vision/gemini-analyze", { method: "POST", body: JSON.stringify({ camera_id, question }) }),
   geminiCopilot: (question, language = "en") =>
     request("/vision/gemini-copilot", { method: "POST", body: JSON.stringify({ question, language }) }),
+  getRetention: () => request("/clearcam/retention-policy"),
+  setRetention: (payload) => request("/clearcam/retention-policy", { method: "POST", body: JSON.stringify(payload) }),
   clearcamTimeline: (hours = 24) => request(`/clearcam/nvr-timeline?hours=${hours}`),
   clearcamVisualSearch: (query, image_base64 = null) =>
     request("/clearcam/visual-search", { method: "POST", body: JSON.stringify({ query, image_base64 }) }),
-  clearcamE2eeTest: () => request("/clearcam/e2ee-clip-roundtrip", { method: "POST", body: JSON.stringify({}) }),
+  clearcamEncryptionTest: () => request("/clearcam/encryption-roundtrip", { method: "POST", body: JSON.stringify({}) }),
   clearcamVlmSummarize: (event_type = "intrusion", camera_name = "Main Cam") =>
     request("/clearcam/vlm-summarize", { method: "POST", body: JSON.stringify({ event_type, camera_name }) }),
   clearcamPushTest: (title = "CamTrack AI Alert", body = "Motion detected in zone") =>

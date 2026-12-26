@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CamTrack labelling</title>
+<style>
+  :root { --ink:#1d2433; --muted:#5b6475; --line:#d9dde5; --bg:#f6f7f9; --card:#fff; --accent:#1f5eff;
+          --model:#f0a020; --person:#12a150; --bad:#d23c3c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; gap:16px; align-items:center; padding:10px 18px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; }
+  header .note { color:var(--muted); font-size:13px; }
+  header label { margin-left:auto; font-size:14px; }
+  input, select, button { font:inherit; }
+  input[type=text], input[type=number], select { padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  button { padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  button:hover { border-color:#aab2c0; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  main { display:grid; grid-template-columns:280px 1fr; min-height:calc(100vh - 52px); }
+  nav { border-right:1px solid var(--line); background:var(--card); overflow:auto; }
+  nav button { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:10px 14px; }
+  nav button.current { background:#eef3ff; }
+  nav .sub { color:var(--muted); font-size:12.5px; }
+  section#work { padding:14px 18px; overflow:auto; }
+  .tabs { display:flex; gap:6px; margin-bottom:12px; }
+  .tabs button[aria-selected=true] { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:8px 0; }
+  .muted { color:var(--muted); }
+  .stage { position:relative; display:inline-block; max-width:100%; }
+  .stage img, .stage canvas { display:block; max-width:100%; }
+  .stage canvas.overlay { position:absolute; inset:0; width:100%; height:100%; }
+  canvas#boxes { cursor:crosshair; max-width:100%; }
+  table { border-collapse:collapse; width:100%; max-width:980px; }
+  td, th { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:middle; }
+  td img { width:160px; border-radius:4px; display:block; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12.5px; background:#eef0f4; }
+  .ok { background:#dff5e7; } .warn { background:#fff1d6; }
+  #status { min-height:1.4em; }
+  #status.error { color:var(--bad); }
+  .legend span { margin-right:14px; font-size:13px; }
+  .sw { display:inline-block; width:12px; height:12px; border:2px solid; vertical-align:-1px; margin-right:4px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CamTrack labelling</h1>
+  <span class="note">Footage and labels stay on this PC. Only what you confirm is scored.</span>
+  <label>Your name <input type="text" id="labeller" maxlength="60" autocomplete="name"></label>
+</header>
+<main>
+  <nav id="clips" aria-label="Clips"></nav>
+  <section id="work">
+    <p id="empty" class="muted">Pick a clip on the left.</p>
+    <div id="clipview" hidden>
+      <div class="row"><strong id="cliptitle"></strong><span id="clipmeta" class="muted"></span></div>
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="boxes" aria-selected="true">Boxes</button>
+        <button role="tab" data-tab="counts" aria-selected="false">Counts</button>
+        <button role="tab" data-tab="events" aria-selected="false">Events</button>
+        <button role="tab" data-tab="conditions" aria-selected="false">Conditions</button>
+        <button id="save" class="primary" style="margin-left:auto">Save</button>
+      </div>
+      <p id="status" role="status" aria-live="polite"></p>
+
+      <div data-panel="boxes">
+        <div class="row">
+          <button id="prevf" aria-label="Previous frame">◀</button>
+          <span id="fpos"></span>
+          <button id="nextf" aria-label="Next frame">▶</button>
+          <span id="fstate" class="pill"></span>
+          <label>New boxes are <select id="newlabel"></select></label>
+          <button id="delbox">Remove selected box</button>
+          <button id="confirmf" class="primary">Confirm frame (Enter)</button>
+          <button id="unconfirmf">Undo confirm</button>
+        </div>
+        <p class="muted legend"><span><i class="sw" style="border-color:var(--model)"></i>from the model</span>
+          <span><i class="sw" style="border-color:var(--person)"></i>drawn by you</span>
+          Drag on the picture to add a missed object; click a box, then Delete, to remove a wrong one.</p>
+        <canvas id="boxes" width="960" height="540"></canvas>
+      </div>
+
+      <div data-panel="counts" hidden>
+        <div class="row">
+          <button id="play">Play (Space)</button>
+          <button id="stepb" aria-label="Back one frame">−1</button>
+          <button id="stepf" aria-label="Forward one frame">+1</button>
+          <input type="range" id="scrub" min="0" value="0" style="width:320px" aria-label="Position in clip">
+          <span id="ftime" class="muted"></span>
+          <label>Speed <select id="speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label>
+        </div>
+        <div class="stage"><img id="flip" alt="Clip frame"><canvas id="lines" class="overlay"></canvas></div>
+        <div id="countform"></div>
+      </div>
+
+      <div data-panel="events" hidden>
+        <p class="muted">Is each event real? Open it with “Watch” to see it move.</p>
+        <table><thead><tr><th>Time</th><th>Event</th><th>Picture</th><th>Your verdict</th></tr></thead><tbody id="evrows"></tbody></table>
+        <div class="row">
+          <strong>Add a missed event:</strong>
+          <label>at <input type="number" id="misst" min="0" step="0.1" style="width:90px"> s</label>
+          <select id="misstype"></select>
+          <button id="addmiss">Add</button>
+        </div>
+        <div class="row"><button id="evdone" class="primary">Events reviewed</button><span id="evstate" class="pill"></span></div>
+      </div>
+
+      <div data-panel="conditions" hidden>
+        <div class="row"><label>Light <select id="light"><option value="">not set</option><option value="day">day</option><option value="night">night</option></select></label></div>
+        <div class="row"><label>Activity <select id="busy"><option value="">not set</option><option value="busy">busy</option><option value="quiet">quiet</option></select></label></div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const EVENT_TYPES = ["intrusion","after_hours","loitering","queue_surge","queue_walkaway","counter_unstaffed",
+  "vehicle_gate_entry","vehicle_gate_dwell","fall_assistive_experimental","fire_smoke_experimental","other"];
+const S = { clipId:null, data:null, labels:null, lf:0, img:new Image(), sel:-1, drag:null, pos:0, timer:null };
+
+function say(msg, isError=false) { const s=$("status"); s.textContent=msg; s.className=isError?"error":""; }
+function fmtT(t) { const m=Math.floor(t/60), s=(t%60).toFixed(1); return `${m}:${s.padStart(4,"0")}`; }
+function frameUrl(i) { return `/frames/${encodeURIComponent(S.clipId)}/${i}.jpg`; }
+
+$("labeller").value = localStorage.getItem("camtrack-labeller") || "";
+$("labeller").addEventListener("change", () => localStorage.setItem("camtrack-labeller", $("labeller").value.trim()));
+
+async function loadClips() {
+  const res = await fetch("/api/clips"); const clips = await res.json();
+  const nav = $("clips"); nav.innerHTML = "";
+  if (!clips.length) { nav.innerHTML = '<p class="muted" style="padding:12px">No clips yet. Record some with record_clips.py.</p>'; return; }
+  for (const c of clips) {
+    const p = c.progress, b = document.createElement("button");
+    b.className = c.id === S.clipId ? "current" : "";
+    const done = p.predicted ? `${p.frames_confirmed}/${p.frames_total} frames · counts ${p.counts_confirmed?"✓":"–"} · events ${p.events_confirmed?"✓":p.events_reviewed+"/"+p.events_total}` : "no predictions yet";
+    b.innerHTML = `<div>${escapeHtml(c.camera)} <span class="pill">${escapeHtml(c.source)}</span></div><div class="sub">${escapeHtml(c.recorded_at.slice(0,16).replace("T"," "))} · ${done}</div>`;
+    b.addEventListener("click", () => openClip(c.id));
+    nav.appendChild(b);
+  }
+}
+function escapeHtml(s) { return String(s ?? "").replace(/[&<>"']/g, (ch) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
+
+async function openClip(id) {
+  stop();
+  const res = await fetch(`/api/clips/${encodeURIComponent(id)}`);
+  const data = await res.json();
+  if (!res.ok) { say(data.error || "Could not open clip", true); return; }
+  S.clipId = id; S.data = data; S.labels = data.labels; S.sel = -1; S.pos = 0;
+  const firstOpen = data.label_frames.findIndex((i) => !(S.labels.frames[i] || {}).confirmed);
+  S.lf = firstOpen < 0 ? 0 : firstOpen;
+  $("empty").hidden = true; $("clipview").hidden = false;
+  $("cliptitle").textContent = data.clip.camera;
+  $("clipmeta").textContent = ` ${data.clip.recorded_at.slice(0,19).replace("T"," ")} · ${data.clip.source} · ${data.frames.length} frames · model ${data.model ? data.model.file : "?"}`;
+  $("newlabel").innerHTML = data.box_labels.map((l) => `<option>${l}</option>`).join("");
+  $("misstype").innerHTML = EVENT_TYPES.map((t) => `<option>${t}</option>`).join("");
+  $("scrub").max = Math.max(0, data.frames.length - 1);
+  $("light").value = S.labels.conditions.light || ""; $("busy").value = S.labels.conditions.busy || "";
+  say(""); showFrame(); renderCounts(); renderEvents(); setFlip(0); loadClips();
+}
+
+// ---------- boxes ----------
+const cv = $("boxes"), cx = cv.getContext("2d");
+function curIndex() { return S.data.label_frames[S.lf]; }
+function curFrame() { const k = String(curIndex()); S.labels.frames[k] ||= { confirmed:false, boxes:[] }; return S.labels.frames[k]; }
+function showFrame() {
+  if (!S.data.label_frames.length) { $("fpos").textContent = "No frames to label"; return; }
+  S.img.onload = () => { const w = Math.min(960, S.img.naturalWidth); cv.width = w; cv.height = Math.round(S.img.naturalHeight * w / S.img.naturalWidth); drawBoxes(); };
+  S.img.src = frameUrl(curIndex());
+  const f = curFrame(), t = (S.data.frames[curIndex()] || {}).t ?? 0;
+  $("fpos").textContent = `Frame ${S.lf + 1} of ${S.data.label_frames.length} (at ${fmtT(t)})`;
+  $("fstate").textContent = f.confirmed ? "confirmed" : "not confirmed"; $("fstate").className = "pill " + (f.confirmed ? "ok" : "warn");
+}
+function drawBoxes() {
+  cx.drawImage(S.img, 0, 0, cv.width, cv.height);
+  curFrame().boxes.forEach((b, i) => {
+    const [x1,y1,x2,y2] = b.box; cx.lineWidth = i === S.sel ? 4 : 2;
+    cx.strokeStyle = b.origin === "person" ? "#12a150" : "#f0a020";
+    cx.strokeRect(x1*cv.width, y1*cv.height, (x2-x1)*cv.width, (y2-y1)*cv.height);
+    cx.fillStyle = cx.strokeStyle; cx.font = "13px system-ui"; cx.fillText(b.label, x1*cv.width + 3, Math.max(12, y1*cv.height - 4));
+  });
+  if (S.drag && S.drag.moved) { cx.setLineDash([6,4]); cx.strokeStyle = "#12a150"; cx.lineWidth = 2;
+    const d = S.drag; cx.strokeRect(d.x0, d.y0, d.x1-d.x0, d.y1-d.y0); cx.setLineDash([]); }
+}
+function canvasPoint(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) * cv.width / r.width, (ev.clientY - r.top) * cv.height / r.height]; }
+cv.addEventListener("mousedown", (ev) => {
+  const [x, y] = canvasPoint(ev), boxes = curFrame().boxes;
+  for (let i = boxes.length - 1; i >= 0; i--) { const [x1,y1,x2,y2] = boxes[i].box;
+    if (x >= x1*cv.width && x <= x2*cv.width && y >= y1*cv.height && y <= y2*cv.height) { S.sel = i; drawBoxes(); return; } }
+  S.sel = -1; S.drag = { x0:x, y0:y, x1:x, y1:y, moved:false };
+});
+cv.addEventListener("mousemove", (ev) => { if (!S.drag) return; const [x, y] = canvasPoint(ev); Object.assign(S.drag, { x1:x, y1:y, moved:true }); drawBoxes(); });
+window.addEventListener("mouseup", () => {
+  const d = S.drag; S.drag = null; if (!d) return;
+  const x1 = Math.min(d.x0,d.x1), x2 = Math.max(d.x0,d.x1), y1 = Math.min(d.y0,d.y1), y2 = Math.max(d.y0,d.y1);
+  if (x2 - x1 >= 6 && y2 - y1 >= 6) {
+    const clamp = (v) => Math.min(1, Math.max(0, v));
+    curFrame().boxes.push({ label:$("newlabel").value, origin:"person",
+      box:[clamp(x1/cv.width), clamp(y1/cv.height), clamp(x2/cv.width), clamp(y2/cv.height)].map((v) => Math.round(v*10000)/10000) });
+    curFrame().confirmed = false; S.sel = curFrame().boxes.length - 1;
+  }
+  drawBoxes(); showFrame();
+});
+function removeSelected() { if (S.sel < 0) return; curFrame().boxes.splice(S.sel, 1); curFrame().confirmed = false; S.sel = -1; drawBoxes(); showFrame(); }
+$("delbox").addEventListener("click", removeSelected);
+$("prevf").addEventListener("click", () => { if (S.lf > 0) { S.lf--; S.sel = -1; showFrame(); } });
+$("nextf").addEventListener("click", () => { if (S.lf < S.data.label_frames.length - 1) { S.lf++; S.sel = -1; showFrame(); } });
+$("confirmf").addEventListener("click", confirmFrame);
+$("unconfirmf").addEventListener("click", () => { curFrame().confirmed = false; showFrame(); save(); });
+async function confirmFrame() {
+  curFrame().confirmed = true; const ok = await save(); if (!ok) { curFrame().confirmed = false; showFrame(); return; }
+  const next = S.data.label_frames.findIndex((i, k) => k > S.lf && !(S.labels.frames[i] || {}).confirmed);
+  if (next >= 0) S.lf = next; S.sel = -1; showFrame();
+}
+
+// ---------- counts ----------
+const lc = $("lines");
+function setFlip(i) { S.pos = Math.max(0, Math.min(S.data.frames.length - 1, i)); const f = S.data.frames[S.pos];
+  if (!f) return; $("flip").src = frameUrl(f.index); $("scrub").value = S.pos; $("ftime").textContent = `${fmtT(f.t)} (frame ${S.pos + 1}/${S.data.frames.length})`; }
+$("flip").addEventListener("load", drawLines);
+function drawLines() {
+  const img = $("flip"); lc.width = img.naturalWidth; lc.height = img.naturalHeight; const g = lc.getContext("2d");
+  g.clearRect(0, 0, lc.width, lc.height);
+  for (const z of S.data.zones) {
+    if (z.type !== "line" || z.polygon.length < 2) continue;
+    const [a, b] = z.polygon, ax = a.x*lc.width, ay = a.y*lc.height, bx = b.x*lc.width, by = b.y*lc.height;
+    g.strokeStyle = "#ff2d55"; g.lineWidth = Math.max(2, lc.width/320); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+    const len = Math.hypot(bx-ax, by-ay) || 1, nx = -(by-ay)/len, ny = (bx-ax)/len, mx = (ax+bx)/2, my = (ay+by)/2, k = lc.width/30;
+    g.font = `bold ${Math.round(lc.width/45)}px system-ui`; g.fillStyle = "#ff2d55";
+    g.fillText("IN", mx - nx*k, my - ny*k); g.fillText("OUT", mx + nx*k, my + ny*k);   // same side rule as the analyzer
+    g.fillText(z.name || "line", ax, ay - 6);
+  }
+}
+function play() { if (S.timer) { stop(); return; } $("play").textContent = "Pause (Space)";
+  const dt = S.data.frames.length > 1 ? (S.data.frames[1].t - S.data.frames[0].t) : 0.2;
+  S.timer = setInterval(() => { if (S.pos >= S.data.frames.length - 1) { stop(); return; } setFlip(S.pos + 1); }, Math.max(20, dt * 1000 / Number($("speed").value))); }
+function stop() { if (S.timer) clearInterval(S.timer); S.timer = null; $("play").textContent = "Play (Space)"; }
+$("play").addEventListener("click", play);
+$("speed").addEventListener("change", () => { if (S.timer) { stop(); play(); } });
+$("stepb").addEventListener("click", () => { stop(); setFlip(S.pos - 1); });
+$("stepf").addEventListener("click", () => { stop(); setFlip(S.pos + 1); });
+$("scrub").addEventListener("input", (e) => { stop(); setFlip(Number(e.target.value)); });
+function renderCounts() {
+  const box = $("countform"), lines = S.labels.counts.lines, ids = Object.keys(lines);
+  if (!ids.length) { box.innerHTML = '<p class="muted">This camera has no counting line, so there is nothing to count.</p>'; return; }
+  box.innerHTML = `<p>Watch the clip and count the people who cross each line. The model counted the numbers shown.</p>` +
+    ids.map((id) => { const l = lines[id]; return `<div class="row"><strong>${escapeHtml(l.name || "Line " + id)}</strong>
+      <label>In <input type="number" min="0" data-line="${id}" data-dir="in" value="${l.in}" style="width:80px"></label>
+      <label>Out <input type="number" min="0" data-line="${id}" data-dir="out" value="${l.out}" style="width:80px"></label>
+      <span class="muted">model: ${l.model_in} in, ${l.model_out} out</span></div>`; }).join("") +
+    `<div class="row"><button id="confirmc" class="primary">Confirm counts</button>
+      <span class="pill ${S.labels.counts.confirmed ? "ok" : "warn"}">${S.labels.counts.confirmed ? "confirmed" : "not confirmed"}</span></div>`;
+  box.querySelectorAll("input[data-line]").forEach((inp) => inp.addEventListener("change", () => {
+    lines[inp.dataset.line][inp.dataset.dir] = Math.max(0, parseInt(inp.value || "0", 10)); S.labels.counts.confirmed = false; renderCounts(); }));
+  $("confirmc").addEventListener("click", async () => { S.labels.counts.confirmed = true; if (!(await save())) S.labels.counts.confirmed = false; renderCounts(); });
+}
+
+// ---------- events ----------
+function renderEvents() {
+  const rows = $("evrows"); rows.innerHTML = "";
+  S.labels.events.forEach((e, i) => {
+    const tr = document.createElement("tr");
+    const pic = e.frame != null ? `<img src="${frameUrl(e.frame)}" alt="Frame at ${fmtT(e.t)}">` : "";
+    const opts = e.source === "person" ? `<span class="pill">missed (added by you)</span> <button data-del="${i}">Remove</button>`
+      : ["correct","wrong","unsure"].map((v) => `<button data-i="${i}" data-v="${v}" class="${e.verdict === v ? "on" : ""}">${v}</button>`).join(" ");
+    tr.innerHTML = `<td>${fmtT(e.t)}</td><td>${escapeHtml(e.type)}</td><td>${pic}${e.frame != null ? `<button data-watch="${e.frame}">Watch</button>` : ""}</td><td>${opts}</td>`;
+    rows.appendChild(tr);
+  });
+  if (!S.labels.events.length) rows.innerHTML = '<tr><td colspan="4" class="muted">The model raised no events in this clip.</td></tr>';
+  rows.querySelectorAll("button[data-v]").forEach((b) => b.addEventListener("click", () => {
+    S.labels.events[b.dataset.i].verdict = b.dataset.v; S.labels.events_confirmed = false; renderEvents(); save(); }));
+  rows.querySelectorAll("button[data-del]").forEach((b) => b.addEventListener("click", () => {
+    S.labels.events.splice(Number(b.dataset.del), 1); S.labels.events_confirmed = false; renderEvents(); save(); }));
+  rows.querySelectorAll("button[data-watch]").forEach((b) => b.addEventListener("click", () => {
+    const k = S.data.frames.findIndex((f) => f.index === Number(b.dataset.watch)); selectTab("counts"); setFlip(Math.max(0, k - 10)); }));
+  $("evstate").textContent = S.labels.events_confirmed ? "reviewed" : "not reviewed"; $("evstate").className = "pill " + (S.labels.events_confirmed ? "ok" : "warn");
+}
+$("addmiss").addEventListener("click", () => {
+  const t = parseFloat($("misst").value); if (!(t >= 0)) { say("Type the time of the missed event in seconds.", true); return; }
+  let frame = null, best = Infinity; for (const f of S.data.frames) { const d = Math.abs(f.t - t); if (d < best) { best = d; frame = f.index; } }
+  S.labels.events.push({ t, frame, type:$("misstype").value, zone_id:null, source:"person", verdict:"missed" });
+  S.labels.events.sort((a, b) => a.t - b.t); S.labels.events_confirmed = false; renderEvents(); save();
+});
+$("evdone").addEventListener("click", async () => { S.labels.events_confirmed = true; if (!(await save())) S.labels.events_confirmed = false; renderEvents(); });
+
+// ---------- conditions, tabs, saving ----------
+$("light").addEventListener("change", () => { S.labels.conditions.light = $("light").value || null; save(); });
+$("busy").addEventListener("change", () => { S.labels.conditions.busy = $("busy").value || null; save(); });
+function selectTab(name) {
+  document.querySelectorAll("[role=tab]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === name)));
+  document.querySelectorAll("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== name; });
+  if (name !== "counts") stop(); else drawLines();
+}
+document.querySelectorAll("[role=tab]").forEach((t) => t.addEventListener("click", () => selectTab(t.dataset.tab)));
+$("save").addEventListener("click", () => save());
+async function save() {
+  const name = $("labeller").value.trim();
+  if (!name) { say("Type your name at the top first (who labelled this).", true); $("labeller").focus(); return false; }
+  localStorage.setItem("camtrack-labeller", name);
+  const res = await fetch(`/api/clips/${encodeURIComponent(S.clipId)}/labels`, { method:"POST",
+    headers:{ "Content-Type":"application/json" }, body:JSON.stringify({ ...S.labels, labeller:name }) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) { say(out.error || `Save failed (HTTP ${res.status})`, true); return false; }
+  const p = out.progress; say(`Saved. ${p.frames_confirmed}/${p.frames_total} frames confirmed, counts ${p.counts_confirmed ? "confirmed" : "not confirmed"}, events ${p.events_confirmed ? "reviewed" : p.events_reviewed + "/" + p.events_total}.`);
+  loadClips(); return true;
+}
+document.addEventListener("keydown", (ev) => {
+  if (!S.data || ["INPUT","SELECT","TEXTAREA"].includes(document.activeElement.tagName)) return;
+  const boxesOpen = !document.querySelector('[data-panel="boxes"]').hidden, countsOpen = !document.querySelector('[data-panel="counts"]').hidden;
+  if (boxesOpen && ev.key === "Enter") { ev.preventDefault(); confirmFrame(); }
+  else if (boxesOpen && (ev.key === "Delete" || ev.key === "Backspace")) { ev.preventDefault(); removeSelected(); }
+  else if (boxesOpen && ev.key === "ArrowRight") $("nextf").click();
+  else if (boxesOpen && ev.key === "ArrowLeft") $("prevf").click();
+  else if (countsOpen && ev.key === " ") { ev.preventDefault(); play(); }
+});
+loadClips();
+</script>
+</body>
+</html>

@@ -81,7 +81,12 @@ def test_industrial_factory_and_warehouse_pack(client):
         assert cc["forklift_near_misses"] >= 1
         assert cc["fire_exit_blocked"] >= 1
     aud = json.loads(client.get("/api/industrial/safety-audit-pack", headers=h1).data)
-    assert aud["verdict"] == "ACTION_REQUIRED"
+    assert aud["verdict"] == "ACTION_REQUIRED" and aud["high_risk_events"] >= 1
+    assert "safety_audit_score" not in aud  # no invented score
+
+    # A new plant with no events gets no verdict at all, not a reassuring "PASS"
+    fresh = json.loads(client.get("/api/industrial/safety-audit-pack", headers=h2).data)
+    assert fresh["events_checked"] == 0 and fresh["verdict"] is None and fresh["high_risk_events"] == 0
 
     # Org 2 isolation
     cc2 = json.loads(client.get("/api/industrial/command-center", headers=h2).data)

@@ -1,0 +1,336 @@
+{
+  "schema": 1,
+  "generated_at": "2026-12-24T06:01:38.118856+00:00",
+  "rules": {
+    "min_confirmed": {
+      "detections": 200,
+      "events": 50,
+      "count_clips": 10
+    },
+    "iou_match": 0.5,
+    "note": "Only confirmed labels count. 'unsure' verdicts are left out of precision. Sources are never mixed; only customer footage can change a feature's status."
+  },
+  "by_source": {
+    "customer": {
+      "clips": 0,
+      "clips_labelled": 0,
+      "cameras": [],
+      "detection": {},
+      "detection_by_light": {},
+      "counting": {
+        "clips": 0,
+        "true_crossings": 0,
+        "abs_error_total": 0,
+        "mean_abs_error_per_clip": null,
+        "relative_error": null
+      },
+      "events": {},
+      "detector_p50_ms_per_clip": {
+        "n": 0,
+        "median_of_clip_p50": null
+      },
+      "features": {
+        "zones_and_line_cross": {
+          "event_types": [
+            "intrusion",
+            "after_hours",
+            "loitering"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null,
+          "detection": {},
+          "counting": {
+            "clips": 0,
+            "true_crossings": 0,
+            "abs_error_total": 0,
+            "mean_abs_error_per_clip": null,
+            "relative_error": null
+          }
+        },
+        "operational_service_monitor": {
+          "event_types": [
+            "queue_surge",
+            "queue_walkaway",
+            "counter_unstaffed"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null,
+          "detection": {}
+        },
+        "industrial_gate_pack": {
+          "event_types": [
+            "vehicle_gate_entry",
+            "vehicle_gate_dwell"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null,
+          "detection": {}
+        },
+        "fall_hint_assistive": {
+          "event_types": [
+            "fall_assistive_experimental"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null,
+          "detection": {}
+        },
+        "fire_smoke_heuristic": {
+          "event_types": [
+            "fire_smoke_experimental"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null
+        },
+        "events_and_clips": {
+          "event_types": [],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null
+        }
+      }
+    },
+    "public": {
+      "clips": 0,
+      "clips_labelled": 0,
+      "cameras": [],
+      "detection": {},
+      "detection_by_light": {},
+      "counting": {
+        "clips": 0,
+        "true_crossings": 0,
+        "abs_error_total": 0,
+        "mean_abs_error_per_clip": null,
+        "relative_error": null
+      },
+      "events": {},
+      "detector_p50_ms_per_clip": {
+        "n": 0,
+        "median_of_clip_p50": null
+      },
+      "features": {
+        "zones_and_line_cross": {
+          "event_types": [
+            "intrusion",
+            "after_hours",
+            "loitering"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null,
+          "detection": {},
+          "counting": {
+            "clips": 0,
+            "true_crossings": 0,
+            "abs_error_total": 0,
+            "mean_abs_error_per_clip": null,
+            "relative_error": null
+          }
+        },
+        "operational_service_monitor": {
+          "event_types": [
+            "queue_surge",
+            "queue_walkaway",
+            "counter_unstaffed"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null,
+          "detection": {}
+        },
+        "industrial_gate_pack": {
+          "event_types": [
+            "vehicle_gate_entry",
+            "vehicle_gate_dwell"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null,
+          "detection": {}
+        },
+        "fall_hint_assistive": {
+          "event_types": [
+            "fall_assistive_experimental"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null,
+          "detection": {}
+        },
+        "fire_smoke_heuristic": {
+          "event_types": [
+            "fire_smoke_experimental"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null
+        },
+        "events_and_clips": {
+          "event_types": [],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null
+        }
+      }
+    },
+    "test_relay": {
+      "clips": 0,
+      "clips_labelled": 0,
+      "cameras": [],
+      "detection": {},
+      "detection_by_light": {},
+      "counting": {
+        "clips": 0,
+        "true_crossings": 0,
+        "abs_error_total": 0,
+        "mean_abs_error_per_clip": null,
+        "relative_error": null
+      },
+      "events": {},
+      "detector_p50_ms_per_clip": {
+        "n": 0,
+        "median_of_clip_p50": null
+      },
+      "features": {
+        "zones_and_line_cross": {
+          "event_types": [
+            "intrusion",
+            "after_hours",
+            "loitering"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null,
+          "detection": {},
+          "counting": {
+            "clips": 0,
+            "true_crossings": 0,
+            "abs_error_total": 0,
+            "mean_abs_error_per_clip": null,
+            "relative_error": null
+          }
+        },
+        "operational_service_monitor": {
+          "event_types": [
+            "queue_surge",
+            "queue_walkaway",
+            "counter_unstaffed"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null,
+          "detection": {}
+        },
+        "industrial_gate_pack": {
+          "event_types": [
+            "vehicle_gate_entry",
+            "vehicle_gate_dwell"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null,
+          "detection": {}
+        },
+        "fall_hint_assistive": {
+          "event_types": [
+            "fall_assistive_experimental"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null,
+          "detection": {}
+        },
+        "fire_smoke_heuristic": {
+          "event_types": [
+            "fire_smoke_experimental"
+          ],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null
+        },
+        "events_and_clips": {
+          "event_types": [],
+          "correct": 0,
+          "wrong": 0,
+          "unsure": 0,
+          "missed": 0,
+          "rated_events": 0,
+          "event_precision": null,
+          "event_recall": null
+        }
+      }
+    }
+  }
+}

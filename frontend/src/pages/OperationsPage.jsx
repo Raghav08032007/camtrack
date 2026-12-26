@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { api } from "../api.js";
 
 const SAMPLE_CSV = `receipt_id,exception_type,amount_rupees
@@ -129,22 +130,22 @@ export default function OperationsPage() {
   const cases = casesData?.cases || [];
 
   return (
-    <div className="space-y-8 animate-slide-up">
+    <div className="space-y-8">
       <div>
-        <h2 className="text-2xl font-extrabold text-slate-900">
+        <h2 className="text-2xl font-bold text-slate-900">
           Operations · POS Matching, SOP Spot Checks &amp; Benchmarks
         </h2>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-slate-600">
           Link billing exceptions to camera clips, run automated SOP audits, and rank outlets fairly.
         </p>
       </div>
 
       {/* Multi-Branch Benchmarks */}
-      <div className="glass-panel card-3d rounded-3xl border border-slate-200 p-6 space-y-4">
-        <h3 className="text-base font-extrabold text-slate-900">Multi-Branch Outlet Ranking</h3>
+      <div className="rounded-card border border-slate-200 p-6 space-y-4">
+        <h3 className="text-base font-bold text-slate-900">Multi-Branch Outlet Ranking</h3>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-slate-100 text-slate-500">
+            <thead className="border-b border-slate-100 text-slate-600">
               <tr>
                 <th className="py-2">Rank</th>
                 <th className="py-2">Site</th>
@@ -157,12 +158,12 @@ export default function OperationsPage() {
             <tbody className="divide-y divide-slate-100 font-semibold text-slate-700">
               {benchmarks.map((b, i) => (
                 <tr key={b.site_id}>
-                  <td className="py-2.5 font-extrabold text-indigo-600">#{i + 1}</td>
+                  <td className="py-2.5 font-bold text-indigo-600">#{i + 1}</td>
                   <td className="py-2.5">{b.site_name}</td>
                   <td className="py-2.5">{b.cameras_count}</td>
                   <td className="py-2.5">{b.uptime_pct == null ? "No data" : `${b.uptime_pct}%`}</td>
                   <td className="py-2.5">{b.sop_pass_pct == null ? "No data" : `${b.sop_pass_pct}%`}</td>
-                  <td className="py-2.5 text-rose-600">₹{b.pos_exceptions_rupees}</td>
+                  <td className="py-2.5 text-rose-700">₹{b.pos_exceptions_rupees}</td>
                 </tr>
               ))}
             </tbody>
@@ -172,17 +173,18 @@ export default function OperationsPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* POS Exception Matcher */}
-        <div className="glass-panel card-3d rounded-3xl border border-slate-200 p-6 space-y-4">
+        <div className="rounded-card border border-slate-200 p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-base font-extrabold text-slate-900">POS Billing Exception Matcher</h3>
-              <p className="text-xs text-slate-500">
+              <h3 className="text-base font-bold text-slate-900">POS Billing Exception Matcher</h3>
+              <p className="text-xs text-slate-600">Older screen. Use <Link to="/checks" className="underline">Bill &amp; gate checks</Link> for the camera check and review.</p>
+              <p className="text-xs text-slate-600">
                 Total: ₹{posData?.total_rupees || 0} · Matched: {posData?.matched_count || 0} · Confirmed: {posData?.confirmed_count || 0} · Dismissed: {posData?.dismissed_count || 0}{posData?.false_flag_rate_pct != null ? ` (${posData.false_flag_rate_pct}% false-flag)` : ""}
               </p>
             </div>
             <button
               onClick={() => importMut.mutate()}
-              className="btn-3d rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-bold text-white"
+              className="rounded-control bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
             >
               Import &amp; Match CSV
             </button>
@@ -191,23 +193,23 @@ export default function OperationsPage() {
             rows={4}
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-xs"
+            className="w-full rounded-control border border-slate-200 bg-slate-50 p-3 font-mono text-xs"
           />
           <ul className="max-h-48 space-y-2 overflow-y-auto text-xs">
             {exceptions.map((ex) => (
-              <li key={ex.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
+              <li key={ex.id} className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-slate-50 px-3 py-2">
                 <div>
                   <span className="font-bold text-slate-800">{ex.external_ref}</span>
-                  <span className="ml-2 uppercase text-indigo-600">{ex.exception_type}</span>
-                  <span className="ml-2 text-[10px] font-semibold text-slate-500">[{ex.review_status}]</span>
+                  <span className="ml-2 text-indigo-600">{ex.exception_type}</span>
+                  <span className="ml-2 text-xs font-semibold text-slate-600">[{ex.review_status}]</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-rose-600">₹{ex.amount_rupees}</span>
-                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                  <span className="font-bold text-rose-700">₹{ex.amount_rupees}</span>
+                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-bold text-emerald-700">
                     {ex.matched_event_id ? `Event #${ex.matched_event_id}` : "Unmatched"}
                   </span>
-                  <button type="button" onClick={() => reviewExcMut.mutate({ id: ex.id, status: "confirmed" })} className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800">Confirm</button>
-                  <button type="button" onClick={() => reviewExcMut.mutate({ id: ex.id, status: "dismissed" })} className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">Dismiss</button>
+                  <button type="button" onClick={() => reviewExcMut.mutate({ id: ex.id, status: "confirmed" })} className="rounded bg-indigo-100 px-1.5 py-0.5 text-xs font-bold text-indigo-800">Confirm</button>
+                  <button type="button" onClick={() => reviewExcMut.mutate({ id: ex.id, status: "dismissed" })} className="rounded bg-slate-200 px-1.5 py-0.5 text-xs font-bold text-slate-700">Dismiss</button>
                 </div>
               </li>
             ))}
@@ -215,18 +217,18 @@ export default function OperationsPage() {
         </div>
 
         {/* AI SOP Spot Checks */}
-        <div className="glass-panel card-3d rounded-3xl border border-slate-200 p-6 space-y-4">
+        <div className="rounded-card border border-slate-200 p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-base font-extrabold text-slate-900">Scheduled AI SOP Spot Checks</h3>
-              <p className="text-xs text-slate-500">Pass rate: {sopData?.pass_rate_pct == null ? "No data" : `${sopData?.pass_rate_pct}%`}</p>
+              <h3 className="text-base font-bold text-slate-900">Scheduled AI SOP Spot Checks</h3>
+              <p className="text-xs text-slate-600">Pass rate: {sopData?.pass_rate_pct == null ? "No data" : `${sopData?.pass_rate_pct}%`}</p>
             </div>
           </div>
           <div className="grid gap-2 sm:grid-cols-3">
             <select
               value={selectedCam || cameras[0]?.id || ""}
               onChange={(e) => setSelectedCam(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+              className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
             >
               {cameras.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -238,12 +240,12 @@ export default function OperationsPage() {
               type="text"
               value={checkName}
               onChange={(e) => setCheckName(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+              className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
             />
             <select
               value={expectedState}
               onChange={(e) => setExpectedState(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+              className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
             >
               <option value="open">Expected: Open</option>
               <option value="closed">Expected: Closed</option>
@@ -256,19 +258,19 @@ export default function OperationsPage() {
               if (cid) sopMut.mutate(cid);
             }}
             disabled={cameras.length === 0}
-            className="btn-3d rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+            className="rounded-control bg-emerald-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
           >
             Run Visual Spot Check
           </button>
           <ul className="max-h-48 space-y-2 overflow-y-auto text-xs">
             {spotChecks.map((sc) => (
-              <li key={sc.id} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2">
+              <li key={sc.id} className="flex items-center justify-between rounded-control bg-slate-50 px-3 py-2">
                 <div>
                   <span className="font-bold text-slate-800">{sc.check_name}</span>
-                  <p className="text-[11px] text-slate-500">{sc.detail}</p>
+                  <p className="text-xs text-slate-600">{sc.detail}</p>
                 </div>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                  className={`rounded-full px-2 py-0.5 text-xs font-bold ${
                     sc.status === "pass" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
                   }`}
                 >
@@ -281,12 +283,12 @@ export default function OperationsPage() {
       </div>
 
       {/* Phase 7: Custom Business Rule & KPI Builder */}
-      <div className="glass-panel card-3d rounded-3xl border border-indigo-200 p-6 space-y-4">
+      <div className="rounded-card border border-indigo-200 p-6 space-y-4">
         <div>
-          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-            Phase 7 · Custom Business Feature Builder
+          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
+            Custom Business Feature Builder
           </span>
-          <h3 className="mt-1 text-base font-extrabold text-slate-900">
+          <h3 className="mt-1 text-base font-bold text-slate-900">
             Add Your Own Custom Tracked Rules &amp; KPIs
           </h3>
         </div>
@@ -309,41 +311,41 @@ export default function OperationsPage() {
             value={ruleName}
             onChange={(e) => setRuleName(e.target.value)}
             placeholder="Rule name (e.g. Back Gate Night)"
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs sm:col-span-2"
+            className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs sm:col-span-2"
           />
           <input
             type="text"
             value={kpiLabel}
             onChange={(e) => setKpiLabel(e.target.value)}
             placeholder="KPI (e.g. Unattended Counter)"
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+            className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
           />
           <select
             value={triggerType}
             onChange={(e) => setTriggerType(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+            className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
           >
             <option value="intrusion">Trigger: Intrusion</option>
             <option value="line">Trigger: Line Cross</option>
             <option value="count">Trigger: Queue Count</option>
             <option value="ppe">Trigger: PPE Check</option>
           </select>
-          <button type="submit" className="btn-3d rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white">
+          <button type="submit" className="rounded-control bg-indigo-600 px-4 py-2 text-xs font-bold text-white">
             + Add Rule
           </button>
         </form>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {customRules.map((r) => (
-            <div key={r.id} className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-3.5 text-xs">
+            <div key={r.id} className="flex items-center justify-between rounded-card border border-slate-200 bg-white p-3.5 text-xs">
               <div>
                 <p className="font-bold text-slate-900">{r.name}</p>
-                <p className="text-slate-500">
+                <p className="text-slate-600">
                   KPI: {r.kpi_label} · {r.trigger_type} · ₹{r.rupee_impact}
                 </p>
               </div>
               <button
                 onClick={() => deleteRuleMut.mutate(r.id)}
-                className="font-bold text-rose-500 hover:text-rose-700"
+                className="font-bold text-rose-700 hover:text-rose-700"
               >
                 Delete
               </button>
@@ -353,26 +355,26 @@ export default function OperationsPage() {
       </div>
 
       {/* Phase 9: Incident Case Management */}
-      <div className="glass-panel card-3d rounded-3xl border border-slate-200 p-6 space-y-4">
+      <div className="rounded-card border border-slate-200 p-6 space-y-4">
         <div>
-          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">
-            Phase 9 · Incident Case Management
+          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-700">
+            Incident Case Management
           </span>
-          <h3 className="mt-1 text-base font-extrabold text-slate-900">
+          <h3 className="mt-1 text-base font-bold text-slate-900">
             Tracked Cases ({cases.length})
           </h3>
         </div>
         {cases.length === 0 ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             No cases yet. Click &ldquo;Open Incident Case&rdquo; on any event in the Events Timeline.
           </p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {cases.map((c) => (
-              <div key={c.id} className="rounded-2xl border border-slate-200 bg-white p-4 text-xs space-y-2">
+              <div key={c.id} className="rounded-card border border-slate-200 bg-white p-4 text-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-900">{c.title}</span>
-                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold uppercase text-indigo-700">
+                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">
                     {c.status}
                   </span>
                 </div>
@@ -381,7 +383,7 @@ export default function OperationsPage() {
                     <button
                       key={st}
                       onClick={() => updateCaseMut.mutate({ id: c.id, status: st })}
-                      className={`flex-1 rounded-lg border py-1 text-[11px] font-bold capitalize ${
+                      className={`flex-1 rounded-lg border py-1 text-xs font-bold capitalize ${
                         c.status === st ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-200 bg-slate-50 text-slate-600"
                       }`}
                     >
@@ -396,13 +398,13 @@ export default function OperationsPage() {
       </div>
 
       {/* Phase 5: Business Pack, Location Template & Metric Recommender */}
-      <div className="glass-panel card-3d rounded-3xl border border-indigo-200 p-6 space-y-4">
+      <div className="rounded-card border border-indigo-200 p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-              Phase 5 · Business Packs &amp; Metric Recommender
+            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
+              Business Packs &amp; Metric Recommender
             </span>
-            <h3 className="mt-1 text-base font-extrabold text-slate-900">
+            <h3 className="mt-1 text-base font-bold text-slate-900">
               Onboarding Quiz, Location Templates &amp; Metric Reliability Catalogue
             </h3>
           </div>
@@ -410,7 +412,7 @@ export default function OperationsPage() {
             <select
               value={locTpl}
               onChange={(e) => setLocTpl(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5"
+              className="rounded-control border border-slate-200 bg-white px-3 py-1.5"
             >
               {(catData?.location_templates || []).map((t) => (
                 <option key={t.id} value={t.id}>
@@ -422,7 +424,7 @@ export default function OperationsPage() {
               type="button"
               onClick={() => tplMut.mutate()}
               disabled={tplMut.isPending}
-              className="rounded-xl bg-slate-800 px-3 py-1.5 font-bold text-white disabled:opacity-40"
+              className="rounded-control bg-slate-800 px-3 py-1.5 font-bold text-white disabled:opacity-40"
             >
               Apply Location Template
             </button>
@@ -431,22 +433,22 @@ export default function OperationsPage() {
         {locMsg && <p className="text-xs font-semibold text-emerald-700">{locMsg}</p>}
 
         <div className="grid gap-3 sm:grid-cols-4 text-xs">
-          <select value={quizBiz} onChange={(e) => setQuizBiz(e.target.value)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+          <select value={quizBiz} onChange={(e) => setQuizBiz(e.target.value)} className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2">
             <option value="retail">Retail / Shop</option>
             <option value="restaurant">Restaurant / Cafe</option>
             <option value="industrial">Factory / Warehouse / Gate</option>
           </select>
-          <select value={quizLoc} onChange={(e) => setQuizLoc(e.target.value)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+          <select value={quizLoc} onChange={(e) => setQuizLoc(e.target.value)} className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2">
             <option value="counter">Counter / Billing</option>
             <option value="entrance">Entrance / Door</option>
             <option value="dining">Dining / Floor</option>
             <option value="gate_dock">Loading Gate / Dock</option>
           </select>
-          <select value={quizLight} onChange={(e) => setQuizLight(e.target.value)} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+          <select value={quizLight} onChange={(e) => setQuizLight(e.target.value)} className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2">
             <option value="good">Good Lighting</option>
             <option value="low_light">Low Light / Night IR</option>
           </select>
-          <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-semibold text-slate-700">
+          <label className="flex items-center gap-2 rounded-control border border-slate-200 bg-slate-50 px-3 py-2 font-semibold text-slate-700">
             <input type="checkbox" checked={quizPos} onChange={(e) => setQuizPos(e.target.checked)} />
             Have POS / KDS CSV
           </label>
@@ -477,14 +479,14 @@ export default function OperationsPage() {
             type="button"
             onClick={() => recMut.mutate()}
             disabled={recMut.isPending}
-            className="ml-auto btn-3d rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white disabled:opacity-40"
+            className="ml-auto rounded-control bg-indigo-600 px-4 py-2 font-bold text-white disabled:opacity-40"
           >
             {recMut.isPending ? "Recommending…" : "Recommend 5–8 Metrics"}
           </button>
         </div>
 
         {recMut.data && (
-          <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs">
+          <div className="space-y-2 rounded-card border border-slate-200 bg-slate-50 p-4 text-xs">
             <p className="font-bold text-slate-900">
               Recommended {recMut.data.recommended_count} metrics for {recMut.data.business_type}
             </p>
@@ -494,14 +496,14 @@ export default function OperationsPage() {
             ))}
             <div className="grid gap-2 sm:grid-cols-2">
               {recMut.data.recommended_metrics.map((m) => (
-                <div key={m.id} className="rounded-xl border border-slate-200 bg-white p-2.5">
+                <div key={m.id} className="rounded-control border border-slate-200 bg-white p-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-slate-900">{m.name}</span>
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
                       {m.reliability_grade}
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-500">{m.known_limits}</p>
+                  <p className="mt-1 text-xs text-slate-600">{m.known_limits}</p>
                 </div>
               ))}
             </div>
@@ -509,75 +511,10 @@ export default function OperationsPage() {
         )}
       </div>
 
-      {/* Phase 6: Opt-In Staff Roster & Consent-Based Shift Presence */}
-      <div className="glass-panel card-3d rounded-3xl border border-emerald-200 p-6 space-y-4">
-        <div>
-          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-            Phase 6 · Opt-In Staff Roster &amp; Time-at-Post
-          </span>
-          <h3 className="mt-1 text-base font-extrabold text-slate-900">
-            Badge / QR Check-In &amp; Shift Presence Summary
-          </h3>
-          <p className="text-xs text-slate-500">
-            {rosterData?.policy_note || "Opt-in badge/QR/roster presence only. No face recognition or per-employee efficiency scores."}
-          </p>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-4 text-xs">
-          <input value={staffName} onChange={(e) => setStaffName(e.target.value)} placeholder="Staff name" className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2" />
-          <input value={badgeCode} onChange={(e) => setBadgeCode(e.target.value)} placeholder="Badge / QR code" className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2" />
-          <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-semibold text-slate-700">
-            <input type="checkbox" checked={staffConsent} onChange={(e) => setStaffConsent(e.target.checked)} />
-            Staff Consent Recorded
-          </label>
-          <button
-            type="button"
-            disabled={!staffName.trim() || !badgeCode.trim() || addStaffMut.isPending}
-            onClick={() => addStaffMut.mutate()}
-            className="btn-3d rounded-xl bg-emerald-600 px-3 py-2 font-bold text-white disabled:opacity-40"
-          >
-            + Add to Roster
-          </button>
-        </div>
-        {!!(rosterData?.roster || []).length && (
-          <div className="flex flex-wrap gap-2 text-xs">
-            {rosterData.roster.map((m) => (
-              <div key={m.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5">
-                <span className="font-bold">{m.name}</span>
-                <span className="font-mono text-slate-500">[{m.badge_code}]</span>
-                <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${m.consent_granted ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
-                  {m.consent_granted ? "Opted-In" : "No Consent"}
-                </span>
-                <button
-                  type="button"
-                  disabled={!m.consent_granted || checkInMut.isPending}
-                  onClick={() => checkInMut.mutate(m.id)}
-                  className="rounded bg-indigo-50 px-2 py-0.5 font-bold text-indigo-700 disabled:opacity-40"
-                >
-                  Check In
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        {!!(shiftData?.summaries || []).length && (
-          <div className="grid gap-2 sm:grid-cols-2 text-xs">
-            {shiftData.summaries.slice(0, 6).map((s) => (
-              <div key={s.checkin_id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div>
-                  <p className="font-bold text-slate-900">{s.staff_name} ({s.badge_code})</p>
-                  <p className="text-slate-600">
-                    Shift: {s.shift_minutes}m · At post: {s.time_at_post_minutes ?? "—"}m · Away: {s.away_from_post_minutes ?? "—"}m
-                  </p>
-                </div>
-                {!s.checked_out_at && (
-                  <button type="button" onClick={() => checkOutMut.mutate(s.checkin_id)} className="rounded-lg bg-slate-800 px-2.5 py-1 font-bold text-white">
-                    Check Out
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+      {/* Phase 9: staff check-in with recorded consent moved to its own page. */}
+      <div className="rounded-card border border-line p-6 text-sm">
+        Staff check-in and consent are now on <Link to="/staff" className="text-brand underline">Staff &amp; consent</Link>,
+        and bill and gate checks on <Link to="/checks" className="text-brand underline">Bill &amp; gate checks</Link>.
       </div>
     </div>
   );

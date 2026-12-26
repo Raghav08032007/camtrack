@@ -1,7 +1,12 @@
-"""Rolling frame buffer and non-blocking post-event clip recorder (5s pre + 10s post)."""
+"""Rolling frame buffer and non-blocking post-event clip recorder (5s pre + 10s post).
+
+Clips are VP8 in WebM by default: every current desktop and Android browser plays it, and OpenCV's
+bundled FFmpeg can write it. The older MPEG-4 Part 2 ("mp4v") clips do not play in Chrome or Edge.
+"""
 
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
+import logging
 import os
 import tempfile
 import threading
@@ -9,17 +14,40 @@ from typing import Any, Callable
 import cv2
 import numpy as np
 
+logger = logging.getLogger("edge-agent")
 
-def encode_mp4_frames(frames: list[np.ndarray], fps: float = 5.0) -> bytes:
-    """Encode a list of BGR frames into MP4 bytes without mutating shared buffers."""
-    if not frames:
-        return b""
-    h, w = frames[0].shape[:2]
-    fd, tmp_path = tempfile.mkstemp(suffix=".mp4")
+# format name -> (fourcc, file extension, MIME type)
+CLIP_FORMATS: dict[str, tuple[str, str, str]] = {
+    "webm": ("VP80", ".webm", "video/webm"),
+    "mp4v": ("mp4v", ".mp4", "video/mp4"),
+}
+DEFAULT_CLIP_FORMAT = "webm"
+MAX_CLIP_WIDTH = 960  # VP8 at 960x540 took ~31 ms a frame on the Phase 3 test laptop
+
+
+def fit_width(frame: np.ndarray, max_width: int) -> np.ndarray:
+    """Scale a frame down (never up) to max_width, keeping even dimensions for the encoder."""
+    h, w = frame.shape[:2]
+    if max_width and w > max_width:
+        scale = max_width / float(w)
+        w, h = max_width, int(round(h * scale))
+    w, h = w - (w % 2), h - (h % 2)
+    if (h, w) != frame.shape[:2]:
+        frame = cv2.resize(frame, (w, h), interpolation=cv2.INTER_AREA)
+    return frame
+
+
+def _encode(frames: list[np.ndarray], fps: float, fourcc: str, suffix: str, max_width: int) -> bytes:
+    first = fit_width(frames[0], max_width)
+    h, w = first.shape[:2]
+    fd, tmp_path = tempfile.mkstemp(suffix=suffix)
     os.close(fd)
     try:
-        writer = cv2.VideoWriter(tmp_path, cv2.VideoWriter_fourcc(*"mp4v"), max(1.0, fps), (w, h))
+        writer = cv2.VideoWriter(tmp_path, cv2.VideoWriter_fourcc(*fourcc), max(1.0, fps), (w, h))
+        if not writer.isOpened():
+            return b""
         for fr in frames:
+            fr = fit_width(fr, max_width)
             if fr.shape[:2] != (h, w):
                 fr = cv2.resize(fr, (w, h))
             writer.write(fr)
@@ -29,6 +57,36 @@ def encode_mp4_frames(frames: list[np.ndarray], fps: float = 5.0) -> bytes:
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
+
+
+def blur_frame(frame: np.ndarray) -> np.ndarray:
+    """Blur faces (OpenCV's frontal-face detector: best effort, it can miss faces turned away or very small).
+    If the detector cannot load, blur the whole frame rather than send faces."""
+    from edge_core.privacy import _get_face_cascade, blur_faces
+
+    if _get_face_cascade().empty():
+        return cv2.GaussianBlur(frame, (0, 0), 25)
+    return blur_faces(frame)[0]
+
+
+def encode_clip(frames: list[np.ndarray], fps: float = 5.0, fmt: str = DEFAULT_CLIP_FORMAT,
+                max_width: int = MAX_CLIP_WIDTH) -> tuple[bytes, str]:
+    """Encode BGR frames; returns (bytes, format used). Falls back to mp4v if WebM cannot be written."""
+    if not frames:
+        return b"", fmt
+    fourcc, suffix, _ = CLIP_FORMATS.get(fmt, CLIP_FORMATS[DEFAULT_CLIP_FORMAT])
+    data = _encode(frames, fps, fourcc, suffix, max_width)
+    if data or fmt == "mp4v":
+        return data, fmt
+    logger.warning("This OpenCV build cannot write %s clips; using mp4v, which Chrome and Edge cannot play", fmt)
+    return _encode(frames, fps, "mp4v", ".mp4", max_width), "mp4v"
+
+
+def encode_mp4_frames(frames: list[np.ndarray], fps: float = 5.0) -> bytes:
+    """Legacy MPEG-4 Part 2 encoder (kept for older callers; not playable in Chrome or Edge)."""
+    if not frames:
+        return b""
+    return _encode(frames, fps, "mp4v", ".mp4", 0)
 
 
 class RollingClipBuffer:
@@ -60,6 +118,9 @@ class RollingClipBuffer:
     def encode_mp4(self, post_frames: list[np.ndarray]) -> bytes:
         return encode_mp4_frames(list(self.frames) + list(post_frames), fps=self.fps)
 
+    def encode_clip(self, post_frames: list[np.ndarray], fmt: str = DEFAULT_CLIP_FORMAT) -> tuple[bytes, str]:
+        return encode_clip(list(self.frames) + list(post_frames), fps=self.fps, fmt=fmt)
+
 
 class PostEventClipRecorder:
     """Non-blocking background recorder that collects post-event frames without pausing capture."""
@@ -69,8 +130,10 @@ class PostEventClipRecorder:
         fps: float,
         post_seconds: float,
         on_ready: Callable[[dict[str, Any], bytes, bytes], None],
+        clip_format: str = DEFAULT_CLIP_FORMAT,
     ) -> None:
         self.fps = max(1.0, fps)
+        self.clip_format = clip_format
         self.post_frame_target = max(1, int(self.fps * post_seconds))
         self.on_ready = on_ready
         self._lock = threading.Lock()
@@ -78,8 +141,10 @@ class PostEventClipRecorder:
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="clip-enc")
         self._futures: list[Future] = []
 
-    def schedule(self, payload: dict[str, Any], snap_bytes: bytes, pre_frames: list[np.ndarray]) -> None:
-        """Register an event to collect `post_frame_target` subsequent frames asynchronously."""
+    def schedule(self, payload: dict[str, Any], snap_bytes: bytes, pre_frames: list[np.ndarray],
+                 blur: bool = False) -> None:
+        """Register an event to collect `post_frame_target` subsequent frames asynchronously.
+        blur: blur faces in every frame of the clip (the shop's face-blur setting)."""
         with self._lock:
             self._pending.append({
                 "payload": payload,
@@ -87,6 +152,7 @@ class PostEventClipRecorder:
                 "pre_frames": [f.copy() for f in pre_frames],
                 "post_frames": [],
                 "remaining": self.post_frame_target,
+                "blur": blur,
             })
 
     def feed(self, frame: np.ndarray) -> None:
@@ -120,7 +186,10 @@ class PostEventClipRecorder:
     def _submit_encode(self, job: dict[str, Any]) -> None:
         def _task() -> None:
             all_frames = job["pre_frames"] + job["post_frames"]
-            clip_bytes = encode_mp4_frames(all_frames, fps=self.fps)
+            if job.get("blur"):
+                all_frames = [blur_frame(fit_width(f, MAX_CLIP_WIDTH)) for f in all_frames]
+            clip_bytes, used = encode_clip(all_frames, fps=self.fps, fmt=self.clip_format)
+            job["payload"]["clip_format"] = used
             self.on_ready(job["payload"], job["snap_bytes"], clip_bytes)
 
         self._futures = [f for f in self._futures if not f.done()]

@@ -69,14 +69,15 @@ def test_storage_retention_and_disk_full_eviction_with_tenant_isolation(client, 
     os.utime(storage.get_path(new_k), (now - 60, now - 60))
 
     client.post("/api/clearcam/retention-policy", headers=h1, json={"retention_days": 7, "max_storage_gb": 1.0})
-    # Enforce 120-byte quota -> deletes expired (100B) AND oldest remaining mid.mp4 (100B), leaving newest.mp4 (100B)
+    # The endpoint uses only the saved policy (a caller cannot pass a smaller size): the expired clip goes.
     res = client.post("/api/clearcam/enforce-retention", headers=h1, json={"max_bytes_override": 120})
     assert res.status_code == 200
     body = res.get_json()
-    assert body["deleted_files"] == 2
-    assert body["freed_bytes"] == 200
-    assert body["remaining_bytes"] == 100
-    assert not storage.exists(old_k)
+    assert body["deleted_files"] == 1 and body["freed_bytes"] == 100
+    assert not storage.exists(old_k) and storage.exists(mid_k)
+    # Over the size cap, the oldest remaining footage goes first (120-byte cap, two 100-byte clips left).
+    res2 = storage.enforce_retention(f"org_{org1_id}", max_bytes=120, retention_days=7)
+    assert res2["deleted_files"] == 1 and res2["freed_bytes"] == 100 and res2["remaining_bytes"] == 100
     assert not storage.exists(mid_k)
     assert storage.exists(new_k)
     assert storage.exists(other_k)  # Org 2 untouched
@@ -146,3 +147,22 @@ def test_20_plain_language_search_questions_against_ground_truth(client):
         assert res.status_code == 200
         returned_types = [e["type"] for e in res.get_json()["events"]]
         assert expected_type in returned_types, f"Query {q!r} missed {expected_type}, got {returned_types}"
+
+
+def test_only_owners_and_managers_can_change_or_enforce_retention(client):
+    from backend.app.models import AuditLog
+
+    reg = _register(client, "phase3-ret-rbac@example.com")
+    h = {"Authorization": f"Bearer {reg['access_token']}"}
+    assert client.post("/api/users/invite", headers=h, json={
+        "name": "Inst", "email": "view-ret@example.com", "password": "password123", "role": "installer"}).status_code == 201
+    tok = client.post("/api/auth/login", json={"email": "view-ret@example.com", "password": "password123"}).get_json()["access_token"]
+    hv = {"Authorization": f"Bearer {tok}"}
+    assert client.post("/api/clearcam/retention-policy", headers=hv, json={"retention_days": 1}).status_code == 403
+    assert client.post("/api/clearcam/enforce-retention", headers=hv, json={}).status_code == 403
+    assert client.get("/api/clearcam/retention-policy", headers=hv).status_code == 200  # anyone may read it
+    for bad in ({"retention_days": 0}, {"retention_days": 400}, {"retention_days": "a week"},
+                {"max_storage_gb": 0}, {"max_storage_gb": "nan"}, {"max_storage_gb": 1e9}):
+        assert client.post("/api/clearcam/retention-policy", headers=h, json=bad).status_code == 400, bad
+    assert client.post("/api/clearcam/retention-policy", headers=h, json={"retention_days": 10, "max_storage_gb": 2}).status_code == 200
+    assert AuditLog.query.filter_by(action="SET_RETENTION").count() == 1

@@ -16,13 +16,15 @@ def parse_tally_vouchers_xml(xml_text: str) -> list[dict[str, Any]]:
     for voucher in root.findall(".//VOUCHER"):
         vtype = (voucher.findtext("VOUCHERTYPENAME") or voucher.attrib.get("VCHTYPE") or "Sales").strip()
         is_cancelled = (voucher.findtext("ISCANCELLED") or "No").strip().lower() in ("yes", "true", "1")
-        amount_raw = (voucher.findtext("AMOUNT") or "0").replace(",", "").strip()
+        # The amount sits on the voucher's ledger lines in Tally exports, not directly on the voucher.
+        amount_raw = (voucher.findtext("AMOUNT") or voucher.findtext(".//AMOUNT") or "0").replace(",", "").strip()
         try:
             amount = abs(float(amount_raw))
         except ValueError:
             amount = 0.0
         narration = (voucher.findtext("NARRATION") or "").strip()
         vnum = (voucher.findtext("VOUCHERNUMBER") or "").strip()
+        vdate = (voucher.findtext("DATE") or "").strip()  # YYYYMMDD; Tally exports carry no time of day
 
         exc_type = None
         if is_cancelled:
@@ -40,6 +42,7 @@ def parse_tally_vouchers_xml(xml_text: str) -> list[dict[str, Any]]:
                 "exception_type": exc_type,
                 "amount": round(amount, 2),
                 "narration": narration,
+                "date": vdate,
             })
     return records
 

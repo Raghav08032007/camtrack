@@ -16,3 +16,15 @@ edge-agent/config.yaml
 
 tmp*/
 .pytest_tmp/
+
+# packaged edge agent
+dist-agent/
+build-agent/
+backups/
+
+# Site-specific test notes (IPs, device lists). Never commit; never put passwords here either.
+local/
+
+# Playwright output (traces and screenshots from browser test runs)
+frontend/test-results/
+frontend/playwright-report/

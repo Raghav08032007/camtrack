@@ -88,7 +88,8 @@ def test_camera_stream_url_and_isolation(client):
     ok = client.get(f"/api/cameras/{c1}/stream-url", headers=_auth(t1))
     assert ok.status_code == 200
     data = json.loads(ok.data)
-    assert data["hls_url"].endswith(f"/cam_{c1}/index.m3u8")
+    # Phase 3: live view polls the newest frame (HLS was never wired to a camera, so it is no longer offered)
+    assert data["live_frame_url"] == f"/api/cameras/{c1}/live/frame"
     assert data["snapshot_url"] == f"/api/cameras/{c1}/snapshot"
 
     # Cross-org must be blocked

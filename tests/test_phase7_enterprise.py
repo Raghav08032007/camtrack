@@ -20,8 +20,12 @@ def test_phase7_security_status_headers_and_custom_rules(client):
     assert sec_res.headers.get("X-Content-Type-Options") == "nosniff"
     assert sec_res.headers.get("X-Frame-Options") == "DENY"
     sec_data = sec_res.get_json()
-    assert sec_data["security_score"] >= 80
+    assert "security_score" not in sec_data                       # no score invented from a few settings
+    assert sec_data["checks_passed"] == sum(c["status"] == "PASS" for c in sec_data["checks"])
+    assert sec_data["checks_total"] == len(sec_data["checks"])
     assert any(c["id"] == "fernet" and c["status"] == "PASS" for c in sec_data["checks"])
+    assert any(c["id"] == "headers" and c["status"] == "PASS" for c in sec_data["checks"])   # read off a real response
+    assert not any(c["id"] == "tenant" for c in sec_data["checks"])  # cannot be checked live, so not claimed
 
     # 2. Custom Business Rule Builder
     rule_res = client.post(

@@ -10,7 +10,7 @@ export default function StatusBadge({ status }) {
   const cls = STYLES[status] || STYLES.OFFLINE;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold tracking-wide ${cls}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-bold ${cls}`}
     >
       <span className="relative flex h-2 w-2">
         {status === "OK" && (

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import time
 from abc import ABC, abstractmethod
+from datetime import datetime
 from typing import Any
 
 import cv2
@@ -49,11 +50,13 @@ class ZoneIntrusionAnalyzer(BaseAnalyzer):
 
     def analyze(self, frame, detections, tracks, zones, ctx):
         events = []
+        # the frame's own time, so a recorded clip replays with the hours it was recorded in
+        local_now = datetime.fromtimestamp(float(ctx.get("now", time.time())))
         for zone in zones:
             ztype = zone.get("type", "intrusion")
             if ztype not in ("intrusion", "after_hours"):
                 continue
-            if not is_within_schedule(zone.get("schedule_json") or {}):
+            if not is_within_schedule(zone.get("schedule_json") or {}, now=local_now):
                 continue
             poly = zone.get("polygon_json") or []
             hits = [

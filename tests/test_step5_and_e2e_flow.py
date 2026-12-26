@@ -68,9 +68,9 @@ def test_full_owner_e2e_flow_and_feedback_thresholds():
     assert sig.status_code == 200
     assert {"en", "ta", "hi"} <= set(sig.get_json()["templates"].keys())
 
-    segs = c.get("/api/clearcam/nvr-segments", headers=hdr)
-    assert segs.status_code == 200
-    assert "segments" in segs.get_json()
+    # The server-side "NVR segments" list was removed in Phase 3 (nothing wrote to it, and it was not per shop);
+    # recordings live on the shop PC and reach the timeline through the agent's report.
+    assert c.get("/api/clearcam/nvr-segments", headers=hdr).status_code == 404
 
     srch = c.get("/api/events/search?q=counter", headers=hdr)
     assert srch.status_code == 200

@@ -1,0 +1,28 @@
+# Test relay that behaves like a password-protected IP camera:
+# H.264 over RTSP, Digest auth, Hikvision-style path. Video = samples/test.mp4 on loop (NOT a camera).
+logLevel: info
+rtspAddress: :8554
+rtspTransports: [tcp]
+rtspAuthMethods: [digest]
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+api: no
+authMethod: internal
+authInternalUsers:
+  - user: any
+    ips: ['127.0.0.1', '::1']
+    permissions:
+      - action: publish
+  - user: camuser
+    pass: "C@m!pass#1"
+    permissions:
+      - action: read
+paths:
+  Streaming/Channels/101:
+    runOnInit: >-
+      ffmpeg -hide_banner -loglevel error -re -stream_loop -1 -i /sample.mp4
+      -c:v libx264 -preset ultrafast -tune zerolatency -g 30 -pix_fmt yuv420p -an
+      -f rtsp rtsp://127.0.0.1:8554/Streaming/Channels/101
+    runOnInitRestart: yes

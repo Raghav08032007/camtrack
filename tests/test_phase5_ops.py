@@ -18,24 +18,27 @@ def test_phase5_pos_sop_benchmarks_and_isolation(client):
     cam = client.post("/api/cameras", headers=hdr_a, json={"name": "POS Cam", "rtsp_url": "rtsp://localhost:8554/test"}).get_json()
     agent = client.post("/api/edge-agents", headers=hdr_a, json={"name": "Box A"}).get_json()
 
-    # Create a counter event so POS import matches it
-    ev = client.post(
+    # An unrelated camera event no longer counts as a "match" (Phase 9): bills are checked against the
+    # counter cameras' service-flow samples, and this site has no counter zones, so nothing can be checked.
+    client.post(
         "/api/edge/events",
         headers={"X-API-Key": agent["api_key"]},
         json={"camera_id": cam["id"], "type": "intrusion", "severity": "medium"},
-    ).get_json()["event"]
+    )
 
-    # 1. POS CSV Import & Event Matching
-    csv_text = "receipt_id,exception_type,amount_rupees\nINV-01,void,350\nINV-02,no_sale_drawer,500\n"
+    # 1. POS CSV import (older URL, now the Phase 9 bill check)
+    csv_text = ("receipt_id,occurred_at,exception_type,amount_rupees\n"
+                "INV-01,2026-12-20 14:03,void,350\nINV-02,2026-12-20 14:10,no_sale_drawer,500\n")
     pos_res = client.post("/api/pos/import", headers=hdr_a, json={"csv_text": csv_text})
     assert pos_res.status_code == 201
     pos_body = pos_res.get_json()
     assert pos_body["imported"] == 2
-    assert pos_body["exceptions"][0]["matched_event_id"] == ev["id"]
+    assert {e["check_state"] for e in pos_body["exceptions"]} == {"no_video"}
+    assert all(e["matched_event_id"] is None for e in pos_body["exceptions"])
 
     pos_list = client.get("/api/pos/exceptions", headers=hdr_a).get_json()
     assert pos_list["total_rupees"] == 850.0
-    assert pos_list["matched_count"] == 2
+    assert pos_list["matched_count"] == 0
 
     # 2. SOP Spot Check (open + bright -> pass; closed + bright -> fail)
     sc_pass = client.post(

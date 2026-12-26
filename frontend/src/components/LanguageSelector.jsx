@@ -26,9 +26,9 @@ export default function LanguageSelector({ value = "en", onChange }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="btn-3d inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-white/95 px-3.5 py-2 text-xs font-extrabold text-slate-800 shadow-sm hover:border-indigo-400"
+        className="inline-flex items-center gap-2 rounded-control border border-indigo-200 bg-white/95 px-3.5 py-2 text-xs font-bold text-slate-800 shadow-sm hover:border-indigo-400"
       >
-        <span className="rounded-md bg-gradient-to-r from-indigo-600 to-violet-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+        <span className="rounded-md bg-indigo-600 px-1.5 py-0.5 text-xs font-bold text-white">
           {active.tag}
         </span>
         <span>{active.native}</span>
@@ -46,8 +46,8 @@ export default function LanguageSelector({ value = "en", onChange }) {
       </button>
 
       {open && (
-        <div className="page-transition absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-2xl border border-indigo-200/80 bg-white/95 p-1.5 shadow-2xl shadow-indigo-500/20 backdrop-blur-xl">
-          <div className="px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-500">
+        <div className="absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-card border border-indigo-200/80 bg-white/95 p-1.5 shadow-float backdrop-blur-xl">
+          <div className="px-2.5 py-1.5 text-xs font-bold text-indigo-700">
             Select Summary Language
           </div>
           {LANGUAGES.map((lang) => {
@@ -60,7 +60,7 @@ export default function LanguageSelector({ value = "en", onChange }) {
                   onChange(lang.code);
                   setOpen(false);
                 }}
-                className={`mt-0.5 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition-all active:scale-95 ${
+                className={`mt-0.5 flex w-full items-center justify-between rounded-control px-3 py-2 text-left text-xs font-bold transition-colors active:scale-95 ${
                   selected
                     ? "bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 text-white shadow-md"
                     : "text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
@@ -68,8 +68,8 @@ export default function LanguageSelector({ value = "en", onChange }) {
               >
                 <span>{lang.native}</span>
                 <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
-                    selected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+                  className={`rounded-md px-1.5 py-0.5 text-xs font-bold ${
+                    selected ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
                   }`}
                 >
                   {lang.tag}

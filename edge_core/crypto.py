@@ -1,11 +1,11 @@
 """Credential encryption and RTSP URL masking utilities."""
 
 from urllib.parse import quote, urlparse, urlunparse
-from cryptography.fernet import Fernet, InvalidToken
 
 
 def encrypt_secret(plaintext: str, fernet_key: str) -> str:
     """Encrypt a plaintext string using Fernet symmetric encryption."""
+    from cryptography.fernet import Fernet  # lazy: the edge agent only needs mask_rtsp_url
     if not fernet_key:
         raise ValueError("FERNET_KEY must be configured")
     f = Fernet(fernet_key.encode("utf-8"))
@@ -14,6 +14,7 @@ def encrypt_secret(plaintext: str, fernet_key: str) -> str:
 
 def decrypt_secret(ciphertext: str, fernet_key: str) -> str:
     """Decrypt a Fernet-encrypted string."""
+    from cryptography.fernet import Fernet, InvalidToken
     if not fernet_key:
         raise ValueError("FERNET_KEY must be configured")
     f = Fernet(fernet_key.encode("utf-8"))

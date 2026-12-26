@@ -303,7 +303,7 @@ def fall_check(camera_id: int):
 @vertical_bp.post("/cameras/<int:camera_id>/kitchen-check")
 @jwt_required()
 def kitchen_and_rider_check(camera_id: int):
-    """Restaurant / cloud-kitchen rider handover wait-time & kitchen hygiene SOP check."""
+    """Rider handover wait times (owner-entered) and kitchen picture measurements (not a hygiene verdict)."""
     org_id = _org_id()
     cam = Camera.query.filter_by(id=camera_id, organization_id=org_id).first()
     if not cam:
@@ -318,8 +318,8 @@ def kitchen_and_rider_check(camera_id: int):
     if err:
         return err
 
-    hygiene = check_kitchen_hygiene(frame)
-    return jsonify({"camera_id": cam.id, "rider_handover": rider_stats, "kitchen_hygiene": hygiene})
+    picture = check_kitchen_hygiene(frame)
+    return jsonify({"camera_id": cam.id, "rider_handover": rider_stats, "kitchen_picture": picture})
 
 
 @vertical_bp.post("/cameras/<int:camera_id>/watch-prompt")

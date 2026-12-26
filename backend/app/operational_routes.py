@@ -4,6 +4,7 @@ from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, jwt_required
 from backend.app.extensions import db
 from backend.app.models import Camera, Event, OperationalRule, Zone, utcnow
+from backend.app.camera_status import set_camera_status
 from backend.app.operational_logic import (
     METRICS,
     FLOW_TYPES,
@@ -371,7 +372,7 @@ def run_sample_video():
         elif evt.type == "service_journey":
             journeys_recorded += 1
 
-    cam.status = "online"
+    set_camera_status(cam, "online", at=now_ts, source="flow")
     cam.last_seen_at = now_ts
     db.session.commit()
 

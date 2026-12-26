@@ -84,10 +84,11 @@ def test_shift_voice_note_multilingual_and_wav(client):
         data = json.loads(res.data)
         assert data["language"] == lang
         assert len(data["script"]) > 10
+        assert "leakage" not in data["script"].lower() and "लीकेज" not in data["script"]
+        assert "இழப்பு" not in data["script"]  # no invented money-loss score in any language
 
+    # No text-to-speech engine: say so instead of returning a chime dressed up as a voice note
     wav_res = client.get("/api/reports/voice-note?lang=en&format=wav", headers=_auth(token))
-    assert wav_res.status_code == 200
-    assert wav_res.mimetype == "audio/wav"
-    assert wav_res.data[:4] == b"RIFF"
+    assert wav_res.status_code == 501 and json.loads(wav_res.data)["reason_code"] == "TTS_NOT_AVAILABLE"
 
 

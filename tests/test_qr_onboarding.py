@@ -1,6 +1,5 @@
 """Tests for scannable SVG QR generation and camera-frame QR decoding/onboarding."""
 import base64
-import io
 
 import cv2
 import numpy as np

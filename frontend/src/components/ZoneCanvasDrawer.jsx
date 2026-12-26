@@ -101,7 +101,7 @@ export default function ZoneCanvasDrawer({ zones = [], onSaveZone }) {
 
   return (
     <div className="space-y-3">
-      <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-indigo-200 bg-slate-900">
+      <div className="relative aspect-video w-full overflow-hidden rounded-control border border-indigo-200 bg-slate-900">
         <canvas
           ref={canvasRef}
           width={640}
@@ -109,7 +109,7 @@ export default function ZoneCanvasDrawer({ zones = [], onSaveZone }) {
           onClick={handleCanvasClick}
           className="h-full w-full cursor-crosshair"
         />
-        <div className="pointer-events-none absolute bottom-2 left-2 rounded-lg bg-slate-950/75 px-2.5 py-1 text-[11px] font-semibold text-white">
+        <div className="pointer-events-none absolute bottom-2 left-2 rounded-lg bg-slate-950/75 px-2.5 py-1 text-xs font-semibold text-white">
           Click on the canvas to plot polygon points ({points.length} placed)
         </div>
       </div>
@@ -120,12 +120,12 @@ export default function ZoneCanvasDrawer({ zones = [], onSaveZone }) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Zone name (e.g. Queue Area)"
-          className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs sm:col-span-2"
+          className="rounded-control border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs sm:col-span-2"
         />
         <select
           value={zoneType}
           onChange={(e) => setZoneType(e.target.value)}
-          className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
+          className="rounded-control border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs"
         >
           <option value="queue">Queue / Walk-Away</option>
           <option value="restricted">Restricted Zone</option>
@@ -143,14 +143,14 @@ export default function ZoneCanvasDrawer({ zones = [], onSaveZone }) {
         </label>
       </div>
 
-      {err && <p className="text-xs font-semibold text-rose-600">{err}</p>}
+      {err && <p className="text-xs font-semibold text-rose-700">{err}</p>}
 
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="btn-3d rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm disabled:opacity-50"
+          className="rounded-control bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm disabled:opacity-50"
         >
           {saving ? "Saving..." : "Save Drawn Zone"}
         </button>
@@ -158,7 +158,7 @@ export default function ZoneCanvasDrawer({ zones = [], onSaveZone }) {
           type="button"
           onClick={() => setPoints((p) => p.slice(0, -1))}
           disabled={points.length === 0}
-          className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 disabled:opacity-40"
+          className="rounded-control border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 disabled:opacity-40"
         >
           Undo Point
         </button>
@@ -166,7 +166,7 @@ export default function ZoneCanvasDrawer({ zones = [], onSaveZone }) {
           type="button"
           onClick={() => setPoints([])}
           disabled={points.length === 0}
-          className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 disabled:opacity-40"
+          className="rounded-control border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 disabled:opacity-40"
         >
           Clear
         </button>

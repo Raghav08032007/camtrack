@@ -55,6 +55,12 @@ class LocalStorageBackend(StorageBackend):
         token = Fernet(fernet_key.encode("utf-8") if isinstance(fernet_key, str) else fernet_key).encrypt(data)
         return self.save_bytes(key, token)
 
+    def read_media(self, key: str, fernet_key: str) -> bytes:
+        """A stored file's contents; files saved encrypted (*.enc) are decrypted with the server key."""
+        if key.endswith(".enc"):
+            return self.read_decrypted_bytes(key, fernet_key)
+        return self._safe_path(key).read_bytes()
+
     def read_decrypted_bytes(self, key: str, fernet_key: str) -> bytes:
         from cryptography.fernet import Fernet
 

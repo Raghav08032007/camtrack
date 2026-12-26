@@ -34,30 +34,30 @@ export default function VisionToolsPage() {
   }
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-extrabold text-slate-900">
+        <h2 className="text-2xl font-bold text-slate-900">
           Vision Tools · Warehouse ALPR &amp; ONVIF LAN Discovery
         </h2>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-slate-600">
           Test local open-source plate/signage localization and LAN ONVIF camera discovery.
         </p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="glass-panel card-3d rounded-3xl border border-slate-200 p-6 space-y-4">
-          <h3 className="text-lg font-extrabold text-slate-900">License Plate &amp; Signage Locator</h3>
-          <p className="text-xs text-slate-500">
+        <div className="rounded-card border border-slate-200 p-6 space-y-4">
+          <h3 className="text-lg font-bold text-slate-900">License Plate &amp; Signage Locator</h3>
+          <p className="text-xs text-slate-600">
             Upload a real gate-camera frame. This locates plate-shaped regions only; plate reading (OCR) accuracy has not been measured.
           </p>
           <input
             type="file"
             accept="image/*"
             onChange={handleFileUpload}
-            className="block w-full text-xs text-slate-500 file:mr-3 file:rounded-xl file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-indigo-700"
+            className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-xl file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-indigo-700"
           />
           {alprResult && (
-            <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs">
+            <div className="space-y-2 rounded-card border border-slate-200 bg-slate-50 p-3 text-xs">
               {alprResult.error ? (
                 <p className="font-bold text-rose-700">{alprResult.error}</p>
               ) : (
@@ -69,28 +69,28 @@ export default function VisionToolsPage() {
                 <img
                   src={`data:image/jpeg;base64,${alprResult.annotated_b64}`}
                   alt="ALPR"
-                  className="w-full rounded-xl"
+                  className="w-full rounded-control"
                 />
               )}
             </div>
           )}
         </div>
 
-        <div className="glass-panel card-3d rounded-3xl border border-slate-200 p-6 space-y-4">
-          <h3 className="text-lg font-extrabold text-slate-900">ONVIF LAN Camera Discovery</h3>
-          <p className="text-xs text-slate-500">
+        <div className="rounded-card border border-slate-200 p-6 space-y-4">
+          <h3 className="text-lg font-bold text-slate-900">ONVIF LAN Camera Discovery</h3>
+          <p className="text-xs text-slate-600">
             Sends a local UDP WS-Discovery probe (239.255.255.250:3702) to find IP cameras on your LAN.
           </p>
           <button
             type="button"
             onClick={handleOnvifScan}
             disabled={onvifLoading}
-            className="btn-3d rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 px-5 py-2.5 text-xs font-bold text-white"
+            className="rounded-control bg-sky-500 px-5 py-2.5 text-xs font-bold text-white"
           >
             {onvifLoading ? "Probing LAN..." : "Scan Local Network (ONVIF)"}
           </button>
           {onvifResult && (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs">
+            <div className="rounded-card border border-slate-200 bg-slate-50 p-4 text-xs">
               <p className="font-bold text-slate-700">
                 Found {onvifResult.discovered.length} device(s)
               </p>

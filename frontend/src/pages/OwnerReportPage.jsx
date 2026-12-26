@@ -1,245 +1,157 @@
-import ProtectedMedia from "../components/ProtectedMedia.jsx";
-import React, { useState } from "react";
+// Reports: calendar day or week in the shop's own time zone. Its events are exactly the Alerts & Clips events for
+// the same window ("Open these events" opens that window), so the two pages never disagree. Unproven report extras
+// (copilot, leakage score, highlights reel, WhatsApp preview) live in Labs: components/LabsReportTools.jsx.
+import React from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link, useSearchParams } from "react-router-dom";
+import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { api } from "../api.js";
+import { ErrorState, PageHeader, Skeleton } from "../components/ui.jsx";
+import { useLang } from "../i18n/index.jsx";
 
-export default function OwnerReportPage() {
-  const [downloading, setDownloading] = useState(false);
-  const [question, setQuestion] = useState("What happened today?");
-  const [copilotRes, setCopilotRes] = useState(null);
-  const [asking, setAsking] = useState(false);
-  const [waLang, setWaLang] = useState("en");
-  const [period, setPeriod] = useState("daily");
+const CHANNEL_NAME = { telegram: "Telegram", email: "Email", web_push: "Browser", none: "—" };
 
-  const { data: repData, isLoading } = useQuery({
-    queryKey: ["dailyReport"],
-    queryFn: api.dailyReport,
-  });
-  const { data: sumData } = useQuery({
-    queryKey: ["summaryReport", period],
-    queryFn: () => api.summaryReport(period),
-  });
-  const { data: leakData } = useQuery({
-    queryKey: ["leakageScore"],
-    queryFn: api.leakageScore,
-  });
-  const { data: waData } = useQuery({
-    queryKey: ["whatsappPreview", waLang],
-    queryFn: () => api.whatsappPreview(waLang),
-  });
+function shiftDay(iso, days) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
-  if (isLoading) {
-    return <div className="p-10 text-center text-slate-500">Generating Daily Owner Report...</div>;
-  }
-
-  const r = repData?.report;
-  const leak = leakData || { top_causes: [], pos_exceptions_count: 0, pos_exceptions_rupees: 0 };
-  if (!r) return null;
-
-  async function handleDownloadReel() {
-    setDownloading(true);
-    try {
-      await api.downloadBlob("/reports/highlights-reel", "camtrack_highlights_reel.mp4");
-    } finally {
-      setDownloading(false);
-    }
-  }
-
-  async function handleAsk(e) {
-    e.preventDefault();
-    if (!question.trim()) return;
-    setAsking(true);
-    try {
-      const res = await api.askCopilot(question);
-      setCopilotRes(res);
-    } finally {
-      setAsking(false);
-    }
-  }
-
+function Stat({ label, value, children, testid }) {
   return (
-    <div className="space-y-6 animate-slide-up">
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 p-6 text-white shadow-xl shadow-emerald-500/20">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold uppercase tracking-wider">
-              Daily Owner Report · {r.business_type}
-            </span>
-            <h2 className="mt-2 text-2xl font-extrabold sm:text-3xl">{r.organization_name}</h2>
-            <p className="mt-1 text-sm text-emerald-50">
-              What happened, what it likely cost, and what to check today.
-            </p>
-          </div>
-          <button
-            onClick={handleDownloadReel}
-            disabled={downloading}
-            className="btn-3d rounded-xl bg-white px-5 py-2.5 text-sm font-bold text-emerald-700 shadow-lg"
-          >
-            {downloading ? "Building MP4..." : "🎬 Download 60s Highlights Reel"}
-          </button>
-        </div>
-      </div>
+    <div className="rounded-control bg-canvas p-3">
+      <p className="text-sm text-ink-muted">{label}</p>
+      <p className="text-2xl font-bold tabular-nums" data-testid={testid}>{value}</p>
+      {children}
+    </div>
+  );
+}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-5">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">High-Severity (24h)</p>
-          <p className="mt-2 text-3xl font-extrabold text-emerald-600">{r.event_summary.high_severity}</p>
-        </div>
-        <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-5">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">POS Exceptions (24h)</p>
-          <p className="mt-2 text-3xl font-extrabold text-rose-600">
-            {leak.pos_exceptions_count} <span className="text-sm font-semibold text-slate-400">· ₹{leak.pos_exceptions_rupees}</span>
-          </p>
-        </div>
-        <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-5">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Cameras Online</p>
-          <p className="mt-2 text-3xl font-extrabold text-indigo-600">
-            {r.camera_summary.online} / {r.camera_summary.total}
-          </p>
-        </div>
-        <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-5">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">24h Events</p>
-          <p className="mt-2 text-3xl font-extrabold text-slate-900">{r.event_summary.total_24h}</p>
-        </div>
-      </div>
+function Rows({ items, empty }) {
+  if (!items.length) return <p className="text-sm text-ink-muted">{empty}</p>;
+  return (
+    <ul className="divide-y divide-line text-sm">
+      {items.map(([k, label, value]) => (
+        <li key={k} className="flex justify-between gap-3 py-1.5"><span className="min-w-0 truncate">{label}</span><b className="tabular-nums">{value}</b></li>
+      ))}
+    </ul>
+  );
+}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-6">
-          <h3 className="text-base font-extrabold text-slate-900">What to Check Today</h3>
-          <ul className="mt-3 space-y-2">
-            {r.recommendations.map((rec, i) => (
-              <li key={i} className="rounded-xl bg-indigo-50/70 px-4 py-3 text-sm font-semibold text-slate-800">
-                {rec}
-              </li>
+function PeriodReportPanel() {
+  const { t } = useLang();
+  const [params, setParams] = useSearchParams();
+  const period = params.get("period") === "week" ? "week" : "day";
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(params.get("date") || "") ? params.get("date") : "";
+  const update = (next) => {
+    const merged = { period, date: day, ...next };
+    const out = {};
+    if (merged.period === "week") out.period = "week";
+    if (merged.date) out.date = merged.date;
+    setParams(out, { replace: true });
+  };
+  const setPeriod = (p) => update({ period: p });
+  const setDay = (d) => update({ date: d });
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["periodReport", period, day],
+    queryFn: () => api.periodReport(period, day),
+    refetchInterval: 60000,
+  });
+  const r = data?.report;
+  const step = period === "week" ? 7 : 1;
+  const maxHour = r ? Math.max(1, ...r.detections_by_local_hour) : 1;
+  const busyHours = r ? r.detections_by_local_hour.map((n, h) => [h, n]).filter(([, n]) => n > 0) : [];
+  return (
+    <section aria-labelledby="period-h" className="card card-pad">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="period-h" className="section-title">{period === "day" ? t("rep.daily") : t("rep.weekly")}</h2>
+          {r && <p className="text-sm text-ink-muted">{period === "day" ? r.first_day : `${r.first_day} – ${r.last_day}`} · {r.timezone}</p>}
+          {r && !r.complete && <p className="mt-1 text-sm text-warn">{t("rep.notFinished")}</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label={t("rep.period")} className="flex rounded-control border border-line p-0.5">
+            {["day", "week"].map((p) => (
+              <button key={p} type="button" onClick={() => setPeriod(p)} aria-pressed={period === p}
+                className={`min-h-[40px] rounded-[6px] px-4 text-sm font-medium ${period === p ? "bg-brand text-white" : "text-ink-soft"}`}>
+                {p === "day" ? t("rep.day") : t("rep.week")}
+              </button>
             ))}
-          </ul>
-        </div>
-
-        <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-6">
-          <h3 className="text-base font-extrabold text-slate-900">Most Frequent Events (24h)</h3>
-          {leak.top_causes.length === 0 ? (
-            <p className="mt-3 text-sm text-slate-500">No events recorded in the last 24h.</p>
-          ) : (
-            <ul className="mt-3 space-y-2">
-              {leak.top_causes.map((c, idx) => (
-                <li key={idx} className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-2.5 text-xs font-bold">
-                  <span className="text-slate-700">
-                    {c.cause} ({c.count}x)
-                  </span>
-                </li>
-              ))}
-            </ul>
+          </div>
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={() => r && setDay(shiftDay(r.first_day, -step))} className="btn btn-secondary min-w-touch px-2" aria-label={t("rep.earlier")}>
+              <ChevronLeft aria-hidden="true" size={18} />
+            </button>
+            <input type="date" value={day || r?.first_day || ""} onChange={(e) => setDay(e.target.value)} aria-label={t("rep.date")} className="input w-auto" />
+            <button type="button" onClick={() => r && setDay(shiftDay(r.first_day, step))} className="btn btn-secondary min-w-touch px-2" aria-label={t("rep.later")}>
+              <ChevronRight aria-hidden="true" size={18} />
+            </button>
+          </div>
+          {r && (
+            <button type="button" className="btn btn-secondary"
+              onClick={() => api.downloadBlob(`/reports/period?period=${period}&date=${r.first_day}&format=csv`, `camtrack_${period}_${r.first_day}.csv`)}>
+              <Download aria-hidden="true" size={16} /> {t("rep.csv")}
+            </button>
           )}
         </div>
       </div>
-
-      {/* Phase 3: Ask Your Shop Copilot */}
-      <div className="glass-panel card-3d rounded-2xl border border-slate-200 p-6 space-y-4">
-        <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-            Phase 3 · Ask Your Shop Copilot
-          </span>
-          <h3 className="mt-1 text-base font-extrabold text-slate-900">
-            Search &amp; ask anything about your cameras in plain language
-          </h3>
-        </div>
-        <form onSubmit={handleAsk} className="flex flex-wrap gap-2">
-          <input
-            type="text"
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder="e.g. Show intrusion events today"
-            className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs"
-          />
-          <button
-            type="submit"
-            disabled={asking}
-            className="btn-3d rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2 text-xs font-bold text-white"
-          >
-            {asking ? "Searching..." : "Ask Copilot"}
-          </button>
-        </form>
-        {copilotRes && (
-          <div className="space-y-3 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 text-xs">
-            <p className="font-bold text-slate-900">{copilotRes.answer}</p>
-            <p className="text-[11px] text-slate-500">
-              Source: {copilotRes.source} · {copilotRes.matched_events.length} matching clip(s)
-            </p>
-            {copilotRes.matched_events.length > 0 && (
-              <div className="grid gap-3 sm:grid-cols-3">
-                {copilotRes.matched_events.slice(0, 3).map((m) => (
-                  <div key={m.id} className="rounded-xl border border-slate-200 bg-white p-2">
-                    {m.snapshot_url && (
-                      <ProtectedMedia url={m.snapshot_url} alt={m.type} className="mb-1.5 aspect-video w-full rounded-lg object-cover" />
-                    )}
-                    <p className="font-bold text-slate-800">{m.camera_name} · {m.type}</p>
-                  </div>
-                ))}
-              </div>
-            )}
+      {isLoading && <Skeleton className="mt-4 h-40 w-full" />}
+      {error && <div className="mt-4"><ErrorState message={error.message} onRetry={() => refetch()} /></div>}
+      {r && (
+        <div className="mt-5 space-y-6" data-testid="period-report">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <Stat label={t("rep.allEvents")} value={r.total_events} testid="period-total">
+              <Link to={`/events?start=${encodeURIComponent(r.start)}&end=${encodeURIComponent(r.end)}`} className="text-sm font-medium text-brand underline-offset-2 hover:underline">
+                {t("rep.openEvents")}
+              </Link>
+            </Stat>
+            {Object.entries(r.by_kind).map(([k, n]) => <Stat key={k} label={t(`kind.${k}`) === `kind.${k}` ? k : t(`kind.${k}`)} value={n} />)}
           </div>
-        )}
-      </div>
-
-      {/* Phase 6: WhatsApp Business Utility Template Preview */}
-      {waData && (
-        <div className="glass-panel card-3d rounded-2xl border border-emerald-200 p-6 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="grid gap-6 lg:grid-cols-3">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-                Phase 6 · WhatsApp Utility Report Preview (~₹{waData.estimated_cost_inr}/msg)
-              </span>
-              <h3 className="text-base font-extrabold text-slate-900">Morning Owner Message</h3>
+              <h3 className="mb-1 text-sm font-semibold text-ink-soft">{t("rep.byType")}</h3>
+              <Rows empty={t("rep.nothing")} items={r.by_type.map((x) => [x.type, x.label, x.count])} />
             </div>
-            <select
-              value={waLang}
-              onChange={(e) => setWaLang(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold"
-            >
-              <option value="en">English</option>
-              <option value="ta">Tamil (தமிழ்)</option>
-              <option value="hi">Hindi (हिन्दी)</option>
-            </select>
+            <div>
+              <h3 className="mb-1 text-sm font-semibold text-ink-soft">{t("rep.byCamera")}</h3>
+              <Rows empty={t("rep.nothing")} items={r.by_camera.map((c) => [c.camera_id, c.camera, c.count])} />
+              <h3 className="mb-1 mt-4 text-sm font-semibold text-ink-soft">{t("rep.uptime")}</h3>
+              <Rows empty={t("rep.nothing")} items={r.camera_uptime.map((c) => [c.camera_id, c.camera, c.online_pct == null ? t("rep.noData") : `${c.online_pct}%`])} />
+            </div>
+            <div>
+              <h3 className="mb-1 text-sm font-semibold text-ink-soft">{t("rep.alerts")}</h3>
+              <p className="text-sm">{t("rep.messages", { m: r.alerts.messages_sent, e: r.alerts.events_alerted })}</p>
+              <Rows empty="" items={Object.entries(r.alerts.by_channel).map(([ch, v]) => [ch, CHANNEL_NAME[ch] || ch,
+                [t("rep.sent", { s: v.sent }), v.failed ? t("rep.failed", { f: v.failed }) : "", v.latency_s.median != null ? t("rep.median", { s: v.latency_s.median }) : ""].filter(Boolean).join(" · ")])} />
+              <p className="mt-3 text-sm">{t("rep.ratings", { u: r.feedback.useful, f: r.feedback.false_alarm, n: r.feedback.unrated })}</p>
+            </div>
           </div>
-          <pre className="whitespace-pre-wrap rounded-2xl bg-emerald-50/70 p-4 font-sans text-xs font-semibold text-slate-800">
-            {waData.message}
-          </pre>
-        </div>
-      )}
-
-      {/* Phase 8: Peak Multi-Level Summarization */}
-      {sumData && (
-        <div className="glass-panel card-3d rounded-2xl border border-indigo-200 p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-                Phase 8 · Executive Multi-Period Summary
-              </span>
-              <h3 className="text-base font-extrabold text-slate-900">Shift / Daily / Weekly Rollup</h3>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {["shift", "daily", "weekly"].map((p) => (
-                <button
-                  key={p}
-                  onClick={() => setPeriod(p)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold capitalize ${
-                    period === p ? "bg-indigo-600 text-white" : "border border-slate-200 bg-white text-slate-600"
-                  }`}
-                >
-                  {p}
-                </button>
+          <div>
+            <h3 className="text-sm font-semibold text-ink-soft" id="hour-h">{t("rep.byHour")}</h3>
+            <div className="mt-2 flex h-24 items-end gap-0.5" aria-hidden="true">
+              {r.detections_by_local_hour.map((n, h) => (
+                <div key={h} title={`${String(h).padStart(2, "0")}:00 · ${n}`} className="flex-1 rounded-t-sm bg-brand/70"
+                  style={{ height: `${(n / maxHour) * 100}%`, minHeight: n ? 2 : 0 }} />
               ))}
-              <button
-                onClick={() => api.downloadBlob(`/reports/summary?period=${period}&format=csv`, `camtrack_${period}.csv`)}
-                className="btn-3d rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700"
-              >
-                Export CSV
-              </button>
             </div>
+            <div className="flex justify-between text-xs text-ink-muted" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+            <ul className="sr-only" aria-labelledby="hour-h">
+              {busyHours.length === 0 ? <li>{t("rep.nothing")}</li>
+                : busyHours.map(([h, n]) => <li key={h}>{String(h).padStart(2, "0")}:00 – {n}</li>)}
+            </ul>
           </div>
-          <p className="rounded-2xl bg-slate-50 p-4 text-sm font-semibold text-slate-800">{sumData.narrative}</p>
         </div>
       )}
+    </section>
+  );
+}
+
+export default function OwnerReportPage() {
+  const { t } = useLang();
+  return (
+    <div>
+      <PageHeader title={t("rep.title")} subtitle={t("rep.subtitle")} />
+      <PeriodReportPanel />
     </div>
   );
 }

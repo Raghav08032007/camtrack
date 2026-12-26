@@ -71,7 +71,7 @@ VERTICAL_PACKS: dict[str, dict[str, Any]] = {
             {"name": "Main Gate", "type": "line"},
             {"name": "Lab / Records Room", "type": "intrusion"},
         ],
-        "sop_checks": ["Gate Schedule", "After-Hours Perimeter Clear", "Minors Face-Blur Active"],
+        "sop_checks": ["Gate Schedule", "After-Hours Perimeter Clear", "Live-View Face Blur On"],
         "kpis": ["After-hours entries", "Incident resolution time", "Gate congestion"],
         "recommended_modules": ["opencv_health", "face_blur", "supervision", "telegram_alerts"],
     },

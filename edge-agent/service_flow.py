@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 import uuid
 
 
@@ -32,7 +33,8 @@ class ServiceFlowAnalyzer:
     def analyze(self, frame, detections, tracks, zones, ctx):
         from zones import point_in_polygon, is_within_schedule
         now = float(ctx["now"])
-        by_type = {kind: [z for z in zones if z.get("type") == kind and is_within_schedule(z.get("schedule_json") or {})]
+        local_now = datetime.fromtimestamp(now)
+        by_type = {kind: [z for z in zones if z.get("type") == kind and is_within_schedule(z.get("schedule_json") or {}, now=local_now)]
                    for kind in ("queue", "service", "exit", "counter")}
         # Require one unambiguous layout per camera (multiple staff polygons allowed).
         if any(len(by_type[k]) != 1 for k in ("queue", "service", "exit")):

@@ -13,14 +13,14 @@ def analyze_rider_handover(
     sla_seconds: float = 180.0,
 ) -> dict[str, Any]:
     """Compute delivery rider wait-time KPIs and SLA breaches."""
-    if not rider_wait_seconds:
+    if not rider_wait_seconds:  # no data is null, never "100% compliant"
         return {
             "rider_count": 0,
-            "avg_wait_seconds": 0.0,
-            "max_wait_seconds": 0.0,
+            "avg_wait_seconds": None,
+            "max_wait_seconds": None,
             "sla_breaches": 0,
-            "sla_compliance_pct": 100.0,
-            "status": "ok",
+            "sla_compliance_pct": None,
+            "status": "no_data",
         }
 
     avg_wait = sum(rider_wait_seconds) / len(rider_wait_seconds)
@@ -39,12 +39,10 @@ def analyze_rider_handover(
 
 
 def check_kitchen_hygiene(frame_bgr: np.ndarray) -> dict[str, Any]:
-    """
-    Evaluate kitchen hygiene indicators from a frame:
-    - Brightness/lighting adequacy
-    - Cleanliness / clutter edge-density proxy
-    - Blue/white glove & cap colour-band presence proxy
-    """
+    """Picture measurements from one kitchen frame: brightness, share of blue pixels and edge density.
+
+    These are not validated hygiene checks (any blue object raises the blue share, any busy texture
+    raises edge density), so no hygiene score or pass/fail verdict is returned."""
     hsv = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2HSV)
     brightness = float(hsv[:, :, 2].mean())
 
@@ -56,22 +54,11 @@ def check_kitchen_hygiene(frame_bgr: np.ndarray) -> dict[str, Any]:
     edges = cv2.Canny(gray, 80, 180)
     clutter_ratio = float(np.count_nonzero(edges)) / (frame_bgr.shape[0] * frame_bgr.shape[1])
 
-    lighting_ok = brightness >= 65.0
-    hygiene_gear_visible = blue_ratio >= 0.015
-    counter_clean = clutter_ratio < 0.22
-
-    score = 40
-    if lighting_ok:
-        score += 20
-    if hygiene_gear_visible:
-        score += 20
-    if counter_clean:
-        score += 20
-
     return {
-        "hygiene_score": score,
-        "lighting_ok": lighting_ok,
-        "hygiene_gear_visible": hygiene_gear_visible,
-        "counter_clean": counter_clean,
-        "verdict": "pass" if score >= 80 else "review_needed",
+        "brightness": round(float(brightness), 1),
+        "lighting_ok": bool(brightness >= 65.0),
+        "blue_pixels_pct": round(blue_ratio * 100.0, 2),
+        "edge_density_pct": round(clutter_ratio * 100.0, 2),
+        "validated": False,
+        "note": "Picture measurements only, not a hygiene verdict.",
     }

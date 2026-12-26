@@ -1,10 +1,13 @@
 import React, { useState } from "react";
+import { PageHeader } from "../components/ui.jsx";
+import { useLang } from "../i18n/index.jsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api, getToken } from "../api.js";
-import HlsPlayer from "../components/HlsPlayer.jsx";
+import { api } from "../api.js";
+import LiveView from "../components/LiveView.jsx";
 
 export default function SitesCamerasPage() {
+  const { t } = useLang();
   const qc = useQueryClient();
   const [siteName, setSiteName] = useState("");
   const [siteAddress, setSiteAddress] = useState("");
@@ -26,6 +29,17 @@ export default function SitesCamerasPage() {
   const deleteCamMut = useMutation({
     mutationFn: api.deleteCamera,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["cameras"] }),
+  });
+
+  const recordMut = useMutation({
+    mutationFn: ({ id, enabled }) => api.setCameraRecording(id, enabled),
+    onSuccess: (cam) => {
+      setActionMsg(cam.recording_enabled
+        ? `${cam.name}: recording on the shop PC. Footage stays in the shop; old footage is deleted after the retention you set.`
+        : `${cam.name}: recording off.`);
+      qc.invalidateQueries({ queryKey: ["cameras"] });
+    },
+    onError: (err) => setActionMsg(`Recording: ${err.message}`),
   });
 
   const testCamMut = useMutation({
@@ -63,23 +77,13 @@ export default function SitesCamerasPage() {
   const cameras = camsData?.cameras || [];
 
   return (
-    <div className="space-y-8 animate-slide-up">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-extrabold text-slate-900">Sites &amp; Cameras</h2>
-          <p className="text-sm text-slate-500">Manage branches, RTSP cameras, and zone rules.</p>
-        </div>
-        <Link
-          to="/cameras/new"
-          className="btn-3d rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-2.5 text-sm font-bold text-white shadow-md"
-        >
-          + Add Camera Wizard
-        </Link>
-      </div>
+    <div className="space-y-8">
+      <PageHeader title={t("nav.sites")} subtitle={t("sites.subtitle")}
+        actions={<Link to="/cameras/new" className="btn btn-primary">+ {t("today.addCamera")}</Link>} />
 
       {/* Sites */}
-      <div className="glass-panel rounded-2xl border border-slate-200 p-5 space-y-4">
-        <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">Sites ({sites.length})</h3>
+      <div className="rounded-card border border-slate-200 p-5 space-y-4">
+        <h3 className="text-sm font-bold text-slate-600">Sites ({sites.length})</h3>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -92,18 +96,18 @@ export default function SitesCamerasPage() {
             value={siteName}
             onChange={(e) => setSiteName(e.target.value)}
             placeholder="New site name (e.g. Koramangala Branch)"
-            className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+            className="flex-1 rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
           />
           <input
             type="text"
             value={siteAddress}
             onChange={(e) => setSiteAddress(e.target.value)}
             placeholder="City / Address"
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+            className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
           />
           <button
             type="submit"
-            className="btn-3d rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
+            className="rounded-control bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
           >
             + Add Site
           </button>
@@ -113,7 +117,7 @@ export default function SitesCamerasPage() {
           {sites.map((s) => (
             <span
               key={s.id}
-              className="rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-1.5 text-xs font-bold text-indigo-800"
+              className="rounded-control border border-indigo-100 bg-indigo-50/70 px-3 py-1.5 text-xs font-bold text-indigo-800"
             >
               {s.name} {s.address ? `· ${s.address}` : ""}
             </span>
@@ -123,9 +127,9 @@ export default function SitesCamerasPage() {
 
       {/* Cameras */}
       {liveStream && (
-        <div className="glass-panel rounded-2xl border border-indigo-200 p-4 space-y-2">
+        <div className="rounded-card border border-indigo-200 p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-extrabold text-slate-900">Live Preview — {liveStream.camera_name}</h3>
+            <h3 className="text-sm font-bold text-slate-900">Live view — {liveStream.camera_name}</h3>
             <div className="flex items-center gap-2">
               <button
                 onClick={async () => {
@@ -137,7 +141,7 @@ export default function SitesCamerasPage() {
                     setActionMsg(`Gemini Vision: ${err.message}`);
                   }
                 }}
-                className="btn-3d rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-3 py-1 text-xs font-extrabold text-white shadow"
+                className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-bold text-white shadow"
               >
                 Analyze with Gemini AI
               </button>
@@ -149,28 +153,23 @@ export default function SitesCamerasPage() {
               </button>
             </div>
           </div>
-          <HlsPlayer
-            hlsUrl={liveStream.hls_url}
-            mjpegUrl={liveStream.mjpeg_url}
-            snapshotUrl={liveStream.snapshot_url}
-            token={getToken()}
-            cameraName={liveStream.camera_name}
-          />
+          <LiveView key={liveStream.camera_id} cameraId={liveStream.camera_id} cameraName={liveStream.camera_name} />
         </div>
       )}
       {actionMsg && (
-        <div className="rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-bold text-indigo-800">
+        <div className="rounded-card border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-bold text-indigo-800">
           {actionMsg}
         </div>
       )}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {cameras.map((cam) => (
-          <div key={cam.id} className="glass-panel card-3d flex flex-col justify-between rounded-2xl border border-slate-200 p-5">
+          <div key={cam.id} data-testid={`camera-card-${cam.id}`}
+            className="flex flex-col justify-between rounded-card border border-slate-200 p-5">
             <div>
               <div className="flex items-start justify-between gap-2">
-                <h3 className="text-base font-extrabold text-slate-900">{cam.name}</h3>
+                <h3 className="text-base font-bold text-slate-900">{cam.name}</h3>
                 <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                  className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${
                     cam.status === "online"
                       ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                       : "border-rose-200 bg-rose-50 text-rose-700"
@@ -182,7 +181,7 @@ export default function SitesCamerasPage() {
               <p className="mt-2 truncate rounded-lg bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-600">
                 {cam.rtsp_url}
               </p>
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="mt-2 text-xs text-slate-600">
                 {cam.resolution || "No resolution"} {cam.fps ? `· ${cam.fps} fps` : ""}
               </p>
             </div>
@@ -190,31 +189,31 @@ export default function SitesCamerasPage() {
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
               <Link
                 to={`/cameras/${cam.id}/zones`}
-                className="btn-3d flex-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-center text-xs font-bold text-white"
+                className="flex-1 rounded-control bg-indigo-600 px-3 py-1.5 text-center text-xs font-bold text-white"
               >
                 Zone Editor
               </Link>
               <button
                 onClick={() => testCamMut.mutate(cam.id)}
-                className="btn-3d rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700"
+                className="rounded-control border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700"
               >
                 Test
               </button>
               <button
                 onClick={() => queueMut.mutate(cam.id)}
-                className="btn-3d rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-700"
+                className="rounded-control border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-700"
               >
                 Queue
               </button>
               <button
                 onClick={() => safetyMut.mutate(cam.id)}
-                className="btn-3d rounded-xl border border-fuchsia-200 bg-fuchsia-50 px-2.5 py-1.5 text-xs font-bold text-fuchsia-700"
+                className="rounded-control border border-fuchsia-200 bg-fuchsia-50 px-2.5 py-1.5 text-xs font-bold text-fuchsia-700"
               >
                 PPE
               </button>
               <button
                 onClick={() => coachMut.mutate(cam.id)}
-                className="btn-3d rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-700"
+                className="rounded-control border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-700"
               >
                 Coach
               </button>
@@ -227,15 +226,25 @@ export default function SitesCamerasPage() {
                     setActionMsg(`Live Preview: ${err.message}`);
                   }
                 }}
-                className="btn-3d rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700"
+                className="rounded-control border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700"
               >
                 Live
+              </button>
+              <button
+                onClick={() => recordMut.mutate({ id: cam.id, enabled: !cam.recording_enabled })}
+                aria-pressed={Boolean(cam.recording_enabled)}
+                title="Record this camera on the shop's CamTrack PC (footage stays in the shop)"
+                className={`rounded-control border px-2.5 py-1.5 text-xs font-bold ${
+                  cam.recording_enabled ? "border-rose-300 bg-rose-600 text-white" : "border-slate-200 bg-white text-slate-700"
+                }`}
+              >
+                {cam.recording_enabled ? "● Recording" : "Record"}
               </button>
               <button
                 onClick={() => {
                   if (window.confirm(`Delete ${cam.name}?`)) deleteCamMut.mutate(cam.id);
                 }}
-                className="btn-3d rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-600"
+                className="rounded-control border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700"
               >
                 Delete
               </button>

@@ -109,7 +109,10 @@ def test_web_push_subscribe_unsubscribe_and_telegram_test_guard(client):
     reg = _register(client, "phase5-push@example.com")
     h = {"Authorization": f"Bearer {reg['access_token']}"}
 
-    # Invalid endpoint rejected
+    # Invalid endpoint, and keys no browser would send, rejected
+    fake = client.post("/api/settings/alerts/web-push", headers=h,
+                       json={"endpoint": "https://push.camtrack.local/sub/x", "keys": {"p256dh": "k1", "auth": "a1"}})
+    assert fake.status_code == 400
     bad = client.post("/api/settings/alerts/web-push", headers=h, json={"endpoint": "http://insecure.local"})
     assert bad.status_code == 400
 
@@ -117,7 +120,9 @@ def test_web_push_subscribe_unsubscribe_and_telegram_test_guard(client):
     sub = client.post(
         "/api/settings/alerts/web-push",
         headers=h,
-        json={"endpoint": "https://push.camtrack.local/sub/abc", "keys": {"p256dh": "k1", "auth": "a1"}},
+        json={"endpoint": "https://push.camtrack.local/sub/abc", "keys": {  # keys shaped like a browser's (RFC 8291 example)
+            "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+            "auth": "BTBZMqHH6r4Tts7J_aSIgg"}},
     )
     assert sub.status_code == 201
     assert client.get("/api/integrations/status", headers=h).get_json()["web_push"]["enabled"] is True

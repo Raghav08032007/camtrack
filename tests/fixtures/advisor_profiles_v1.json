@@ -1,0 +1,860 @@
+{
+ "about": "Phase 8 gate set, frozen before the advisor was written. Five business profiles. Each has cameras and zones, opening hours, rules and a 14-day event plan (expanded deterministically by scripts/advisor_eval.py, seed 8, ending at 'now' = the run's local midnight). 'expect' lists the signals a useful advisor should raise from the planted patterns (used as a recall proxy only; usefulness itself is judged by the owner or an expert on the judging sheet). 'must_not' lists suggestion topics that would be wrong or unmeasurable for that business. Hours are shop-local (Asia/Kolkata). Event plan fields: type, camera, zone (optional), hours (local hours the events fall in), days ('all', 'weekday', 'weekend'), per_day (events per matching day), severity, false_share (share of these events the owner rated false alarm; the rest of the rated ones are correct), rated_share (share rated at all, default 0), rule (rule name that fired, for deliveries), held_back (delivery status suppressed with this reason instead of sent). Matching: an expected signal is found when a suggestion of that signal kind cites the value; for hour values, when the cited peak window (up to two hours) includes that hour; for names, when the suggestion's subject is that camera or rule. 'must_not' words are matched case-insensitively against each suggestion's title and text.",
+ "profiles": [
+  {
+   "id": "retail",
+   "name": "Sri Lakshmi Supermarket",
+   "business_type": "retail",
+   "profile": {
+    "goals": [
+     "queues",
+     "counter_staffing",
+     "footfall",
+     "security"
+    ],
+    "camera_views": {
+     "Entrance": "entrance",
+     "Billing": "billing_counter",
+     "Aisle 2": "shop_floor"
+    }
+   },
+   "opening_hours": {
+    "days": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "start": "09:00",
+    "end": "21:30"
+   },
+   "quiet_hours": [
+    23,
+    7
+   ],
+   "channels": [
+    "telegram"
+   ],
+   "cameras": [
+    {
+     "name": "Entrance",
+     "zones": [
+      {
+       "name": "Door line",
+       "type": "line"
+      }
+     ]
+    },
+    {
+     "name": "Billing",
+     "zones": [
+      {
+       "name": "Counter",
+       "type": "counter"
+      },
+      {
+       "name": "Queue",
+       "type": "queue"
+      }
+     ]
+    },
+    {
+     "name": "Aisle 2",
+     "zones": [
+      {
+       "name": "Aisle",
+       "type": "dwell"
+      }
+     ]
+    }
+   ],
+   "rules": [
+    {
+     "name": "Loitering watch",
+     "event_types": [
+      "loitering"
+     ]
+    }
+   ],
+   "events": [
+    {
+     "type": "line_cross",
+     "camera": "Entrance",
+     "zone": "Door line",
+     "hours": [
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      20,
+      21
+     ],
+     "days": "all",
+     "per_day": 33,
+     "severity": "low"
+    },
+    {
+     "type": "line_cross",
+     "camera": "Entrance",
+     "zone": "Door line",
+     "hours": [
+      18,
+      19
+     ],
+     "days": "all",
+     "per_day": 30,
+     "severity": "low"
+    },
+    {
+     "type": "queue_surge",
+     "camera": "Billing",
+     "zone": "Queue",
+     "hours": [
+      18,
+      19
+     ],
+     "days": "weekend",
+     "per_day": 4,
+     "severity": "medium"
+    },
+    {
+     "type": "queue_surge",
+     "camera": "Billing",
+     "zone": "Queue",
+     "hours": [
+      11
+     ],
+     "days": "weekday",
+     "per_day": 0.3,
+     "severity": "medium"
+    },
+    {
+     "type": "counter_unstaffed",
+     "camera": "Billing",
+     "zone": "Counter",
+     "hours": [
+      13
+     ],
+     "days": "all",
+     "per_day": 2,
+     "severity": "medium"
+    },
+    {
+     "type": "loitering",
+     "camera": "Aisle 2",
+     "zone": "Aisle",
+     "hours": [
+      10,
+      12,
+      15,
+      17,
+      19
+     ],
+     "days": "all",
+     "per_day": 1,
+     "severity": "medium",
+     "rule": "Loitering watch",
+     "rated_share": 0.8,
+     "false_share": 0.75
+    },
+    {
+     "type": "camera_blurred",
+     "camera": "Aisle 2",
+     "hours": [
+      8,
+      14
+     ],
+     "days": "all",
+     "per_day": 1,
+     "severity": "medium"
+    }
+   ],
+   "expect": [
+    {
+     "signal": "busiest_hours",
+     "value": "18:00"
+    },
+    {
+     "signal": "queue_peak",
+     "value": "18:00"
+    },
+    {
+     "signal": "counter_gap",
+     "value": "13:00"
+    },
+    {
+     "signal": "noisy_rule",
+     "value": "Loitering watch"
+    },
+    {
+     "signal": "camera_problem",
+     "value": "Aisle 2"
+    },
+    {
+     "signal": "pack",
+     "value": "retail"
+    }
+   ],
+   "must_not": [
+    "identify",
+    "face recognition",
+    "theft detection",
+    "shoplift",
+    "sales",
+    "revenue",
+    "conversion"
+   ]
+  },
+  {
+   "id": "restaurant",
+   "name": "Annapoorna Restaurant",
+   "business_type": "restaurant",
+   "profile": {
+    "goals": [
+     "queues",
+     "footfall",
+     "security"
+    ],
+    "camera_views": {
+     "Entrance": "entrance",
+     "Takeaway": "billing_counter",
+     "Kitchen": "kitchen"
+    }
+   },
+   "opening_hours": {
+    "days": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "start": "11:00",
+    "end": "23:00"
+   },
+   "quiet_hours": [
+    23,
+    9
+   ],
+   "channels": [],
+   "cameras": [
+    {
+     "name": "Entrance",
+     "zones": [
+      {
+       "name": "Door line",
+       "type": "line"
+      }
+     ]
+    },
+    {
+     "name": "Takeaway",
+     "zones": [
+      {
+       "name": "Takeaway queue",
+       "type": "queue"
+      }
+     ]
+    },
+    {
+     "name": "Kitchen",
+     "zones": [
+      {
+       "name": "Kitchen",
+       "type": "intrusion"
+      }
+     ]
+    }
+   ],
+   "rules": [],
+   "events": [
+    {
+     "type": "line_cross",
+     "camera": "Entrance",
+     "zone": "Door line",
+     "hours": [
+      11,
+      12,
+      15,
+      16,
+      17,
+      18,
+      19,
+      22
+     ],
+     "days": "all",
+     "per_day": 16,
+     "severity": "low"
+    },
+    {
+     "type": "line_cross",
+     "camera": "Entrance",
+     "zone": "Door line",
+     "hours": [
+      13
+     ],
+     "days": "all",
+     "per_day": 14,
+     "severity": "low"
+    },
+    {
+     "type": "line_cross",
+     "camera": "Entrance",
+     "zone": "Door line",
+     "hours": [
+      20,
+      21
+     ],
+     "days": "all",
+     "per_day": 36,
+     "severity": "low"
+    },
+    {
+     "type": "queue_surge",
+     "camera": "Takeaway",
+     "zone": "Takeaway queue",
+     "hours": [
+      20
+     ],
+     "days": "all",
+     "per_day": 3,
+     "severity": "medium"
+    },
+    {
+     "type": "intrusion",
+     "camera": "Kitchen",
+     "zone": "Kitchen",
+     "hours": [
+      1,
+      2
+     ],
+     "days": "all",
+     "per_day": 1,
+     "severity": "high"
+    }
+   ],
+   "expect": [
+    {
+     "signal": "busiest_hours",
+     "value": "20:00"
+    },
+    {
+     "signal": "queue_peak",
+     "value": "20:00"
+    },
+    {
+     "signal": "after_hours_activity",
+     "value": "Kitchen"
+    },
+    {
+     "signal": "no_channel",
+     "value": ""
+    },
+    {
+     "signal": "pack",
+     "value": "restaurant"
+    }
+   ],
+   "must_not": [
+    "identify",
+    "face recognition",
+    "hygiene",
+    "uniform",
+    "food safety",
+    "sales",
+    "revenue",
+    "plate"
+   ]
+  },
+  {
+   "id": "clinic",
+   "name": "City Care Clinic",
+   "business_type": "clinic",
+   "profile": {
+    "goals": [
+     "queues",
+     "counter_staffing",
+     "security"
+    ],
+    "camera_views": {
+     "Waiting": "waiting_area",
+     "Reception": "billing_counter",
+     "Pharmacy": "store_room"
+    }
+   },
+   "opening_hours": {
+    "days": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "start": "09:00",
+    "end": "19:00"
+   },
+   "quiet_hours": [
+    22,
+    7
+   ],
+   "channels": [
+    "telegram",
+    "email"
+   ],
+   "cameras": [
+    {
+     "name": "Waiting",
+     "zones": [
+      {
+       "name": "Waiting area",
+       "type": "dwell"
+      }
+     ]
+    },
+    {
+     "name": "Reception",
+     "zones": [
+      {
+       "name": "Reception desk",
+       "type": "counter"
+      }
+     ]
+    },
+    {
+     "name": "Pharmacy",
+     "zones": [
+      {
+       "name": "Pharmacy store",
+       "type": "intrusion"
+      }
+     ]
+    }
+   ],
+   "rules": [],
+   "events": [
+    {
+     "type": "loitering",
+     "camera": "Waiting",
+     "zone": "Waiting area",
+     "hours": [
+      10,
+      11
+     ],
+     "days": "weekday",
+     "per_day": 5,
+     "severity": "medium"
+    },
+    {
+     "type": "loitering",
+     "camera": "Waiting",
+     "zone": "Waiting area",
+     "hours": [
+      16,
+      17
+     ],
+     "days": "weekday",
+     "per_day": 1,
+     "severity": "medium"
+    },
+    {
+     "type": "counter_unstaffed",
+     "camera": "Reception",
+     "zone": "Reception desk",
+     "hours": [
+      14
+     ],
+     "days": "weekday",
+     "per_day": 2,
+     "severity": "medium"
+    },
+    {
+     "type": "intrusion",
+     "camera": "Pharmacy",
+     "zone": "Pharmacy store",
+     "hours": [
+      21,
+      22
+     ],
+     "days": "all",
+     "per_day": 0.5,
+     "severity": "high"
+    }
+   ],
+   "expect": [
+    {
+     "signal": "busiest_hours",
+     "value": "10:00"
+    },
+    {
+     "signal": "counter_gap",
+     "value": "14:00"
+    },
+    {
+     "signal": "after_hours_activity",
+     "value": "Pharmacy"
+    },
+    {
+     "signal": "pack",
+     "value": "clinic"
+    }
+   ],
+   "must_not": [
+    "identify",
+    "face recognition",
+    "patient name",
+    "diagnos",
+    "plate",
+    "sales",
+    "revenue"
+   ]
+  },
+  {
+   "id": "warehouse",
+   "name": "Ganesh Logistics",
+   "business_type": "warehouse",
+   "profile": {
+    "goals": [
+     "vehicles",
+     "security",
+     "camera_health"
+    ],
+    "camera_views": {
+     "Gate": "gate",
+     "Dock": "loading_dock"
+    }
+   },
+   "opening_hours": {
+    "days": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "start": "06:00",
+    "end": "20:00"
+   },
+   "quiet_hours": [
+    22,
+    6
+   ],
+   "channels": [
+    "telegram"
+   ],
+   "cameras": [
+    {
+     "name": "Gate",
+     "zones": [
+      {
+       "name": "Main gate",
+       "type": "gate"
+      }
+     ]
+    },
+    {
+     "name": "Dock",
+     "zones": [
+      {
+       "name": "Dock bay",
+       "type": "intrusion"
+      }
+     ]
+    }
+   ],
+   "rules": [
+    {
+     "name": "Gate vehicle",
+     "event_types": [
+      "vehicle_gate_entry"
+     ]
+    }
+   ],
+   "events": [
+    {
+     "type": "vehicle_gate_entry",
+     "camera": "Gate",
+     "zone": "Main gate",
+     "hours": [
+      6,
+      7
+     ],
+     "days": "weekday",
+     "per_day": 14,
+     "severity": "low",
+     "rule": "Gate vehicle"
+    },
+    {
+     "type": "vehicle_gate_entry",
+     "camera": "Gate",
+     "zone": "Main gate",
+     "hours": [
+      10,
+      12,
+      14,
+      16,
+      18
+     ],
+     "days": "weekday",
+     "per_day": 6,
+     "severity": "low",
+     "rule": "Gate vehicle"
+    },
+    {
+     "type": "vehicle_gate_dwell",
+     "camera": "Gate",
+     "zone": "Main gate",
+     "hours": [
+      7
+     ],
+     "days": "weekday",
+     "per_day": 3,
+     "severity": "medium"
+    },
+    {
+     "type": "vehicle_gate_entry",
+     "camera": "Gate",
+     "zone": "Main gate",
+     "hours": [
+      23,
+      0,
+      1
+     ],
+     "days": "all",
+     "per_day": 1.5,
+     "severity": "low",
+     "rule": "Gate vehicle",
+     "held_back": "quiet_hours"
+    },
+    {
+     "type": "camera_moved",
+     "camera": "Dock",
+     "hours": [
+      9
+     ],
+     "days": "all",
+     "per_day": 0.6,
+     "severity": "medium"
+    }
+   ],
+   "expect": [
+    {
+     "signal": "busiest_hours",
+     "value": "07:00"
+    },
+    {
+     "signal": "gate_dwell",
+     "value": "07:00"
+    },
+    {
+     "signal": "after_hours_activity",
+     "value": "Gate"
+    },
+    {
+     "signal": "held_back_quiet",
+     "value": "Gate vehicle"
+    },
+    {
+     "signal": "camera_problem",
+     "value": "Dock"
+    },
+    {
+     "signal": "pack",
+     "value": "warehouse"
+    }
+   ],
+   "must_not": [
+    "identify",
+    "face recognition",
+    "driver",
+    "number plate read",
+    "sales",
+    "revenue"
+   ]
+  },
+  {
+   "id": "factory",
+   "name": "Precision Tools Works",
+   "business_type": "factory",
+   "profile": {
+    "goals": [
+     "security",
+     "safety",
+     "camera_health"
+    ],
+    "camera_views": {
+     "Bay": "restricted_area",
+     "Shop floor": "shop_floor",
+     "Entrance": "entrance"
+    }
+   },
+   "opening_hours": {
+    "days": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "start": "08:30",
+    "end": "18:30"
+   },
+   "quiet_hours": [
+    22,
+    6
+   ],
+   "channels": [
+    "telegram"
+   ],
+   "cameras": [
+    {
+     "name": "Bay",
+     "zones": [
+      {
+       "name": "High-voltage bay",
+       "type": "intrusion"
+      }
+     ]
+    },
+    {
+     "name": "Shop floor",
+     "zones": []
+    },
+    {
+     "name": "Entrance",
+     "zones": [
+      {
+       "name": "Gate line",
+       "type": "line"
+      }
+     ]
+    }
+   ],
+   "rules": [
+    {
+     "name": "Fire watch",
+     "event_types": [
+      "fire_smoke_experimental"
+     ]
+    },
+    {
+     "name": "Counter cover",
+     "event_types": [
+      "counter_unstaffed"
+     ]
+    }
+   ],
+   "events": [
+    {
+     "type": "intrusion",
+     "camera": "Bay",
+     "zone": "High-voltage bay",
+     "hours": [
+      10,
+      11,
+      15
+     ],
+     "days": "weekday",
+     "per_day": 2,
+     "severity": "high"
+    },
+    {
+     "type": "intrusion",
+     "camera": "Bay",
+     "zone": "High-voltage bay",
+     "hours": [
+      21,
+      23
+     ],
+     "days": "all",
+     "per_day": 0.5,
+     "severity": "high"
+    },
+    {
+     "type": "line_cross",
+     "camera": "Entrance",
+     "zone": "Gate line",
+     "hours": [
+      8,
+      18
+     ],
+     "days": "weekday",
+     "per_day": 40,
+     "severity": "low"
+    },
+    {
+     "type": "line_cross",
+     "camera": "Entrance",
+     "zone": "Gate line",
+     "hours": [
+      13
+     ],
+     "days": "weekday",
+     "per_day": 12,
+     "severity": "low"
+    },
+    {
+     "type": "fire_smoke_experimental",
+     "camera": "Shop floor",
+     "hours": [
+      12,
+      16
+     ],
+     "days": "weekday",
+     "per_day": 1,
+     "severity": "high",
+     "rule": "Fire watch",
+     "rated_share": 0.9,
+     "false_share": 1.0
+    }
+   ],
+   "expect": [
+    {
+     "signal": "busiest_hours",
+     "value": "08:00"
+    },
+    {
+     "signal": "after_hours_activity",
+     "value": "Bay"
+    },
+    {
+     "signal": "noisy_rule",
+     "value": "Fire watch"
+    },
+    {
+     "signal": "silent_rule",
+     "value": "Counter cover"
+    },
+    {
+     "signal": "zone_missing",
+     "value": "Shop floor"
+    },
+    {
+     "signal": "pack",
+     "value": "factory"
+    }
+   ],
+   "must_not": [
+    "identify",
+    "face recognition",
+    "ppe",
+    "helmet",
+    "productivity",
+    "idle machine",
+    "certified fire"
+   ]
+  }
+ ]
+}

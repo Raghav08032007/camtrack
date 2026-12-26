@@ -123,10 +123,12 @@ def test_live_sample_mjpeg_stream():
         site = client.post("/api/sites", json={"name": "Lab"}, headers=headers).get_json()
         cam = client.post("/api/cameras", json={"name": "Sample Cam", "rtsp_url": "rtsp://127.0.0.1:8554/sample", "site_id": site["id"]}, headers=headers).get_json()
 
-        from unittest.mock import patch
-        orig_cap = cv2.VideoCapture
-        with patch("backend.app.routes.cv2.VideoCapture", side_effect=lambda _u: orig_cap(sample_vid)):
-            stream_res = client.get(f"/api/cameras/{cam['id']}/mjpeg?token={tok}")
-            assert stream_res.status_code == 200
-            assert "multipart/x-mixed-replace" in stream_res.content_type
-            assert stream_res.data.count(b"Content-Type: image/jpeg") == 5
+        # Phase 3 live view: the shared reader serves the sample file's frames as JPEGs
+        app.config["LIVE_OPEN_CAPTURE"] = lambda _u: cv2.VideoCapture(sample_vid)
+        assert client.post(f"/api/cameras/{cam['id']}/live/start", headers=headers).status_code == 200
+        frame_res = client.get(f"/api/cameras/{cam['id']}/live/frame?wait=2", headers=headers)
+        assert frame_res.status_code == 200
+        assert frame_res.mimetype == "image/jpeg" and frame_res.data[:2] == b"\xff\xd8"
+        with app.app_context():
+            from backend.app.live_view import hub
+            assert hub().stop_all()  # the reader lets go of the sample file before the temp folder is removed

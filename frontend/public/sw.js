@@ -32,3 +32,38 @@ self.addEventListener("fetch", (event) => {
       .catch(() => caches.match(event.request).then((cached) => cached || caches.match("/")))
   );
 });
+
+// Phase 4: browser alerts. The server encrypts each message for this browser (RFC 8291); the browser decrypts it
+// before this handler runs, so event.data is the JSON the server built: title, body, url, event_id, severity.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (e) {
+    data = { title: "CamTrack", body: event.data ? event.data.text() : "" };
+  }
+  const urgent = data.severity === "high" || data.severity === "critical";
+  event.waitUntil(
+    self.registration.showNotification(data.title || "CamTrack alert", {
+      body: data.body || "",
+      tag: data.event_id ? `event-${data.event_id}` : undefined,
+      requireInteraction: urgent,
+      data: { url: data.url || (data.event_id ? `/events?event=${data.event_id}` : "/events") },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/events", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      const open = wins.find((w) => w.url.startsWith(self.location.origin));
+      if (open) {
+        open.navigate(target);
+        return open.focus();
+      }
+      return self.clients.openWindow(target);
+    })
+  );
+});

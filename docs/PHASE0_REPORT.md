@@ -15,7 +15,7 @@ The build plan's Phase 0 gate is: the full test suite passes in CI; a code searc
 | Truth gate: no fake-output patterns in production code | `pytest tests/test_phase0_truth.py` | **PASS** | 4 passed; a planted `np.random` line and a `* 250` rupee line were both caught before being removed |
 | Guard tests (cloud-AI opt-in, required inputs, no guessed camera, null for no data) | `pytest tests/test_phase0_guards.py` | **PASS** | 6 passed |
 | Registry: every feature has a status, nothing REAL/BETA, DISABLED answers 404 | `pytest tests/test_step0_feature_registry.py` | **PASS** | 5 passed |
-| Tenant isolation (IDOR) | existing cross-org assertions in 14 test files + new emergency-share test | **PASS** | user B gets 404 on user A's cameras, events, snapshots, shares |
+| Tenant isolation (IDOR) | existing cross-org tests + new emergency-share test | **PASS** | user B gets 404 on user A's cameras, events, snapshots, shares |
 | Migrations on MySQL 8 | `flask db upgrade && flask db downgrade base && flask db upgrade && flask db check` against `mysql:8.0` (8.0.46) in Docker | **PASS** | full cycle ran; "No new upgrade operations detected" (models match schema). First attempt **failed** on MySQL (FK-backed index drop) and was fixed; SQLite would not have caught it |
 | Lint (syntax, undefined names, unused imports) | `ruff check --select E9,F63,F7,F82,F401` | **PASS** | found 2 dead-code undefined names and 32 unused imports; all fixed |
 | Secrets scan of git history | `gitleaks git` with `.gitleaks.toml` | **PASS** | 0 leaks after allowlisting test-only fixture secrets |

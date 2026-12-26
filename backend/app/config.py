@@ -30,5 +30,36 @@ class Config:
         FERNET_KEY = Fernet.generate_key().decode("utf-8")
 
     STORAGE_DIR: str = os.getenv("STORAGE_DIR", "./storage")
+    # Largest request body accepted (an event with its snapshot and clip is a few MB). Bigger uploads get
+    # 413, and the edge agent then resends the event without its clip instead of retrying forever.
+    MAX_CONTENT_LENGTH: int = int(float(os.getenv("MAX_UPLOAD_MB", "64")) * 1024 * 1024)
     CAMERA_OFFLINE_SECONDS: int = int(os.getenv("CAMERA_OFFLINE_SECONDS", "90"))
     ENABLE_SCHEDULER: bool = os.getenv("ENABLE_SCHEDULER", "true").lower() == "true"
+
+    # Phase 4 alert channels. Links in alerts point at PUBLIC_APP_URL (empty = no link).
+    PUBLIC_APP_URL: str = os.getenv("PUBLIC_APP_URL", "")
+    # Telegram Bot API base (https://core.telegram.org/bots/api); configurable so tests can use a local fake.
+    TELEGRAM_API_BASE: str = os.getenv("TELEGRAM_API_BASE", "https://api.telegram.org")
+    # Email: the operator's own SMTP sender. Empty SMTP_HOST = email channel unavailable.
+    SMTP_HOST: str = os.getenv("SMTP_HOST", "")
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USERNAME: str = os.getenv("SMTP_USERNAME", "")
+    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
+    SMTP_FROM: str = os.getenv("SMTP_FROM", "")
+    SMTP_SECURITY: str = os.getenv("SMTP_SECURITY", "starttls")  # starttls | ssl | none
+    # Web push (RFC 8292 VAPID): base64url P-256 private key and a mailto: or https: contact.
+    VAPID_PRIVATE_KEY: str = os.getenv("VAPID_PRIVATE_KEY", "")
+    VAPID_SUBJECT: str = os.getenv("VAPID_SUBJECT", "")
+    ENABLE_ALERT_WORKER: bool = os.getenv("ENABLE_ALERT_WORKER", "true").lower() == "true"
+    # Phase 6 assistant. offline = built-in engine (no model, nothing leaves the server); local = an Ollama model;
+    # claude = Anthropic's API, only for organisations that opted in to cloud AI (credentials: ANTHROPIC_API_KEY or
+    # an `ant auth login` profile). Model ids are configuration; the default is from Anthropic's model docs.
+    ASSISTANT_PROVIDER: str = os.getenv("ASSISTANT_PROVIDER", "offline")  # offline|hybrid|local|claude
+    ASSISTANT_CLAUDE_MODEL: str = os.getenv("ASSISTANT_CLAUDE_MODEL", "claude-opus-5-6")
+    ASSISTANT_CLAUDE_EFFORT: str = os.getenv("ASSISTANT_CLAUDE_EFFORT", "medium")
+    ASSISTANT_CLAUDE_FALLBACKS: str = os.getenv("ASSISTANT_CLAUDE_FALLBACKS", "default")  # "" turns them off
+    ASSISTANT_LOCAL_URL: str = os.getenv("ASSISTANT_LOCAL_URL", "http://127.0.0.1:11434")
+    ASSISTANT_LOCAL_MODEL: str = os.getenv("ASSISTANT_LOCAL_MODEL", "")
+    ASSISTANT_LOCAL_THINK: bool = os.getenv("ASSISTANT_LOCAL_THINK", "0") == "1"  # qwen3 reasoning first: slower
+    ASSISTANT_LOCAL_TIMEOUT: float = float(os.getenv("ASSISTANT_LOCAL_TIMEOUT", "120"))
+    ASSISTANT_MAX_TOOL_STEPS: int = int(os.getenv("ASSISTANT_MAX_TOOL_STEPS", "6"))

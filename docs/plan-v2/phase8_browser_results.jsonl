@@ -1,0 +1,21 @@
+{"title":"alerts rated on the Events screen are what the live-run report counts","status":"passed","duration_ms":2543,"errors":[]}
+{"title":"a person corrects and confirms the model's labels, and only that is saved","status":"passed","duration_ms":1853,"errors":[]}
+{"title":"every screen opens for a new shop without errors or made-up numbers","status":"passed","duration_ms":25180,"errors":[]}
+{"title":"owner finds alerts by camera, type, severity and time, pages through them and plays clips","status":"passed","duration_ms":3663,"errors":[]}
+{"title":"rule-based alert reaches Telegram with photo, rule and clip, and the report matches the event log","status":"passed","duration_ms":4856,"errors":[]}
+{"title":"core screens have no serious or critical accessibility violations at phone and desktop size","status":"passed","duration_ms":46898,"errors":[]}
+{"title":"phone navigation: bottom bar, More sheet, Labs notice","status":"passed","duration_ms":2423,"errors":[]}
+{"title":"language switch changes navigation and page language, and survives a reload","status":"passed","duration_ms":2093,"errors":[]}
+{"title":"Today counts unrated serious alerts from the event log, and rating one lowers the count","status":"passed","duration_ms":1264,"errors":[]}
+{"title":"Today never says 'no cameras' when the camera list could not be loaded","status":"passed","duration_ms":2558,"errors":[]}
+{"title":"answers today's count from the shop's data, matching the report, and links to that report","status":"passed","duration_ms":1500,"errors":[]}
+{"title":"Explain this alert opens the assistant on that alert","status":"passed","duration_ms":1519,"errors":[]}
+{"title":"a Tamil question gets a Tamil answer with the same number","status":"passed","duration_ms":1506,"errors":[]}
+{"title":"drafts rules without saving them and refuses what CamTrack has no data for","status":"passed","duration_ms":1405,"errors":[]}
+{"title":"panel is keyboard-safe and has no serious accessibility violations at phone and desktop size","status":"passed","duration_ms":6098,"errors":[]}
+{"title":"drafts a rule from plain words, saves only on Save, shows it on Rules, and Undo removes it","status":"passed","duration_ms":1422,"errors":[]}
+{"title":"Undo on the draft card removes the saved rule","status":"passed","duration_ms":1423,"errors":[]}
+{"title":"asks which camera for a new place, then the owner draws the zone on the card and saves","status":"passed","duration_ms":1840,"errors":[]}
+{"title":"opening hours set in Settings are used by an opening-hours rule","status":"passed","duration_ms":2227,"errors":[]}
+{"title":"draft card has no serious accessibility violations at phone and desktop size","status":"passed","duration_ms":4319,"errors":[]}
+{"title":"owner sets restaurant goals, previews and confirms scoped rules, asks for advice","status":"passed","duration_ms":3688,"errors":[]}

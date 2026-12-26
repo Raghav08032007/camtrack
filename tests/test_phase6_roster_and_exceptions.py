@@ -38,7 +38,7 @@ def test_consent_gated_staff_roster_and_shift_presence_summary_no_efficiency_sco
     m_yes = client.post(
         "/api/staff/roster",
         headers=h1,
-        json={"name": "Priya", "badge_code": "BADGE-02", "consent_granted": True},
+        json={"name": "Priya", "badge_code": "BADGE-02", "consent_granted": True, "consent_method": "signed_form"},
     )
     assert m_yes.status_code == 201
     assert m_yes.get_json()["consent_recorded_at"] is not None
@@ -96,7 +96,8 @@ def test_pos_exception_human_review_and_false_flag_rate(client):
         "/api/pos/import",
         headers=h1,
         json={
-            "csv_text": "receipt_id,exception_type,amount_rupees\nB1,void,300\nB2,no_sale_drawer,500\n"
+            "csv_text": "receipt_id,occurred_at,exception_type,amount_rupees\n"
+                        "B1,2026-12-20 10:00,void,300\nB2,2026-12-20 10:05,no_sale_drawer,500\n"
         },
     )
     assert imp.status_code == 201

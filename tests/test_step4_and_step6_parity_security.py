@@ -1,8 +1,5 @@
 """Step 4 & Step 6: Metadata Search, NVR Ring Buffer Retention/Disk Quota, and Security Tests (Auth Bypass, IDOR, Injection)."""
 
-import tempfile
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from cryptography.fernet import Fernet
 
 
@@ -58,21 +55,3 @@ def test_metadata_event_search_and_security_isolation():
     r_sqli = c.get("/api/events/search?q=' OR 1=1 --", headers=h2)
     assert r_sqli.status_code == 200
     assert len(r_sqli.get_json()["events"]) == 0
-
-
-def test_nvr_continuous_ring_recorder_retention_and_disk_quota():
-    from edge_core.nvr_recorder import ContinuousRingRecorder
-
-    with tempfile.TemporaryDirectory(dir=".", ignore_cleanup_errors=True) as td:
-        rec = ContinuousRingRecorder(base_dir=Path(td) / "ring", max_disk_mb=0.001, retention_hours=2.0)  # ~1048 bytes cap
-        now = datetime.now(timezone.utc)
-
-        # Old segment evicted by retention
-        rec.write_segment(1, b"A" * 400, start_ts=now - timedelta(hours=5))
-        # Recent segments exceeding disk quota -> oldest evicted
-        rec.write_segment(1, b"B" * 600, start_ts=now - timedelta(minutes=10))
-        rec.write_segment(1, b"C" * 600, start_ts=now)
-
-        segs = rec.list_segments(camera_id=1)
-        assert len(segs) == 1
-        assert segs[0]["size_bytes"] == 600

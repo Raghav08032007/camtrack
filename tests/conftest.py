@@ -26,6 +26,9 @@ def app():
         with test_app.app_context():
             db.create_all()
             yield test_app
+            hub = test_app.extensions.get("live_hub")
+            if hub is not None:  # end live-view readers so no test leaves a camera open
+                hub.stop_all(timeout=5)
             db.session.remove()
             db.drop_all()
 

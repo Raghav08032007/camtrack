@@ -10,12 +10,13 @@ VERTICAL_SCHEMAS = {
         "classes": [
             {"id": 0, "name": "cashier_active",        "severity": "info",    "alert": False},
             {"id": 1, "name": "cashier_idle",           "severity": "warning", "alert": True},
-            {"id": 2, "name": "concealment_attempt",    "severity": "critical","alert": True},
+            # NOT_FEASIBLE (features.yaml): kept only so class ids stay stable; never alerts.
+            {"id": 2, "name": "concealment_attempt",    "severity": "critical","alert": False, "not_feasible": True},
             {"id": 3, "name": "queue_walkaway",         "severity": "warning", "alert": True},
             {"id": 4, "name": "shelf_empty",            "severity": "warning", "alert": True},
             {"id": 5, "name": "customer_reach",         "severity": "info",    "alert": False},
-            {"id": 6, "name": "shoplifting_suspected",  "severity": "critical","alert": True},
-            {"id": 7, "name": "returns_fraud",          "severity": "critical","alert": True},
+            {"id": 6, "name": "shoplifting_suspected",  "severity": "critical","alert": False, "not_feasible": True},
+            {"id": 7, "name": "returns_fraud",          "severity": "critical","alert": False, "not_feasible": True},
             {"id": 8, "name": "cash_handling",          "severity": "warning", "alert": True},
             {"id": 9, "name": "visitor_counting",       "severity": "info",    "alert": False},
         ],

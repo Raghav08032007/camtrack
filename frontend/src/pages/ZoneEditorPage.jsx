@@ -117,23 +117,23 @@ export default function ZoneEditorPage() {
   }
 
   return (
-    <div className="space-y-6 animate-slide-up">
+    <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-extrabold text-slate-900">
+        <h2 className="text-2xl font-bold text-slate-900">
           Zone Editor · {camData?.name || `Camera #${id}`}
         </h2>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-slate-600">
           Click on the snapshot to draw an intrusion polygon, counting zone, or crossing line.
         </p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 glass-panel card-3d rounded-3xl border border-slate-200 p-4 space-y-3">
-          <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-slate-900">
+        <div className="lg:col-span-2 rounded-card border border-slate-200 p-4 space-y-3">
+          <div className="relative aspect-video w-full overflow-hidden rounded-card bg-slate-900">
             {snapUrl ? (
               <img src={snapUrl} alt="Snapshot" className="h-full w-full object-contain" />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-xs font-semibold text-slate-400">
+              <div className="flex h-full w-full items-center justify-center text-xs font-semibold text-slate-600">
                 Snapshot unavailable — click here to draw points or click &ldquo;Full Frame&rdquo; below
               </div>
             )}
@@ -152,12 +152,12 @@ export default function ZoneEditorPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Zone name (e.g. Cash Counter)"
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+              className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
             />
             <select
               value={zoneType}
               onChange={(e) => setZoneType(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+              className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
             >
               <option value="intrusion">Intrusion (Polygon)</option>
               <option value="line">Line Crossing (2 Points)</option>
@@ -188,7 +188,7 @@ export default function ZoneEditorPage() {
                     ]);
                   }
                 }}
-                className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                className="rounded-control border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
               >
                 Full Frame
               </button>
@@ -202,42 +202,42 @@ export default function ZoneEditorPage() {
                     schedule_json: { always: true },
                   })
                 }
-                className="btn-3d flex-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white"
+                className="flex-1 rounded-control bg-indigo-600 px-3 py-2 text-xs font-bold text-white"
               >
                 Save Zone
               </button>
               <button
                 type="button"
                 onClick={() => setPoints([])}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600"
+                className="rounded-control border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600"
               >
                 Clear
               </button>
             </div>
           </div>
-          {err && <p className="text-xs font-bold text-rose-600">{err}</p>}
+          {err && <p className="text-xs font-bold text-rose-700">{err}</p>}
         </div>
 
-        <div className="glass-panel rounded-3xl border border-slate-200 p-5 space-y-3">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">
+        <div className="rounded-card border border-slate-200 p-5 space-y-3">
+          <h3 className="text-sm font-bold text-slate-600">
             Saved Zones ({zones.length})
           </h3>
           {zones.length === 0 ? (
-            <p className="text-xs text-slate-500">No zones drawn yet.</p>
+            <p className="text-xs text-slate-600">No zones drawn yet.</p>
           ) : (
             <ul className="space-y-2">
               {zones.map((z) => (
                 <li
                   key={z.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs"
+                  className="flex items-center justify-between rounded-control border border-slate-200 bg-white px-3 py-2.5 text-xs"
                 >
                   <div>
                     <p className="font-bold text-slate-800">{z.name}</p>
-                    <p className="text-slate-400">{z.type}</p>
+                    <p className="text-slate-600">{z.type}</p>
                   </div>
                   <button
                     onClick={() => deleteZoneMut.mutate(z.id)}
-                    className="font-bold text-rose-500 hover:text-rose-700"
+                    className="font-bold text-rose-700 hover:text-rose-700"
                   >
                     Delete
                   </button>

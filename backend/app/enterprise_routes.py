@@ -18,10 +18,17 @@ def _role() -> str:
     return str(get_jwt().get("role") or "owner")
 
 
+def _security_headers_sent() -> bool:
+    """Look at the headers on a real response from this server instead of assuming them."""
+    with current_app.test_client() as c:
+        res = c.get("/api/health")
+    return res.headers.get("X-Content-Type-Options") == "nosniff" and res.headers.get("X-Frame-Options") == "DENY"
+
+
 @enterprise_bp.get("/security/status")
 @jwt_required()
 def security_status():
-    """Return real-time security posture checks and overall score (0-100) for the org."""
+    """Configuration checks on this server, each one actually tested; no overall score is invented from them."""
     org_id = _org_id()
     org = db.session.get(Organization, org_id)
 
@@ -34,27 +41,26 @@ def security_status():
     agent_count = EdgeAgent.query.filter_by(organization_id=org_id).count()
 
     checks = [
-        {"id": "fernet", "label": "RTSP & Bot Token Encryption (Fernet)", "status": "PASS" if fernet_ok else "FAIL"},
-        {"id": "jwt", "label": "JWT Signing Key Strength (>= 32 bytes)", "status": "PASS" if jwt_ok else "WARN"},
-        {"id": "tenant", "label": "Strict Multi-Tenant Org Isolation", "status": "PASS"},
-        {"id": "privacy", "label": "DPDP Face-Blur Privacy Default", "status": "PASS" if privacy_blur else "WARN"},
-        {
-            "id": "ssrf",
-            "label": "Cloud SSRF Private-IP Guard",
-            "status": "PASS" if ssrf_strict else "DEV_MODE",
-        },
-        {"id": "audit", "label": f"Audit Trail Active ({audit_count} records)", "status": "PASS" if audit_count > 0 else "WARN"},
-        {"id": "headers", "label": "HTTP Security Headers (nosniff, DENY)", "status": "PASS"},
+        {"id": "fernet", "label": "Camera passwords and bot tokens encrypted (key set)", "status": "PASS" if fernet_ok else "FAIL"},
+        {"id": "jwt", "label": "Sign-in token key is at least 32 bytes", "status": "PASS" if jwt_ok else "WARN"},
+        {"id": "privacy", "label": "Face blur on for live view and snapshots", "status": "PASS" if privacy_blur else "WARN"},
+        {"id": "ssrf", "label": "Cloud requests blocked from private IP addresses", "status": "PASS" if ssrf_strict else "DEV_MODE"},
+        {"id": "audit", "label": f"Audit trail ({audit_count} record{'' if audit_count == 1 else 's'})",
+         "status": "PASS" if audit_count > 0 else "WARN"},
+        {"id": "headers", "label": "Security headers sent (nosniff, frame DENY)", "status": "PASS" if _security_headers_sent() else "FAIL"},
     ]
-
-    pass_count = sum(1 for c in checks if c["status"] == "PASS")
-    score = int(round((pass_count / len(checks)) * 100))
 
     return jsonify(
         {
-            "security_score": score,
+            "checks_passed": sum(1 for c in checks if c["status"] == "PASS"),
+            "checks_total": len(checks),
             "edge_agents_registered": agent_count,
             "checks": checks,
+            "notes": [
+                "These check this server's settings; they are not a security audit or penetration test.",
+                "Event snapshots and clips from the edge agent are not face-blurred yet.",
+                "Isolation between shops is covered by automated tests, not checked here.",
+            ],
         }
     )
 

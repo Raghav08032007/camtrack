@@ -22,7 +22,7 @@ from edge_core.path_tracker import build_anonymized_visitor_paths
 from edge_core.placement import analyze_camera_placement
 from edge_core.semantic_search import semantic_rank_events
 from edge_core.stream import grab_snapshot
-from edge_core.voice_note import build_shift_handover_script, synthesize_voice_wav_bytes
+from edge_core.voice_note import build_shift_handover_script
 
 reports_bp = Blueprint("reports", __name__, url_prefix="/api")
 
@@ -39,7 +39,7 @@ def _read_storage_bytes(storage: Any, key: Optional[str]) -> Optional[bytes]:
         return None
     try:
         if storage.exists(key):
-            return storage.get_path(key).read_bytes()
+            return storage.read_media(key, current_app.config.get("FERNET_KEY", ""))
     except Exception:
         return None
     return None
@@ -69,8 +69,10 @@ def daily_owner_report():
     high_count = sum(1 for e in valid_events if e.severity == "high")
     if high_count > 0:
         recommendations.append(f"Review {high_count} high-severity event(s) in the Events timeline.")
-    if not recommendations:
-        recommendations.append("All cameras are online and no high-severity incidents were flagged today.")
+    if not cameras:
+        recommendations.append("No cameras added yet. Add one to start getting reports.")
+    elif not recommendations:
+        recommendations.append(f"All {len(cameras)} camera(s) are online and no high-severity incidents were flagged today.")
 
     return jsonify(
         {
@@ -549,26 +551,20 @@ def shift_voice_note():
     events = Event.query.filter(Event.organization_id == org_id, Event.occurred_at >= since).all()
 
     high = sum(1 for e in events if e.severity == "high")
-    leakage = min(100, high * 15 + len(events) * 3)
     online = sum(1 for c in cams if c.status == "online")
 
     note = build_shift_handover_script(
         org_name=org.name if org else "CamTrack Store",
         total_events=len(events),
         high_severity=high,
-        leakage_score=leakage,
         cameras_online=online,
         cameras_total=len(cams),
         lang=lang,
     )
 
     if fmt == "wav":
-        wav_bytes = synthesize_voice_wav_bytes(note["script"])
-        return Response(
-            wav_bytes,
-            mimetype="audio/wav",
-            headers={"Content-Disposition": f'attachment; filename="shift_handover_{note["language"]}.wav"'},
-        )
+        return jsonify({"error": "Spoken audio is not available yet: no text-to-speech engine is installed. "
+                                 "Use the text note instead.", "reason_code": "TTS_NOT_AVAILABLE"}), 501
     return jsonify(note)
 
 

@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api.js";
-import MarqueeTicker from "../components/MarqueeTicker.jsx";
 
 export default function RetailCockpitPage() {
   const qc = useQueryClient();
@@ -54,28 +53,28 @@ export default function RetailCockpitPage() {
   const cameras = camsData?.cameras || [];
 
   return (
-    <div className="space-y-6 animate-slide-up">
-      <div className="glass-panel card-3d overflow-hidden rounded-3xl border border-indigo-200/70 p-6">
+    <div className="space-y-6">
+      <div className="overflow-hidden rounded-card border border-indigo-200/70 p-6">
         <div className="grid items-center gap-6 lg:grid-cols-12">
           <div className="space-y-3 lg:col-span-7">
-            <span className="inline-block rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-indigo-700">
+            <span className="inline-block rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
               Business 1 · Retail &amp; Showroom AI
             </span>
-            <h2 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">Retail Owner Cockpit</h2>
-            <p className="text-sm text-slate-500">
+            <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">Retail Owner Cockpit</h2>
+            <p className="text-sm text-slate-600">
               Morning money-leakage summary, 1-click NVR channel import, shelf restock &amp; shoplifting checks.
             </p>
             <button
               onClick={() => {
                 if (window.confirm("Trigger Emergency Panic Mode & create High-Priority Case?")) panicMut.mutate();
               }}
-              className="btn-3d rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-md hover:bg-rose-700"
+              className="rounded-control bg-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow-md hover:bg-rose-700"
             >
               🚨 One-Tap Panic Mode
             </button>
           </div>
           <div className="lg:col-span-5">
-            <div className="overflow-hidden rounded-2xl border border-indigo-100 shadow-lg">
+            <div className="overflow-hidden rounded-card border border-indigo-100 shadow-sm">
               <img
                 src="/images/retail-3d.jpg"
                 alt="3D Retail AI Store Twin"
@@ -87,53 +86,43 @@ export default function RetailCockpitPage() {
       </div>
 
       {msg && (
-        <div className="rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-bold text-indigo-800">
+        <div className="rounded-card border border-indigo-200 bg-indigo-50 px-4 py-3 text-xs font-bold text-indigo-800">
           {msg}
         </div>
       )}
 
       {/* Top KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="glass-panel card-3d cursor-pointer rounded-2xl border border-indigo-200/80 p-4">
-          <div className="mb-2 h-1 w-12 rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" />
-          <p className="text-xs font-bold text-slate-500">Events (24h)</p>
-          <p className="mt-1 text-3xl font-extrabold text-indigo-700">{cockpit?.events_24h ?? 0}</p>
-          <p className="mt-1 text-xs text-slate-500">Counts from stored camera events only</p>
+        <div className="cursor-pointer rounded-card border border-indigo-200/80 p-4">
+          <div className="mb-2 h-1 w-12 rounded-full bg-indigo-500" />
+          <p className="text-xs font-bold text-slate-600">Events (24h)</p>
+          <p className="mt-1 text-3xl font-bold text-indigo-700">{cockpit?.events_24h ?? 0}</p>
+          <p className="mt-1 text-xs text-slate-600">Counts from stored camera events only</p>
         </div>
-        <div className="glass-panel card-3d cursor-pointer rounded-2xl border border-amber-200/80 p-4">
-          <div className="mb-2 h-1 w-12 rounded-full bg-gradient-to-r from-amber-400 to-orange-500" />
-          <p className="text-xs font-bold text-slate-500">POS Exceptions (24h)</p>
-          <p className="mt-1 text-3xl font-extrabold text-amber-600">{cockpit?.pos_exceptions_count ?? 0}</p>
-          <p className="mt-1 text-xs text-slate-500">₹{cockpit?.pos_exceptions_rupees ?? 0} voids/discounts</p>
+        <div className="cursor-pointer rounded-card border border-amber-200/80 p-4">
+          <div className="mb-2 h-1 w-12 rounded-full bg-amber-400" />
+          <p className="text-xs font-bold text-slate-600">POS Exceptions (24h)</p>
+          <p className="mt-1 text-3xl font-bold text-amber-700">{cockpit?.pos_exceptions_count ?? 0}</p>
+          <p className="mt-1 text-xs text-slate-600">₹{cockpit?.pos_exceptions_rupees ?? 0} voids/discounts</p>
         </div>
-        <div className="glass-panel card-3d cursor-pointer rounded-2xl border border-rose-200/80 p-4">
-          <div className="mb-2 h-1 w-12 rounded-full bg-gradient-to-r from-rose-400 to-pink-500" />
-          <p className="text-xs font-bold text-slate-500">Queue Walk-Aways</p>
-          <p className="mt-1 text-3xl font-extrabold text-rose-600">{cockpit?.queue_walkaways ?? 0}</p>
-          <p className="mt-1 text-xs text-slate-500">From queue checks in the last 24h</p>
+        <div className="cursor-pointer rounded-card border border-rose-200/80 p-4">
+          <div className="mb-2 h-1 w-12 rounded-full bg-rose-400" />
+          <p className="text-xs font-bold text-slate-600">Queue Walk-Aways</p>
+          <p className="mt-1 text-3xl font-bold text-rose-700">{cockpit?.queue_walkaways ?? 0}</p>
+          <p className="mt-1 text-xs text-slate-600">From queue checks in the last 24h</p>
         </div>
-        <div className="glass-panel card-3d cursor-pointer rounded-2xl border border-emerald-200/80 p-4">
-          <div className="mb-2 h-1 w-12 rounded-full bg-gradient-to-r from-emerald-400 to-teal-500" />
-          <p className="text-xs font-bold text-slate-500">Shelf Restock Alerts</p>
-          <p className="mt-1 text-3xl font-extrabold text-emerald-600">{cockpit?.shelf_restock_alerts ?? 0}</p>
-          <p className="mt-1 text-xs text-slate-500">Cameras online: {cockpit?.cameras_online ?? 0}/{cockpit?.cameras_total ?? 0}</p>
+        <div className="cursor-pointer rounded-card border border-emerald-200/80 p-4">
+          <div className="mb-2 h-1 w-12 rounded-full bg-emerald-400" />
+          <p className="text-xs font-bold text-slate-600">Shelf Restock Alerts</p>
+          <p className="mt-1 text-3xl font-bold text-emerald-700">{cockpit?.shelf_restock_alerts ?? 0}</p>
+          <p className="mt-1 text-xs text-slate-600">Cameras online: {cockpit?.cameras_online ?? 0}/{cockpit?.cameras_total ?? 0}</p>
         </div>
       </div>
 
-      <MarqueeTicker
-        tone="indigo"
-        items={[
-          "POS VOID & SWEETHEARTING GUARD",
-          "SHELF GAP & RESTOCK DETECTOR",
-          "CONCEALMENT & BOB CHECK",
-          "TALLY XML SYNC READY",
-          "1-CLICK NVR CHANNEL IMPORT",
-        ]}
-      />
 
       {/* Recommended Actions */}
-      <div className="glass-panel rounded-2xl border border-slate-200 p-5 space-y-2">
-        <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">What To Do Today</h3>
+      <div className="rounded-card border border-slate-200 p-5 space-y-2">
+        <h3 className="text-sm font-bold text-slate-600">What To Do Today</h3>
         <ul className="space-y-1.5 text-sm font-semibold text-slate-800">
           {(cockpit?.recommended_actions || []).map((a, i) => (
             <li key={i} className="flex items-start gap-2">
@@ -145,8 +134,8 @@ export default function RetailCockpitPage() {
       </div>
 
       {/* 1-Click NVR Channel Importer */}
-      <div className="glass-panel rounded-2xl border border-slate-200 p-5 space-y-3">
-        <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">
+      <div className="rounded-card border border-slate-200 p-5 space-y-3">
+        <h3 className="text-sm font-bold text-slate-600">
           1-Click NVR / DVR Multi-Channel Importer
         </h3>
         <form
@@ -166,7 +155,7 @@ export default function RetailCockpitPage() {
           <select
             value={nvrBrand}
             onChange={(e) => setNvrBrand(e.target.value)}
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs sm:col-span-2"
+            className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs sm:col-span-2"
           >
             <option value="hikvision">Hikvision NVR</option>
             <option value="cpplus_dahua">CP Plus / Dahua DVR &amp; NVR</option>
@@ -176,21 +165,21 @@ export default function RetailCockpitPage() {
             value={nvrIp}
             onChange={(e) => setNvrIp(e.target.value)}
             placeholder="NVR IP"
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+            className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
           />
           <input
             type="text"
             value={nvrUser}
             onChange={(e) => setNvrUser(e.target.value)}
             placeholder="Username"
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+            className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
           />
           <input
             type="password"
             value={nvrPass}
             onChange={(e) => setNvrPass(e.target.value)}
             placeholder="Password"
-            className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+            className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
           />
           <div className="flex gap-2">
             <input
@@ -199,12 +188,12 @@ export default function RetailCockpitPage() {
               max={16}
               value={nvrChannels}
               onChange={(e) => setNvrChannels(e.target.value)}
-              className="w-16 rounded-xl border border-slate-200 bg-slate-50 px-2 py-2 text-xs"
+              className="w-16 rounded-control border border-slate-200 bg-slate-50 px-2 py-2 text-xs"
             />
             <button
               type="submit"
               disabled={nvrMut.isPending}
-              className="btn-3d flex-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white"
+              className="flex-1 rounded-control bg-indigo-600 px-3 py-2 text-xs font-bold text-white"
             >
               {nvrMut.isPending ? "Importing..." : "Import"}
             </button>
@@ -214,26 +203,26 @@ export default function RetailCockpitPage() {
 
       {/* Per-Camera Retail AI Checks + 7-Day Forecast */}
       <div className="grid gap-5 lg:grid-cols-2">
-        <div className="glass-panel rounded-2xl border border-slate-200 p-5 space-y-3">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">
+        <div className="rounded-card border border-slate-200 p-5 space-y-3">
+          <h3 className="text-sm font-bold text-slate-600">
             Quick Retail AI Checks ({cameras.length} Cameras)
           </h3>
           <div className="space-y-2">
             {cameras.slice(0, 6).map((cam) => (
-              <div key={cam.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
+              <div key={cam.id} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-slate-100 bg-slate-50/70 p-2.5">
                 <span className="text-xs font-bold text-slate-800">{cam.name}</span>
                 <div className="flex gap-1.5">
                   <button
                     onClick={() => runCheck(cam.name, "Queue", () => api.queueCheck(cam.id), (r) =>
                       `${r.queue_metrics.walkaway_count} walk-away(s), current queue ${r.queue_metrics.current_queue}`)}
-                    className="rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800"
+                    className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800"
                   >
                     Queue
                   </button>
                   <button
                     onClick={() => runCheck(cam.name, "Shelf", () => api.shelfGapCheck(cam.id), (r) =>
                       `${r.empty_slots_pct}% empty (${r.restock_needed ? "restock needed" : "OK"})`)}
-                    className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800"
+                    className="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800"
                   >
                     Shelf Gap
                   </button>
@@ -243,16 +232,16 @@ export default function RetailCockpitPage() {
           </div>
         </div>
 
-        <div className="glass-panel rounded-2xl border border-slate-200 p-5 space-y-3">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">
+        <div className="rounded-card border border-slate-200 p-5 space-y-3">
+          <h3 className="text-sm font-bold text-slate-600">
             7-Day Footfall Forecast ({forecast?.trend || "stable"})
           </h3>
-          <p className="text-xs text-slate-500">{forecast?.confidence_note}</p>
+          <p className="text-xs text-slate-600">{forecast?.confidence_note}</p>
           <div className="grid grid-cols-7 gap-2 pt-2">
             {(forecast?.forecast || [0, 0, 0, 0, 0, 0, 0]).map((val, idx) => (
-              <div key={idx} className="rounded-xl bg-indigo-50 p-2 text-center">
-                <p className="text-[10px] font-bold text-indigo-500">D+{idx + 1}</p>
-                <p className="mt-1 text-sm font-extrabold text-indigo-900">{val}</p>
+              <div key={idx} className="rounded-control bg-indigo-50 p-2 text-center">
+                <p className="text-xs font-bold text-indigo-700">D+{idx + 1}</p>
+                <p className="mt-1 text-sm font-bold text-indigo-900">{val}</p>
               </div>
             ))}
           </div>
@@ -261,22 +250,22 @@ export default function RetailCockpitPage() {
 
       {/* Heat Map, Visitor Paths & Tally XML Sync */}
       <div className="grid gap-5 lg:grid-cols-3">
-        <div className="glass-panel rounded-2xl border border-slate-200 p-5 space-y-2">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">Crowd Heat Map (24h)</h3>
+        <div className="rounded-card border border-slate-200 p-5 space-y-2">
+          <h3 className="text-sm font-bold text-slate-600">Crowd Heat Map (24h)</h3>
           {heatmap?.heatmap_png_b64 ? (
             <img
               src={`data:image/png;base64,${heatmap.heatmap_png_b64}`}
               alt="Crowd Heat Map"
-              className="h-36 w-full rounded-xl border border-slate-200 bg-slate-900 object-contain"
+              className="h-36 w-full rounded-control border border-slate-200 bg-slate-900 object-contain"
             />
           ) : (
-            <p className="text-xs text-slate-500">No spatial detections recorded yet.</p>
+            <p className="text-xs text-slate-600">No spatial detections recorded yet.</p>
           )}
-          <p className="text-xs text-slate-500">Detections: {heatmap?.total_detections ?? 0}</p>
+          <p className="text-xs text-slate-600">Detections: {heatmap?.total_detections ?? 0}</p>
         </div>
 
-        <div className="glass-panel rounded-2xl border border-slate-200 p-5 space-y-2">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">Visitor Flow Paths</h3>
+        <div className="rounded-card border border-slate-200 p-5 space-y-2">
+          <h3 className="text-sm font-bold text-slate-600">Visitor Flow Paths</h3>
           {(paths?.sample_paths || []).length > 0 ? (
             <ul className="space-y-1 text-xs font-semibold text-slate-700">
               {paths.sample_paths.map((p, i) => (
@@ -284,18 +273,18 @@ export default function RetailCockpitPage() {
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-slate-500">Multi-camera paths appear as customers move between cameras.</p>
+            <p className="text-xs text-slate-600">Multi-camera paths appear as customers move between cameras.</p>
           )}
         </div>
 
-        <div className="glass-panel rounded-2xl border border-slate-200 p-5 space-y-2">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">Tally Prime XML Import</h3>
+        <div className="rounded-card border border-slate-200 p-5 space-y-2">
+          <h3 className="text-sm font-bold text-slate-600">Tally Prime XML Import</h3>
           <textarea
             rows={3}
             value={tallyXml}
             onChange={(e) => setTallyXml(e.target.value)}
             placeholder="Paste Tally <ENVELOPE>...</ENVELOPE> XML"
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 p-2 font-mono text-[11px]"
+            className="w-full rounded-control border border-slate-200 bg-slate-50 p-2 font-mono text-xs"
           />
           <button
             onClick={async () => {
@@ -309,7 +298,7 @@ export default function RetailCockpitPage() {
                 setMsg(`Tally Import Error: ${e.message}`);
               }
             }}
-            className="btn-3d w-full rounded-xl bg-indigo-600 py-2 text-xs font-bold text-white"
+            className="w-full rounded-control bg-indigo-600 py-2 text-xs font-bold text-white"
           >
             Sync Tally Vouchers
           </button>

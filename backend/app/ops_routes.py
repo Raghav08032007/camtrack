@@ -1,14 +1,15 @@
 """Phase 5: POS Exception Matching, Scheduled AI Spot Checks, and Multi-Branch Benchmarks."""
 
-import csv
 from datetime import datetime, timedelta, timezone
-import io
 from typing import Any
 import uuid
 
 from flask import Blueprint, current_app, jsonify, request
-from flask_jwt_extended import get_jwt, jwt_required
+from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 
+from backend.app import staff_consent
+from backend.app.exceptions_check import site_zone
+from backend.app.exceptions_routes import can_review, import_pos
 from backend.app.extensions import db
 from backend.app.frames import frame_from_request
 from backend.app.models import AuditLog, Camera, Event, PosException, ShiftCheckIn, Site, SpotCheck, StaffMember
@@ -27,82 +28,31 @@ def _org_id() -> int:
     return int(get_jwt()["org_id"])
 
 
+def _user_id():
+    try:
+        return int(get_jwt_identity())
+    except (TypeError, ValueError):
+        return None
+
+
 @ops_bp.post("/pos/import")
 @jwt_required()
 def import_pos_exceptions():
-    """Import POS billing exceptions (CSV or JSON) and match them to nearby camera events."""
-    org_id = _org_id()
-    payload = request.get_json(silent=True) or {}
-    site_id = payload.get("site_id")
-    site = (
-        Site.query.filter_by(id=int(site_id), organization_id=org_id).first()
-        if site_id
-        else Site.query.filter_by(organization_id=org_id).first()
-    )
-    if not site:
-        return jsonify({"error": "Site not found in organization"}), 404
-
-    rows: list[dict[str, Any]] = []
-    if payload.get("csv_text"):
-        reader = csv.DictReader(io.StringIO(payload["csv_text"].strip()))
-        for r in reader:
-            rows.append(dict(r))
-    elif isinstance(payload.get("exceptions"), list):
-        rows = payload["exceptions"]
-    else:
-        return jsonify({"error": "Provide csv_text or exceptions list"}), 400
-
-    site_cameras = Camera.query.filter_by(organization_id=org_id, site_id=site.id).all()
-    cam_ids = [c.id for c in site_cameras]
-
-    created: list[dict[str, Any]] = []
-    for row in rows:
-        ext_ref = str(row.get("receipt_id") or row.get("external_ref") or f"BILL-{uuid.uuid4().hex[:6]}")
-        exc_type = str(row.get("exception_type") or "void").strip()
-        amount = float(row.get("amount_rupees") or 0.0)
-        ts_raw = row.get("occurred_at")
-        try:
-            occ = datetime.fromisoformat(str(ts_raw).replace("Z", "")) if ts_raw else _utcnow()
-        except ValueError:
-            occ = _utcnow()
-
-        # Match nearest event within +/- 10 minutes on cameras at this site
-        matched_evt = None
-        if cam_ids:
-            window_start = occ - timedelta(minutes=10)
-            window_end = occ + timedelta(minutes=10)
-            matched_evt = (
-                Event.query.filter(
-                    Event.organization_id == org_id,
-                    Event.camera_id.in_(cam_ids),
-                    Event.occurred_at >= window_start,
-                    Event.occurred_at <= window_end,
-                )
-                .order_by(Event.occurred_at.desc())
-                .first()
-            )
-
-        rec = PosException(
-            organization_id=org_id,
-            site_id=site.id,
-            camera_id=matched_evt.camera_id if matched_evt else (cam_ids[0] if cam_ids else None),
-            external_ref=ext_ref,
-            exception_type=exc_type,
-            amount_rupees=amount,
-            occurred_at=occ,
-            matched_event_id=matched_evt.id if matched_evt else None,
-        )
-        db.session.add(rec)
-        db.session.flush()
-        created.append(rec.to_dict())
-
-    db.session.commit()
-    return jsonify({"imported": len(created), "exceptions": created}), 201
+    """Older URL for the POS import. It now runs the Phase 9 bill check (see exceptions_routes.import_pos)."""
+    if not can_review():
+        return jsonify({"error": "Only the owner or a manager can import bills"}), 403
+    body, code = import_pos(_org_id(), _user_id(), request.get_json(silent=True) or {})
+    if code in (200, 201):
+        body["imported"] = len(body.get("items") or [])
+        body["exceptions"] = body.get("items") or []
+    return jsonify(body), code
 
 
 @ops_bp.get("/pos/exceptions")
 @jwt_required()
 def list_pos_exceptions():
+    if not can_review():
+        return jsonify({"error": "Only the owner or a manager can see bill checks"}), 403
     org_id = _org_id()
     items = PosException.query.filter_by(organization_id=org_id).order_by(PosException.occurred_at.desc()).limit(100).all()
     total_rupees = round(sum(i.amount_rupees for i in items), 2)
@@ -129,6 +79,8 @@ def list_pos_exceptions():
 @jwt_required()
 def review_pos_exception(exc_id: int):
     """Human reviewer confirms or dismisses a data-matched POS/gate exception."""
+    if not can_review():
+        return jsonify({"error": "Only the owner or a manager can review bill checks"}), 403
     org_id = _org_id()
     rec = PosException.query.filter_by(id=exc_id, organization_id=org_id).first()
     if not rec:
@@ -140,9 +92,11 @@ def review_pos_exception(exc_id: int):
     rec.review_status = status
     rec.review_notes = str(payload.get("review_notes") or "").strip()[:255] or None
     rec.reviewed_at = _utcnow() if status != "pending_review" else None
+    rec.reviewed_by_user_id = _user_id() if status != "pending_review" else None
     db.session.add(
         AuditLog(
             organization_id=org_id,
+            user_id=_user_id(),
             action="REVIEW_POS_EXCEPTION",
             detail=f"Exception #{rec.id} ({rec.external_ref}) marked {status}",
         )
@@ -256,6 +210,8 @@ def site_benchmarks():
 @jwt_required()
 def import_tally_xml():
     """Import Tally Prime Voucher XML and store flagged exceptions."""
+    if not can_review():
+        return jsonify({"error": "Only the owner or a manager can import bills"}), 403
     org_id = _org_id()
     payload = request.get_json(silent=True) or {}
     xml_text = (payload.get("xml_text") or "").strip()
@@ -273,14 +229,25 @@ def import_tally_xml():
 
     parsed = parse_tally_vouchers_xml(xml_text)
     created = []
+    tz = site_zone(site.timezone)
     for item in parsed:
+        try:  # Tally gives the voucher date only: kept as that day, never matched to video
+            day = datetime.strptime(item.get("date") or "", "%Y%m%d").replace(tzinfo=tz)
+            occurred = day.astimezone(timezone.utc).replace(tzinfo=None)
+        except ValueError:
+            occurred = _utcnow()
         pe = PosException(
             organization_id=org_id,
             site_id=site.id,
             exception_type=item["exception_type"],
             amount_rupees=item["amount"],
             external_ref=item["voucher_number"] or item["voucher_type"] or "TALLY",
-            occurred_at=_utcnow(),
+            occurred_at=occurred,
+            source="pos",
+            check_state="no_video",
+            evidence_json={"reasons": ["Tally exports have the date but not the time, so this cannot be checked "
+                                       "against video." if item.get("date") else
+                                       "No voucher date in the export; the time shown is when it was imported."]},
         )
         db.session.add(pe)
         db.session.flush()
@@ -310,6 +277,9 @@ def petpooja_pos_webhook():
         amount_rupees=norm["amount"],
         external_ref=norm["order_id"] or "PETPOOJA",
         occurred_at=_utcnow(),
+        source="pos",
+        evidence_json={"reasons": ["The time is when CamTrack received the POS message; it has not been checked "
+                                   "against video."]},
     )
     db.session.add(pe)
     db.session.commit()
@@ -353,35 +323,70 @@ def human_verify_alert(event_id: int):
     return jsonify({"event_id": evt.id, "verdict": verdict, "escalate_to_owner": verdict == "confirmed"})
 
 
-# ── Phase 6: Consent-Based Staff Roster & Time-at-Post Summaries ──────────────
+# ── Staff roster and consent (Phase 6, reworked in Phase 9) ───────────────────
+# Only the owner and managers can see or change staff records. Check-in needs recorded consent: how it was
+# given, who recorded it and which notice version the person read. Withdrawing consent stops check-ins and
+# deletes that person's check-in records.
+
+def _staff_forbidden():
+    return jsonify({"error": "Only the owner or a manager can manage staff"}), 403
+
+
+@ops_bp.get("/staff/consent-notice")
+@jwt_required()
+def staff_consent_notice():
+    return jsonify(staff_consent.notice(str(request.args.get("lang") or "en")))
+
 
 @ops_bp.get("/staff/roster")
 @jwt_required()
 def list_staff_roster():
+    if not can_review():
+        return _staff_forbidden()
     org_id = _org_id()
     members = StaffMember.query.filter_by(organization_id=org_id).order_by(StaffMember.id.desc()).all()
     return jsonify(
         {
             "roster": [m.to_dict() for m in members],
+            "notice_version": staff_consent.NOTICE_VERSION,
             "policy_note": "Opt-in badge/QR/roster presence only. No face recognition or per-employee efficiency scores.",
         }
     )
 
 
+def _consent_fields(payload: dict[str, Any]):
+    method = str(payload.get("consent_method") or "").strip()
+    if method not in staff_consent.METHODS:
+        return None, (jsonify({"error": "Say how consent was given: consent_method must be one of "
+                                        + ", ".join(staff_consent.METHODS)}), 400)
+    lang = str(payload.get("consent_language") or "en").strip()
+    return {"method": method, "language": lang if lang in staff_consent.NOTICE else "en"}, None
+
+
 @ops_bp.post("/staff/roster")
 @jwt_required()
 def create_staff_member():
+    if not can_review():
+        return _staff_forbidden()
     org_id = _org_id()
     payload = request.get_json(silent=True) or {}
     name = str(payload.get("name") or "").strip()[:120]
     badge_code = str(payload.get("badge_code") or "").strip().upper()[:64]
     if not name or not badge_code:
         return jsonify({"error": "name and badge_code are required"}), 400
+    if StaffMember.query.filter_by(organization_id=org_id, badge_code=badge_code).first():
+        return jsonify({"error": f"Badge {badge_code} is already on the roster"}), 409
     site_id = payload.get("site_id")
     if site_id is not None:
         if not Site.query.filter_by(id=int(site_id), organization_id=org_id).first():
             return jsonify({"error": "Site not found"}), 404
     consent = bool(payload.get("consent_granted", False))
+    fields = None
+    if consent:
+        fields, err = _consent_fields(payload)
+        if err:
+            return err
+    now = _utcnow()
     member = StaffMember(
         organization_id=org_id,
         site_id=int(site_id) if site_id is not None else None,
@@ -389,23 +394,70 @@ def create_staff_member():
         badge_code=badge_code,
         assigned_zone_type=str(payload.get("assigned_zone_type") or "counter").strip()[:32],
         consent_granted=consent,
-        consent_recorded_at=_utcnow() if consent else None,
+        consent_recorded_at=now if consent else None,
+        consent_method=fields["method"] if fields else None,
+        consent_language=fields["language"] if fields else None,
+        consent_notice_version=staff_consent.NOTICE_VERSION if consent else None,
+        consent_recorded_by_user_id=_user_id() if consent else None,
     )
     db.session.add(member)
     db.session.add(
         AuditLog(
             organization_id=org_id,
+            user_id=_user_id(),
             action="STAFF_ROSTER_ADD",
-            detail=f"Added staff badge '{badge_code}' (consent_granted={consent})",
+            detail=f"Added staff badge '{badge_code}' (consent_granted={consent}"
+                   + (f", method={fields['method']}, notice={staff_consent.NOTICE_VERSION})" if fields else ")"),
         )
     )
     db.session.commit()
     return jsonify(member.to_dict()), 201
 
 
+@ops_bp.post("/staff/<int:staff_id>/consent")
+@jwt_required()
+def set_staff_consent(staff_id: int):
+    """Record consent (with how it was given) or its withdrawal. Withdrawal deletes the person's check-ins."""
+    if not can_review():
+        return _staff_forbidden()
+    org_id = _org_id()
+    member = StaffMember.query.filter_by(id=staff_id, organization_id=org_id).first()
+    if not member:
+        return jsonify({"error": "Staff member not found"}), 404
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload.get("granted"), bool):
+        return jsonify({"error": "granted must be true or false"}), 400
+    now = _utcnow()
+    deleted = 0
+    if payload["granted"]:
+        fields, err = _consent_fields(payload)
+        if err:
+            return err
+        member.consent_granted = True
+        member.consent_recorded_at = now
+        member.consent_method = fields["method"]
+        member.consent_language = fields["language"]
+        member.consent_notice_version = staff_consent.NOTICE_VERSION
+        member.consent_recorded_by_user_id = _user_id()
+        member.consent_withdrawn_at = None
+        detail = f"Consent recorded for badge '{member.badge_code}' (method={fields['method']}, notice={staff_consent.NOTICE_VERSION})"
+        action = "STAFF_CONSENT_GIVEN"
+    else:
+        member.consent_granted = False
+        member.consent_withdrawn_at = now
+        deleted = ShiftCheckIn.query.filter_by(organization_id=org_id, staff_id=member.id).delete()
+        detail = f"Consent withdrawn for badge '{member.badge_code}'; {deleted} check-in records deleted"
+        action = "STAFF_CONSENT_WITHDRAWN"
+    db.session.add(AuditLog(organization_id=org_id, user_id=_user_id(), action=action, detail=detail))
+    db.session.commit()
+    return jsonify({"member": member.to_dict(), "deleted_checkins": deleted})
+
+
 @ops_bp.post("/staff/checkin")
 @jwt_required()
 def staff_checkin():
+    if not can_review():
+        return _staff_forbidden()
     org_id = _org_id()
     payload = request.get_json(silent=True) or {}
     staff_id = payload.get("staff_id")
@@ -419,6 +471,10 @@ def staff_checkin():
         return jsonify({"error": "Staff member not found"}), 404
     if not member.consent_granted:
         return jsonify({"error": "Opt-in consent is required before badge/QR shift matching"}), 403
+    if not member.active:
+        return jsonify({"error": "This staff member is not active"}), 403
+    if ShiftCheckIn.query.filter_by(organization_id=org_id, staff_id=member.id, checked_out_at=None).first():
+        return jsonify({"error": "Already checked in; check out first"}), 409
 
     method = str(payload.get("method") or "badge").strip().lower()
     if method not in ("badge", "qr", "roster"):
@@ -445,6 +501,8 @@ def staff_checkin():
 @ops_bp.post("/staff/checkout")
 @jwt_required()
 def staff_checkout():
+    if not can_review():
+        return _staff_forbidden()
     org_id = _org_id()
     payload = request.get_json(silent=True) or {}
     checkin_id = payload.get("checkin_id")
@@ -457,10 +515,29 @@ def staff_checkout():
     return jsonify(ci.to_dict())
 
 
+def _shares_post(org_id: int, sh: ShiftCheckIn, end_ts: datetime) -> bool:
+    """Was another staff member checked in on the same counter camera at an overlapping time?"""
+    q = ShiftCheckIn.query.filter(
+        ShiftCheckIn.organization_id == org_id,
+        ShiftCheckIn.id != sh.id,
+        ShiftCheckIn.staff_id != sh.staff_id,
+        ShiftCheckIn.checked_in_at < end_ts,
+        (ShiftCheckIn.checked_out_at.is_(None)) | (ShiftCheckIn.checked_out_at > sh.checked_in_at),
+    )
+    q = q.filter(ShiftCheckIn.camera_id.is_(None)) if sh.camera_id is None else q.filter(ShiftCheckIn.camera_id == sh.camera_id)
+    return q.first() is not None
+
+
 @ops_bp.get("/staff/shift-summary")
 @jwt_required()
 def staff_shift_summary():
-    """Per-shift time-at-post vs. away-from-post summary matched with anonymous zone observations (no efficiency score)."""
+    """Per-shift counter cover matched with anonymous zone observations (no efficiency score).
+
+    The camera counts people in the counter zone, not who they are, so cover is shown for a person only when
+    nobody else was checked in on the same counter camera at the same time.
+    """
+    if not can_review():
+        return _staff_forbidden()
     org_id = _org_id()
     hours = max(1, min(168, request.args.get("hours", default=24, type=int)))
     now = _utcnow()
@@ -490,11 +567,14 @@ def staff_shift_summary():
             obs_query = obs_query.filter(Event.camera_id == sh.camera_id)
         obs = obs_query.all()
 
-        present_samples = sum(1 for e in obs if int((e.meta_json or {}).get("counter_zone_people") or 0) > 0)
-        away_samples = sum(1 for e in obs if int((e.meta_json or {}).get("counter_zone_people") or 0) == 0)
+        counts = [(e.meta_json or {}).get("counter_zone_people") for e in obs]
+        known = [int(v) for v in counts if isinstance(v, (int, float))]
+        present_samples = sum(1 for v in known if v > 0)
+        away_samples = sum(1 for v in known if v == 0)
         total_samples = present_samples + away_samples
+        shared = _shares_post(org_id, sh, end_ts)
 
-        if total_samples > 0:
+        if total_samples > 0 and not shared:
             time_at_post = round(shift_minutes * (present_samples / total_samples), 1)
             away_from_post = round(shift_minutes - time_at_post, 1)
         else:
@@ -516,6 +596,10 @@ def staff_shift_summary():
                 "away_from_post_minutes": away_from_post,
                 "zone_samples_present": present_samples,
                 "zone_samples_away": away_samples,
+                "shared_post": shared,
+                "note": ("Someone else was checked in on the same counter camera, so counter cover cannot be "
+                         "split between people." if shared else
+                         "No counter-zone counts from the camera in this shift." if total_samples == 0 else None),
             }
         )
 

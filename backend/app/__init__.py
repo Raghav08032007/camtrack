@@ -1,11 +1,15 @@
 """Flask application factory with JWT, Alembic migrations, Storage, and 90s offline sweeper."""
 
 import os
+import sys
 from typing import Optional
 
 from flask import Flask
 from flask_cors import CORS
 
+from backend.app.accuracy_routes import accuracy_bp
+from backend.app.event_search import events_bp
+from backend.app.live_view import live_bp
 from backend.app.auth_routes import auth_bp
 from backend.app.billing_routes import billing_bp
 from backend.app.clearcam_routes import clearcam_bp
@@ -20,10 +24,42 @@ from backend.app.ops_routes import ops_bp
 from backend.app.partner_routes import partner_bp
 from backend.app.report_routes import reports_bp
 from backend.app.routes import api_bp
-from backend.app.scheduler import mark_stale_cameras_offline
+from backend.app.scheduler import alert_offline_sites, mark_stale_cameras_offline
 from backend.app.operational_routes import operational_bp
 from backend.app.storage import LocalStorageBackend
 from backend.app.vertical_routes import vertical_bp
+
+
+def _tune_sqlite(app: Flask) -> None:
+    """SQLite only (tests, quick local trials): readers keep working while a request writes (WAL), and a
+    request waits up to 30 s for a lock instead of failing after 5 s. MySQL is not affected."""
+    if not str(app.config.get("SQLALCHEMY_DATABASE_URI", "")).startswith("sqlite"):
+        return
+    from sqlalchemy import event
+
+    with app.app_context():
+        engine = db.engine
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(dbapi_conn, _record) -> None:
+        cur = dbapi_conn.cursor()
+        cur.execute("PRAGMA busy_timeout=30000")
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.close()
+
+
+def is_flask_db_command(argv: list[str]) -> bool:
+    """True for `flask db ...`, also with options first (`flask --app backend.app:create_app db upgrade`)."""
+    args, i = list(argv[1:]), 0
+    while i < len(args):
+        arg = args[i]
+        if arg in ("--app", "-A", "--env-file", "-e"):
+            i += 2
+        elif arg.startswith("-"):
+            i += 1
+        else:
+            return arg == "db"
+    return False
 
 
 def create_app(test_config: Optional[dict] = None) -> Flask:
@@ -46,6 +82,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     CORS(app, resources={r"/api/*": {"origins": "*"}})
 
     db.init_app(app)
+    _tune_sqlite(app)
     migrate.init_app(app, db)
     jwt.init_app(app)
 
@@ -63,6 +100,19 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     app.register_blueprint(openapi_bp)
     app.register_blueprint(industrial_bp)
     app.register_blueprint(clearcam_bp)
+    from backend.app.onboarding_routes import onboarding_bp
+    app.register_blueprint(onboarding_bp)
+    app.register_blueprint(accuracy_bp)
+    from backend.app.alert_routes import alerts_bp
+    app.register_blueprint(alerts_bp)
+    app.register_blueprint(events_bp)
+    app.register_blueprint(live_bp)
+    from backend.app.assistant import assistant_bp
+    app.register_blueprint(assistant_bp)
+    from backend.app.advisor_routes import advisor_bp
+    app.register_blueprint(advisor_bp)
+    from backend.app.exceptions_routes import exceptions_bp
+    app.register_blueprint(exceptions_bp)
 
     from backend.app.validation import MissingInput
 
@@ -85,7 +135,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         from flask import jsonify, request
 
         path = request.path
-        if not (path.startswith("/api/auth/") or path.startswith("/api/vision/")):
+        if not (path.startswith("/api/auth/") or path.startswith("/api/vision/") or path == "/api/assistant/chat"):
             return None
         limit = int(app.config.get("RATE_LIMIT_MAX_REQUESTS", 30))
         window = float(app.config.get("RATE_LIMIT_WINDOW_SEC", 60.0))
@@ -136,7 +186,12 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         response.headers.setdefault("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;")
         return response
 
-    if os.getenv("SKIP_CREATE_ALL") != "1":
+    # MySQL schemas are managed only by migrations (`flask db upgrade`). Auto-creating tables there
+    # hides missing columns (create_all never alters existing tables) and races `flask db` commands.
+    running_flask_db = is_flask_db_command(sys.argv)
+    is_sqlite = str(app.config.get("SQLALCHEMY_DATABASE_URI", "")).startswith("sqlite")
+    auto_create = os.getenv("AUTO_CREATE_TABLES") == "1" or is_sqlite
+    if os.getenv("SKIP_CREATE_ALL") != "1" and auto_create and not running_flask_db:
         with app.app_context():
             db.create_all()
 
@@ -154,6 +209,28 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             id="offline_camera_sweeper",
             replace_existing=True,
         )
+        bg_scheduler.add_job(
+            func=alert_offline_sites,
+            args=[app],
+            trigger="interval",
+            seconds=30,
+            id="offline_site_alerts",
+            replace_existing=True,
+        )
+        from backend.app.scheduler import send_scheduled_reports
+
+        bg_scheduler.add_job(
+            func=send_scheduled_reports,
+            args=[app],
+            trigger="interval",
+            minutes=5,
+            id="scheduled_reports",
+            replace_existing=True,
+        )
         bg_scheduler.start()
+        if app.config.get("ENABLE_ALERT_WORKER", True):
+            from backend.app.alerts import start_worker
+
+            start_worker(app)
 
     return app
