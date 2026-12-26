@@ -244,3 +244,48 @@
   queries) is a regression check of the parser, not search quality.
 - **The old `/api/events/search` URL runs the new search.** Two old test fixtures used an event type that does not
   exist (`vehicle_gate`); they now use `vehicle_gate_entry`.
+
+## 19. Phase 11 decisions (2026-12-26)
+
+- **Branch limits fail closed.** `users.site_ids` empty (NULL) means every branch, as before; a list limits the login
+  to those branches. A limited login can reach only the endpoints in `branches.BRANCH_SCOPED` (sign-in, Branches, Live,
+  Alerts & Clips, search, stored photos and clips of its own cameras, and MFA); every other `/api` endpoint answers 403
+  `BRANCH_LIMITED`. A test walks every registered endpoint (more than 150) to prove it, and another checks every name in
+  the allowlist exists, because a misspelt name fails closed silently. Filtering every owner page by branch was
+  rejected for now: one missed query would leak another branch's data. The owner is never limited.
+- **Branch totals are counted twice and compared.** Each branch row is counted per branch; the totals row is counted
+  straight from the event log and alert log. The page says whether they add up (`adds_up`). Alerts sent counts distinct
+  events with at least one sent message, so an event sent on two channels counts once and failed sends do not count.
+- **Public API is read-only with scoped keys.** Keys (`ctk_<8 hex>_<secret>`) are shown once; only a SHA-256
+  fingerprint and the prefix are stored. Scopes: `events:read`, `cameras:read`, `reports:read`. Owner only, audited,
+  at most 20 keys. No photos, clips, plates, camera addresses or passwords are returned. Rate limit 120 requests a minute
+  per key (`PUBLIC_API_RATE_PER_MIN`), counted in the server process, which is enough while the server runs as one
+  process (section 11).
+- **Webhooks are signed like Stripe's and only go to public https addresses.** `X-CamTrack-Signature:
+  t=<unix>,v1=HMAC-SHA256(secret, "t.body")`, 5-minute tolerance. Addresses must be https and resolve only to public
+  IPs; checked on save and before every send, connecting to the checked IP (DNS rebinding) and never following
+  redirects. Retries after 1 min, 5 min, 30 min, 2 h and 6 h, then failed. `WEBHOOK_ALLOW_PRIVATE` exists for tests
+  and local development only.
+- **Webhooks have their own sender thread.** They first ran inside the alert sender's round. The checker review found
+  that a dead webhook address (5-second timeout, up to 20 a round) could delay Telegram and email alerts by up to
+  100 seconds. Webhooks now run on a separate thread, and a round stops starting new sends after 15 seconds. A test
+  proves the alert round never runs webhook sends, and that it finishes while a webhook send is stuck.
+- **Phone app is a PWA, not a store app.** Honest manifest (name, description of what exists, real PNG icons including
+  a maskable one), service worker caching only the app shell, an offline notice that says alerts still go out from the
+  server, and a "Save mobile data" switch for live view (480 px wide, JPEG quality 50, one frame a second). Native apps
+  were not built: nothing in the plan needs device features a browser lacks yet.
+- **Every grid defaults to one column no wider than its box.** A CSS grid with no column template sizes its column to
+  its widest content, so one long camera name pushed Today and Reports sideways on phones. Rather than fix about 30
+  grids one by one, `index.css` sets `.grid { grid-template-columns: minmax(0, 1fr) }`; any `grid-cols-*` utility,
+  responsive ones included, still overrides it.
+- **On a phone, Branches is a list of cards.** The comparison table needs 640 px; on a phone it hid three of seven
+  columns behind a sideways scroll with no hint. Below 640 px each branch is a card with every figure visible.
+- **Removing a key, webhook or shop PC asks first.** Each says what stops working ("Apps using it stop working at
+  once"). The shop PC button was renamed from "Revoke" to "Disconnect" and enlarged from 16 px to the 40 px button size.
+- **CamTrack Box pairs with a label PIN and the app's code.** The box page (port 8090, local network only) needs the
+  8-digit PIN printed once at install and stored root:camtrack 0640, plus the one-time pairing code. Five wrong PINs
+  lock it for 10 minutes; no PIN file means no pairing. The server address comes from the installer; there is no
+  built-in default server. A supervisor restarts the agent with backoff (5 s doubling to 60 s, reset after 2 minutes of
+  steady running). systemd and real box hardware are not tested yet; the hardware choice and budget are the owner's.
+- **Left out of Phase 11:** the floor plan (in the old roadmap, not in the MASTER_PLAN row), branch limits on API keys,
+  write endpoints, Tamil and Hindi text for the new screens (English shows instead), and native push on real phones.

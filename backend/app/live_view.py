@@ -40,6 +40,30 @@ FRAME_INTERVAL_S = 0.25   # about 4 frames a second
 FRAME_MAX_BYTES = 1_000_000
 LIVE_MAX_WIDTH = 960
 MAX_WAIT_S = 2.0          # a frame request waits at most this long for a newer frame
+# Phase 11 data saver (phones on mobile data): a smaller, lower-quality copy of the same frame, made once per frame.
+SAVER_WIDTH = 480
+SAVER_QUALITY = 50
+_saver_cache: dict[int, tuple[int, bytes]] = {}
+_saver_lock = threading.Lock()
+
+
+def saver_jpeg(cam_id: int, seq: int, jpeg: bytes) -> bytes:
+    """The data-saver copy of frame ``seq``; built once and shared by every phone watching in that mode."""
+    with _saver_lock:
+        hit = _saver_cache.get(cam_id)
+        if hit and hit[0] == seq:
+            return hit[1]
+    img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        return jpeg
+    h, w = img.shape[:2]
+    if w > SAVER_WIDTH:
+        img = cv2.resize(img, (SAVER_WIDTH, int(round(h * SAVER_WIDTH / w))), interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), SAVER_QUALITY])
+    small = buf.tobytes() if ok and len(buf) < len(jpeg) else jpeg
+    with _saver_lock:
+        _saver_cache[cam_id] = (seq, small)
+    return small
 
 
 def encode_live_jpeg(frame: np.ndarray, blur: bool, quality: int = 70) -> bytes:
@@ -192,7 +216,10 @@ def hub() -> LiveHub:
 
 
 def _camera(cam_id: int) -> Optional[Camera]:
-    return Camera.query.filter_by(id=cam_id, organization_id=int(get_jwt()["org_id"])).first()
+    from backend.app.branches import camera_visible
+
+    cam = Camera.query.filter_by(id=cam_id, organization_id=int(get_jwt()["org_id"])).first()
+    return cam if camera_visible(cam) else None
 
 
 def _blur_on(org_id: int) -> bool:
@@ -251,9 +278,12 @@ def live_frame(camera_id: int):
             return jsonify({"error": error}), 502
         return Response(status=204, headers={"Cache-Control": "no-store"})
     seq, jpeg, age, source = frame
+    saver = request.args.get("size") == "small"
+    if saver:
+        jpeg = saver_jpeg(cam.id, seq, jpeg)
     return Response(jpeg, mimetype="image/jpeg", headers={
         "Cache-Control": "no-store", "X-Frame-Seq": str(seq), "X-Frame-Age-Ms": str(int(age * 1000)),
-        "X-Frame-Source": source})
+        "X-Frame-Source": source, "X-Frame-Size": "small" if saver else "normal"})
 
 
 @live_bp.post("/api/edge/cameras/<int:camera_id>/live-frame")

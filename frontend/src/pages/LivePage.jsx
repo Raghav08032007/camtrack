@@ -9,9 +9,18 @@ import LiveView from "../components/LiveView.jsx";
 import { CameraStatus, EmptyState, ErrorState, PageHeader, Skeleton } from "../components/ui.jsx";
 import { useLang } from "../i18n/index.jsx";
 
+// Remembered on this phone. Starts on when the phone asks sites to save data (Android "Data Saver").
+function initialSaver() {
+  const saved = localStorage.getItem("ct_data_saver");
+  if (saved !== null) return saved === "1";
+  return Boolean(navigator.connection?.saveData);
+}
+
 export default function LivePage() {
   const { t } = useLang();
   const [watching, setWatching] = useState(() => new Set());
+  const [saver, setSaver] = useState(initialSaver);
+  const flipSaver = () => setSaver((on) => { localStorage.setItem("ct_data_saver", on ? "0" : "1"); return !on; });
   const camsQ = useQuery({ queryKey: ["cameras"], queryFn: api.listCameras, refetchInterval: 30000 });
   const cameras = camsQ.data?.cameras || [];
   const toggle = (id) => setWatching((cur) => {
@@ -22,6 +31,11 @@ export default function LivePage() {
   return (
     <div>
       <PageHeader title={t("live.title")} subtitle={t("live.help")} />
+      <label className="mb-3 flex min-h-touch w-fit items-center gap-2 text-sm" htmlFor="data-saver">
+        <input id="data-saver" type="checkbox" checked={saver} onChange={flipSaver} />
+        <span><span className="font-medium">Save mobile data</span>
+          <span className="text-ink-muted"> · smaller picture, about once a second</span></span>
+      </label>
       {camsQ.isError && <ErrorState onRetry={() => camsQ.refetch()} />}
       {camsQ.isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -37,7 +51,7 @@ export default function LivePage() {
             return (
               <li key={c.id} className={`card overflow-hidden ${on ? "sm:col-span-2 lg:col-span-3" : ""}`} data-testid={`live-tile-${c.id}`}>
                 {on ? (
-                  <LiveView cameraId={c.id} cameraName={c.name} />
+                  <LiveView cameraId={c.id} cameraName={c.name} saver={saver} />
                 ) : (
                   <button type="button" onClick={() => toggle(c.id)}
                     className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-ink text-white/90 hover:bg-ink/90"

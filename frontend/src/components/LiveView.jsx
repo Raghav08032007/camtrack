@@ -5,7 +5,10 @@ import { getToken } from "../api.js";
  * Live view: asks the server for the newest frame of a camera a few times a second, with the normal
  * login header (no token in a URL). Shows how old the picture is, and says plainly when there is none.
  */
-export default function LiveView({ cameraId, cameraName }) {
+// Data saver (Phase 11): a 480-pixel, lower-quality picture about once a second instead of four, for mobile data.
+const SAVER_POLL_MS = 1000;
+
+export default function LiveView({ cameraId, cameraName, saver = false }) {
   const [src, setSrc] = useState("");
   const [state, setState] = useState({ phase: "connecting", message: "", ageMs: null, source: "", faceBlur: null });
   const [attempt, setAttempt] = useState(0);
@@ -33,7 +36,8 @@ export default function LiveView({ cameraId, cameraName }) {
       let failures = 0;
       while (!stopped) {
         try {
-          const r = await fetch(`/api/cameras/${cameraId}/live/frame?after=${seq}&wait=2`, { headers: auth, signal: controller.signal });
+          const size = saver ? "&size=small" : "";
+          const r = await fetch(`/api/cameras/${cameraId}/live/frame?after=${seq}&wait=2${size}`, { headers: auth, signal: controller.signal });
           if (r.status === 204) continue; // nothing newer yet
           if (!r.ok) {
             const body = await r.json().catch(() => ({}));
@@ -50,7 +54,7 @@ export default function LiveView({ cameraId, cameraName }) {
           failures = 0;
           setSrc(next);
           setState((s) => ({ ...s, phase: "live", ageMs, source: r.headers.get("X-Frame-Source") || "" }));
-          await sleep(info.poll_ms || 250);
+          await sleep(saver ? SAVER_POLL_MS : (info.poll_ms || 250));
         } catch (err) {
           if (controller.signal.aborted) return;
           failures += 1;
@@ -68,13 +72,13 @@ export default function LiveView({ cameraId, cameraName }) {
       clearInterval(timer);
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [cameraId, attempt]);
+  }, [cameraId, attempt, saver]);
 
   const stale = state.phase === "live" && Date.now() - lastFrameAt.current > 5000;
   const staleFor = Math.round((Date.now() - lastFrameAt.current) / 1000);
   return (
     <div className="relative overflow-hidden bg-ink" data-testid="live-view"
-      data-source={state.source}>
+      data-source={state.source} data-saver={saver ? "on" : "off"}>
       {src ? (
         <img src={src} alt={`Live view of ${cameraName || "camera"}`} className="max-h-[420px] w-full bg-black object-contain"
           data-testid="live-frame" />

@@ -116,6 +116,12 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
     from backend.app.search_vehicle_routes import search_bp, vehicles_bp
     app.register_blueprint(search_bp)
     app.register_blueprint(vehicles_bp)
+    from backend.app.branches import branches_bp, guard_request
+    app.register_blueprint(branches_bp)
+    app.before_request(guard_request)  # Phase 11: branch-limited logins reach only branch-scoped endpoints
+    from backend.app.public_api import integrations_bp, v1_bp
+    app.register_blueprint(v1_bp)
+    app.register_blueprint(integrations_bp)
 
     from backend.app.validation import MissingInput
 

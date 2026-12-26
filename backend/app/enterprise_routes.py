@@ -137,6 +137,7 @@ def invite_org_user():
     email = (payload.get("email") or "").strip().lower()
     password = payload.get("password") or ""
     role = (payload.get("role") or "manager").strip().lower()
+    site_ids = payload.get("site_ids")  # Phase 11: None = every branch
 
     if role not in ("manager", "installer"):
         return jsonify({"error": "role must be 'manager' or 'installer'"}), 400
@@ -153,6 +154,13 @@ def invite_org_user():
         role=role,
     )
     db.session.add(user)
+    if site_ids is not None:
+        from backend.app.branches import set_user_branches
+
+        problem = set_user_branches(org_id, int(get_jwt_identity()), user, site_ids)
+        if problem:
+            db.session.rollback()
+            return jsonify({"error": problem}), 400
     db.session.add(
         AuditLog(
             organization_id=org_id,
@@ -163,6 +171,27 @@ def invite_org_user():
     )
     db.session.commit()
     return jsonify({"user": user.to_dict()}), 201
+
+
+@enterprise_bp.put("/users/<int:user_id>/branches")
+@jwt_required()
+def set_org_user_branches(user_id: int):
+    """Phase 11: the owner limits a manager or installer to some branches (null = every branch)."""
+    from backend.app.branches import set_user_branches
+
+    if _role() != "owner":
+        return jsonify({"error": "Only the owner can change who sees which branch."}), 403
+    user = User.query.filter_by(id=user_id, organization_id=_org_id()).first()
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    payload = request.get_json(silent=True) or {}
+    if "site_ids" not in payload:
+        return jsonify({"error": "site_ids is required (a list of branch ids, or null for every branch)"}), 400
+    problem = set_user_branches(_org_id(), int(get_jwt_identity()), user, payload["site_ids"])
+    if problem:
+        return jsonify({"error": problem}), 400
+    db.session.commit()
+    return jsonify({"user": user.to_dict()})
 
 
 @enterprise_bp.get("/cases")

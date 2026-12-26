@@ -1,0 +1,28 @@
+# CamTrack Box: pairing page on port 8090, then the edge agent (restarted if it stops). Installed by box/install.sh.
+[Unit]
+Description=CamTrack Box (pairing page and edge agent)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=camtrack
+Group=camtrack
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@APP@/venv/bin/python @APP@/edge-agent/box_setup.py --config @DATA@/config.yaml --pin-file @ETC@/box-pin --server @SERVER@ --run-agent --port 8090
+WorkingDirectory=@APP@/edge-agent
+Restart=always
+RestartSec=5
+# Hardening: the service may write only its data folder.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=@DATA@
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

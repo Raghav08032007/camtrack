@@ -21,6 +21,7 @@ const en = {
   codeExpires: "Code works once and expires in 15 minutes.",
   runWindows: "Windows: run",
   runDocker: "Linux / Docker:",
+  runBox: "CamTrack Box: on the shop Wi-Fi, open http://camtrack-box.local:8090 (or the box's IP address, port 8090) and type this code with the PIN from the box label.",
   waitingAgent: "Waiting for the box to connect…",
   agentOnline: "Box connected",
   agentPick: "Or use a box that is already connected:",

@@ -4,6 +4,8 @@ import { useLang } from "../i18n/index.jsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api.js";
 import RecordingSettings from "../components/RecordingSettings.jsx";
+import TeamSettings from "../components/TeamSettings.jsx";
+import ApiAccessSettings from "../components/ApiAccessSettings.jsx";
 import { BrowserAlerts, COMMON_ZONES, EmailAlerts, TelegramGuide } from "../components/AlertChannelSettings.jsx";
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -38,17 +40,6 @@ export default function SettingsPage() {
   const [installerName, setInstallerName] = useState("Ravi CCTV Partner");
   const [qrData, setQrData] = useState(null);
   const [dpdpPack, setDpdpPack] = useState(null);
-  const [invName, setInvName] = useState("");
-  const [invEmail, setInvEmail] = useState("");
-  const [invPass, setInvPass] = useState("");
-  const [invRole, setInvRole] = useState("manager");
-  const [invMsg, setInvMsg] = useState("");
-
-  const { data: usersData } = useQuery({
-    queryKey: ["orgUsers"],
-    queryFn: api.listUsers,
-    retry: false,
-  });
 
   // Fill the form from the server once. A background refresh must not wipe what the owner is typing.
   const [formLoaded, setFormLoaded] = useState(false);
@@ -217,59 +208,9 @@ export default function SettingsPage() {
 
       <RecordingSettings />
 
-      {/* Phase 9: Team & RBAC Management */}
-      <div className="rounded-card border border-slate-200 p-6 space-y-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Team &amp; Role Management</h2>
-          <p className="text-xs text-slate-600">
-            Owners can invite managers or installers with scoped permissions.
-          </p>
-        </div>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setInvMsg("");
-            try {
-              await api.inviteUser({ name: invName, email: invEmail, password: invPass, role: invRole });
-              setInvName("");
-              setInvEmail("");
-              setInvPass("");
-              setInvMsg("User invited!");
-              qc.invalidateQueries({ queryKey: ["orgUsers"] });
-            } catch (err) {
-              setInvMsg(err.message);
-            }
-          }}
-          className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5"
-        >
-          <label className="field-label">Full name
-            <input type="text" name="name" autoComplete="off" value={invName} onChange={(e) => setInvName(e.target.value)} className="input mt-1" />
-          </label>
-          <label className="field-label">Email
-            <input type="email" name="email" autoComplete="off" spellCheck={false} value={invEmail} onChange={(e) => setInvEmail(e.target.value)} className="input mt-1" />
-          </label>
-          <label className="field-label">Password (at least 6)
-            <input type="password" name="new-password" autoComplete="new-password" value={invPass} onChange={(e) => setInvPass(e.target.value)} className="input mt-1" />
-          </label>
-          <label className="field-label">Role
-            <select value={invRole} onChange={(e) => setInvRole(e.target.value)} className="input mt-1">
-              <option value="manager">Manager</option>
-              <option value="installer">Installer</option>
-            </select>
-          </label>
-          <button type="submit" className="btn btn-primary">Invite person</button>
-        </form>
-        {invMsg && <p className="text-xs font-bold text-indigo-700">{invMsg}</p>}
-        {usersData?.users && (
-          <div className="flex flex-wrap gap-2">
-            {usersData.users.map((u) => (
-              <span key={u.id} className="rounded-control border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold">
-                {u.name} ({u.email}) · <strong className="text-indigo-600">{u.role}</strong>
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+      <TeamSettings />
+
+      <ApiAccessSettings />
 
       {/* Edge Agent Keys */}
       <div className="rounded-card border border-slate-200 p-6 space-y-4">
@@ -306,7 +247,7 @@ export default function SettingsPage() {
           {agents.map((a) => (
             <li
               key={a.id}
-              className="flex items-center justify-between rounded-control border border-slate-200 bg-white px-4 py-2.5 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-slate-200 bg-white px-4 py-2.5 text-xs"
             >
               <div>
                 <span className="font-bold text-slate-800">{a.name}</span>
@@ -315,10 +256,11 @@ export default function SettingsPage() {
                 </span>
               </div>
               <button
-                onClick={() => deleteAgentMut.mutate(a.id)}
-                className="font-bold text-rose-700 hover:text-rose-700"
+                type="button"
+                onClick={() => window.confirm(`Disconnect “${a.name}”? Its cameras stop sending until it is paired again.`) && deleteAgentMut.mutate(a.id)}
+                className="btn btn-ghost btn-sm text-danger"
               >
-                Revoke
+                Disconnect
               </button>
             </li>
           ))}

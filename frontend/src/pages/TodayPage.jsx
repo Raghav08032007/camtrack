@@ -146,7 +146,7 @@ export default function TodayPage() {
           (lookQ.data?.events || []).length === 0 ? (
             <EmptyState icon={CheckCircle2} title={t("today.noAlerts")} />
           ) : (
-            <ul className="grid gap-3 md:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {lookQ.data.events.map((e) => (
                 <AlertCard key={e.id} evt={e} busy={rate.isPending} onRate={(id, feedback) => rate.mutate({ id, feedback })} />
               ))}
@@ -160,9 +160,9 @@ export default function TodayPage() {
           <EmptyState icon={Camera} title={t("status.noCameras")}
             action={<Link to="/cameras/new" className="btn btn-primary">{t("today.addCamera")}</Link>} />
         ) : (
-          <ul className="flex gap-3 overflow-x-auto pb-1" data-testid="camera-strip">
+          <ul className="flex gap-3 overflow-x-auto rounded-control pb-1" data-testid="camera-strip" tabIndex={0} aria-label={t("today.cameras")}>
             {cameras.map((c) => (
-              <li key={c.id} className="card min-w-[11rem] shrink-0 p-3">
+              <li key={c.id} className="card w-44 shrink-0 p-3 sm:w-52" title={c.name}>
                 <p className="truncate font-medium">{c.name}</p>
                 <div className="mt-1"><CameraStatus status={c.status} /></div>
               </li>

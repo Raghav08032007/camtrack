@@ -222,6 +222,9 @@ def evaluate_event(evt: Event, now: Optional[datetime] = None) -> list[AlertDeli
     """Queue (or hold back, with the reason) the alerts this event triggers. Call after the event is flushed."""
     if evt.type in FLOW_TYPES:
         return []
+    from backend.app import webhooks
+
+    webhooks.enqueue(evt)  # Phase 11: every event that can alert also goes to the shop's webhook addresses
     now = now or utcnow()
     org = db.session.get(Organization, evt.organization_id)
     ensure_default_rule(evt.organization_id)
@@ -476,13 +479,23 @@ def start_worker(app: Flask, every_s: float = 2.0) -> None:
             _wake.clear()
             try:
                 with app.app_context():
-                    while dispatch_pending() >= 50:
-                        pass
+                    alert_round()
             except Exception:
                 logger.exception("Alert worker round failed")
 
     _worker = threading.Thread(target=loop, name="alert-worker", daemon=True)
     _worker.start()
+    # Webhooks go to the shop's own servers, which may be slow or down: they get their own thread so they can never
+    # hold up Telegram, email or push alerts.
+    from backend.app import webhooks
+
+    webhooks.start_worker(app, every_s=every_s)
+
+
+def alert_round() -> None:
+    """One pass of the alert sender: only alert channels, never webhooks."""
+    while dispatch_pending() >= 50:
+        pass
 
 
 def local_day_bounds(day: date, zone: ZoneInfo) -> tuple[datetime, datetime]:

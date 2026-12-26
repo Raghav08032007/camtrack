@@ -22,6 +22,10 @@ class Config:
     if not JWT_SECRET_KEY and os.getenv("FLASK_ENV") == "development":
         JWT_SECRET_KEY = "dev-insecure-jwt-key-change-me-32bytes-minimum!"
     ALLOW_PRIVATE_RTSP_IPS: bool = os.getenv("ALLOW_PRIVATE_RTSP_IPS", "true").lower() == "true"
+    # Phase 11: webhooks go only to public https addresses unless this is set (local development and tests only).
+    WEBHOOK_ALLOW_PRIVATE: bool = os.getenv("WEBHOOK_ALLOW_PRIVATE", "false").lower() == "true"
+    # Phase 11: requests a minute allowed per public API key.
+    PUBLIC_API_RATE_PER_MIN: int = max(1, int(os.getenv("PUBLIC_API_RATE_PER_MIN", "120") or 120))
     JWT_ACCESS_TOKEN_EXPIRES: timedelta = timedelta(hours=12)
     JWT_REFRESH_TOKEN_EXPIRES: timedelta = timedelta(days=30)
 

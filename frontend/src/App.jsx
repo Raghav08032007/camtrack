@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
-  BarChart3, Bell, Camera, Cctv, Lightbulb, FlaskConical, Home, Languages, LogOut, MoreHorizontal, ReceiptText, Settings,
+  BarChart3, Bell, Building2, Camera, Cctv, Lightbulb, FlaskConical, Home, Languages, LogOut, MoreHorizontal, ReceiptText, Settings,
   SlidersHorizontal, Truck, Users, X,
 } from "lucide-react";
 import { api, clearTokens, getToken } from "./api.js";
@@ -13,6 +13,7 @@ import { AssistantProvider, clearAssistantHistory } from "./components/Assistant
 
 const AddCameraWizardPage = lazy(() => import("./pages/AddCameraWizardPage.jsx"));
 const AlertsPage = lazy(() => import("./pages/AlertsPage.jsx"));
+const BranchesPage = lazy(() => import("./pages/BranchesPage.jsx"));
 const ChecksPage = lazy(() => import("./pages/ChecksPage.jsx"));
 const StaffPage = lazy(() => import("./pages/StaffPage.jsx"));
 const VehiclesPage = lazy(() => import("./pages/VehiclesPage.jsx"));
@@ -45,13 +46,21 @@ const NAV = [
   { to: "/checks", key: "nav.checks", icon: ReceiptText, managers: true },
   { to: "/staff", key: "nav.staff", icon: Users, managers: true },
   { to: "/vehicles", key: "nav.vehicles", icon: Truck, managers: true },
+  { to: "/branches", key: "nav.branches", icon: Building2, managers: true },
   { to: "/sites", key: "nav.sites", icon: Camera },
   { to: "/settings", key: "nav.settings", icon: Settings },
 ];
+// Phase 11: a login the owner limited to some branches gets only branch-scoped screens (the API closes the rest).
+export const BRANCH_ROUTES = ["/branches", "/live", "/events"];
+function useLimited() {
+  const { data } = useQuery({ queryKey: ["me"], queryFn: api.me });
+  return { limited: Array.isArray(data?.user?.site_ids), loaded: Boolean(data) };
+}
 // Bill, gate and staff screens are for the owner and managers only (the API refuses everyone else).
 function useNav() {
   const { data } = useQuery({ queryKey: ["me"], queryFn: api.me });
   const manager = ["owner", "manager"].includes(data?.user?.role);
+  if (Array.isArray(data?.user?.site_ids)) return NAV.filter((n) => BRANCH_ROUTES.includes(n.to));
   return NAV.filter((n) => !n.managers || manager);
 }
 // Screens whose results are not yet proven on real cameras. Reached from the Labs page.
@@ -90,6 +99,7 @@ function LanguagePicker({ id }) {
 function SideNav({ orgName, onLogout }) {
   const { t } = useLang();
   const nav = useNav();
+  const { limited } = useLimited();
   const link = ({ isActive }) =>
     `flex min-h-touch items-center gap-3 rounded-control px-3 text-sm font-medium ${
       isActive ? "bg-brand-soft text-brand" : "text-ink-soft hover:bg-canvas hover:text-ink"}`;
@@ -105,10 +115,12 @@ function SideNav({ orgName, onLogout }) {
             <n.icon aria-hidden="true" size={20} /> {t(n.key)}
           </NavLink>
         ))}
-        <div className="my-3 border-t border-line" />
-        <NavLink to="/labs" className={link}>
-          <FlaskConical aria-hidden="true" size={20} /> {t("nav.labs")}
-        </NavLink>
+        {!limited && <>
+          <div className="my-3 border-t border-line" />
+          <NavLink to="/labs" className={link}>
+            <FlaskConical aria-hidden="true" size={20} /> {t("nav.labs")}
+          </NavLink>
+        </>}
       </nav>
       <div className="space-y-2 border-t border-line p-3">
         <LanguagePicker id="lang-side" />
@@ -123,6 +135,7 @@ function SideNav({ orgName, onLogout }) {
 function MoreSheet({ open, onClose, onLogout }) {
   const { t } = useLang();
   const nav = useNav();
+  const { limited } = useLimited();
   const closeRef = useRef(null);
   const panelRef = useRef(null);
   const restoreFocus = useRef(true);
@@ -149,7 +162,7 @@ function MoreSheet({ open, onClose, onLogout }) {
     };
   }, [open, onClose]);
   if (!open) return null;
-  const items = [...nav.filter((n) => !n.phone), { to: "/labs", key: "nav.labs", icon: FlaskConical }];
+  const items = limited ? [] : [...nav.filter((n) => !n.phone), { to: "/labs", key: "nav.labs", icon: FlaskConical }];
   return (
     <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={t("nav.more")}>
       <button type="button" aria-label={t("nav.close")} onClick={onClose} className="scrim-enter absolute inset-0 h-full w-full cursor-default bg-ink/40" />
@@ -181,10 +194,12 @@ function MoreSheet({ open, onClose, onLogout }) {
 
 function BottomNav({ onMore, moreActive }) {
   const { t } = useLang();
+  const nav = useNav();
+  const { limited } = useLimited();
   const cls = (active) => `flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[12px] font-medium ${active ? "text-brand" : "text-ink-muted"}`;
   return (
     <nav aria-label={t("nav.main")} className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
-      {NAV.filter((n) => n.phone).map((n) => (
+      {(limited ? nav : nav.filter((n) => n.phone)).map((n) => (
         <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cls(isActive)}>
           <n.icon aria-hidden="true" size={22} />
           <span className="max-w-full truncate px-1">{t(n.short || n.key)}</span>
@@ -195,6 +210,29 @@ function BottomNav({ onMore, moreActive }) {
         <span>{t("nav.more")}</span>
       </button>
     </nav>
+  );
+}
+
+// Phase 11: say plainly when the phone has no connection, instead of pages that silently stop updating.
+function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+  }, []);
+  return online;
+}
+
+function OfflineBanner() {
+  const online = useOnline();
+  if (online) return null;
+  return (
+    <div role="status" data-testid="offline-banner"
+      className="sticky top-0 z-40 bg-warn px-4 py-2 text-center text-sm font-medium text-white lg:pl-64">
+      No internet connection on this phone. Nothing new will show until it is back. The server still sends alerts to Telegram and email.
+    </div>
   );
 }
 
@@ -225,7 +263,8 @@ function Shell({ children }) {
   const { data: meData } = useQuery({ queryKey: ["me"], queryFn: api.me });
   const orgName = meData?.organization?.name || "";
   const isLabs = LABS_ROUTES.includes(loc.pathname);
-  const moreActive = ["/suggestions", "/rules", "/alerts", "/checks", "/staff", "/vehicles", "/sites", "/settings", "/labs", ...LABS_ROUTES].some((p) => loc.pathname.startsWith(p))
+  const { limited, loaded } = useLimited();
+  const moreActive = ["/suggestions", "/rules", "/alerts", "/checks", "/staff", "/vehicles", "/branches", "/sites", "/settings", "/labs", ...LABS_ROUTES].some((p) => loc.pathname.startsWith(p))
     || loc.pathname.startsWith("/cameras");
   useEffect(() => setMoreOpen(false), [loc.pathname]);
   const firstRender = useRef(true);
@@ -244,12 +283,14 @@ function Shell({ children }) {
         {t("nav.skip")}
       </a>
       <SideNav orgName={orgName} onLogout={logout} />
+      <OfflineBanner />
       <PhoneTopBar orgName={orgName} />
       <main id="main" className="outline-none lg:pl-64" tabIndex={-1}>
         <div className="page">
           {isLabs && <LabsNotice />}
           <Suspense fallback={<p className="py-10 text-center text-ink-muted" role="status">{t("common.loading")}</p>}>
-            {children}
+            {loaded && limited && !BRANCH_ROUTES.some((p) => loc.pathname.startsWith(p))
+              ? <Navigate to="/branches" replace /> : children}
           </Suspense>
         </div>
       </main>
@@ -302,6 +343,7 @@ export default function App() {
       <Route path="/checks" element={authed(<ChecksPage />)} />
       <Route path="/staff" element={authed(<StaffPage />)} />
       <Route path="/vehicles" element={authed(<VehiclesPage />)} />
+      <Route path="/branches" element={authed(<BranchesPage />)} />
       <Route path="/sites" element={authed(<SitesCamerasPage />)} />
       <Route path="/cameras/new" element={authed(<AddCameraWizardPage />)} />
       <Route path="/cameras/:id/zones" element={authed(<ZoneEditorPage />)} />

@@ -284,6 +284,7 @@ export default function AddCameraWizardPage() {
               <div className="space-y-2">
                 <div className="font-mono text-3xl font-bold text-slate-900" data-testid="pairing-code">{pairing.code}</div>
                 <p className="text-xs text-slate-600">{t.codeExpires}</p>
+                <p className="text-xs text-slate-600" data-testid="box-pair-hint">{t.runBox}</p>
                 <p className="text-xs font-bold text-slate-600">{t.runWindows}</p>
                 <code className="block rounded-lg bg-slate-900 px-3 py-2 text-xs text-slate-100">camtrack-agent.exe --pair {pairing.code} --server {window.location.origin}</code>
                 <p className="text-xs font-bold text-slate-600">{t.runDocker}</p>

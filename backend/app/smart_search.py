@@ -291,7 +291,8 @@ def _tokens(text: str) -> list[str]:
     return [t for t in re.split(r"[^\w\-]+", text) if t and t not in STOP and not t.isdigit() and len(t) >= 2]
 
 
-def parse(question: str, org_id: int, now_utc: Optional[datetime] = None) -> dict[str, Any]:
+def parse(question: str, org_id: int, now_utc: Optional[datetime] = None,
+          camera_scope: Optional[list[int]] = None) -> dict[str, Any]:
     """Turn a question into filters. Nothing is queried here except the shop's camera and zone names."""
     org = db.session.get(Organization, org_id)
     tz = org_zone(org)
@@ -360,6 +361,9 @@ def parse(question: str, org_id: int, now_utc: Optional[datetime] = None) -> dic
     # places: camera names, then zone names
     cams = Camera.query.filter_by(organization_id=org_id).all()
     zones = Zone.query.filter_by(organization_id=org_id).all()
+    if camera_scope is not None:  # never match (or reveal) another branch's camera or area names
+        cams = [c for c in cams if c.id in camera_scope]
+        zones = [z for z in zones if z.camera_id in camera_scope]
     leftovers = _tokens(text)
     cam_hits: dict[int, int] = {}
     zone_hits: dict[str, int] = {}
@@ -409,11 +413,15 @@ def _plate_of(e: Event) -> Optional[str]:
     return None
 
 
-def run(question: str, org_id: int, limit: int = 50, now_utc: Optional[datetime] = None) -> dict[str, Any]:
-    p = parse(question, org_id, now_utc)
+def run(question: str, org_id: int, limit: int = 50, now_utc: Optional[datetime] = None,
+        camera_scope: Optional[list[int]] = None) -> dict[str, Any]:
+    """``camera_scope``: the cameras a branch-limited login may see (None = all)."""
+    p = parse(question, org_id, now_utc, camera_scope)
     f = p["filters"]
     chips = list(p["chips"])
     q = Event.query.filter(Event.organization_id == org_id)
+    if camera_scope is not None:
+        q = q.filter(Event.camera_id.in_(camera_scope or [-1]))
     if f.get("types"):
         q = q.filter(Event.type.in_(f["types"]))
     if f.get("camera_ids"):

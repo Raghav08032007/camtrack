@@ -125,7 +125,12 @@ def get_dashboard():
 @api_bp.get("/sites")
 @jwt_required()
 def list_sites():
-    sites = Site.query.filter_by(organization_id=_org_id()).order_by(Site.created_at.asc()).all()
+    from backend.app.branches import scope
+
+    q = Site.query.filter_by(organization_id=_org_id())
+    if scope() is not None:  # a branch-limited login sees only its branches
+        q = q.filter(Site.id.in_(scope() or [-1]))
+    sites = q.order_by(Site.created_at.asc()).all()
     return jsonify({"sites": [s.to_dict() for s in sites]})
 
 
@@ -269,8 +274,10 @@ def get_camera_stream_url(camera_id: int):
     """Where the dashboard gets live frames and a single snapshot for a camera (see live_view.py)."""
     from backend.app.live_view import live_mode
 
+    from backend.app.branches import camera_visible
+
     cam = Camera.query.filter_by(id=camera_id, organization_id=_org_id()).first()
-    if not cam:
+    if not camera_visible(cam):
         return jsonify({"error": "Camera not found"}), 404
     mode, reason = live_mode(cam)
     return jsonify({
@@ -442,7 +449,12 @@ def import_nvr_channels():
 @api_bp.get("/cameras")
 @jwt_required()
 def list_cameras():
-    cams = Camera.query.filter_by(organization_id=_org_id()).order_by(Camera.created_at.desc()).all()
+    from backend.app.branches import scope
+
+    q = Camera.query.filter_by(organization_id=_org_id())
+    if scope() is not None:
+        q = q.filter(Camera.site_id.in_(scope() or [-1]))
+    cams = q.order_by(Camera.created_at.desc()).all()
     return jsonify({"cameras": [c.to_dict() for c in cams]})
 
 
@@ -501,8 +513,10 @@ def create_camera():
 @api_bp.get("/cameras/<int:camera_id>")
 @jwt_required()
 def get_camera(camera_id: int):
+    from backend.app.branches import camera_visible
+
     cam = Camera.query.filter_by(id=camera_id, organization_id=_org_id()).first()
-    if not cam:
+    if not camera_visible(cam):
         return jsonify({"error": "Camera not found"}), 404
     zones = Zone.query.filter_by(camera_id=cam.id, organization_id=_org_id()).all()
     data = cam.to_dict()
@@ -630,9 +644,12 @@ def list_events():
     """
     from backend.app.event_search import filtered_events, page_events
 
+    from backend.app.branches import restrict_events
+
     query, error = filtered_events(_org_id(), request.args)
     if error:
         return jsonify({"error": error}), 400
+    query = restrict_events(query, _org_id())
     page, error = page_events(query, request.args)
     if error:
         return jsonify({"error": error}), 400
@@ -651,7 +668,10 @@ def search_events_metadata():
 
     q = str(request.args.get("q") or "").strip()[:200]
     if not q:
-        rows = Event.query.filter_by(organization_id=_org_id()).order_by(Event.occurred_at.desc()).limit(50).all()
+        from backend.app.branches import restrict_events
+
+        rows = (restrict_events(Event.query.filter_by(organization_id=_org_id()), _org_id())
+                .order_by(Event.occurred_at.desc()).limit(50).all())
         events = [r.to_dict() for r in rows]
         return jsonify({"query": q, "mode": "latest",
                         "events": events if can_see_plates() else [redact_plates(e) for e in events]})
@@ -663,8 +683,10 @@ def search_events_metadata():
 def get_event(event_id: int):
     from backend.app.event_search import label_for
 
+    from backend.app.branches import camera_visible
+
     evt = Event.query.filter_by(id=event_id, organization_id=_org_id()).first()
-    if not evt:
+    if not evt or not camera_visible(evt.camera):
         return jsonify({"error": "Event not found"}), 404
     from backend.app.search_vehicle_routes import can_see_plates, redact_plates
 
@@ -675,8 +697,10 @@ def get_event(event_id: int):
 @api_bp.patch("/events/<int:event_id>/feedback")
 @jwt_required()
 def update_event_feedback(event_id: int):
+    from backend.app.branches import camera_visible
+
     evt = Event.query.filter_by(id=event_id, organization_id=_org_id()).first()
-    if not evt:
+    if not evt or not camera_visible(evt.camera):
         return jsonify({"error": "Event not found"}), 404
     payload = request.get_json(silent=True) or {}
     fb = payload.get("feedback")
@@ -726,6 +750,13 @@ def serve_storage(key: str):
     """Serve stored snapshots and clips only to their owning tenant."""
     if not key.startswith(f"org_{_org_id()}/") or any(part in (".", "..") for part in key.replace("\\", "/").split("/")):
         return jsonify({"error": "File not found"}), 404
+    from backend.app.branches import camera_visible, scope
+
+    if scope() is not None:  # a branch-limited login gets only photos and clips of its branches' events
+        evt = Event.query.filter(Event.organization_id == _org_id(),
+                                 (Event.snapshot_path == key) | (Event.clip_path == key)).first()
+        if evt is None or not camera_visible(evt.camera):
+            return jsonify({"error": "File not found"}), 404
     storage = current_app.config["STORAGE"]
     try:
         if not storage.exists(key):

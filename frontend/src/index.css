@@ -85,6 +85,9 @@
 }
 
 @layer components {
+  /* A grid with no column template sizes its column to the widest content, so one long label pushes the page sideways
+     on a phone. Default every grid to one column no wider than its box; any grid-cols-* utility (also sm:, md:...) wins. */
+  .grid { grid-template-columns: minmax(0, 1fr); }
   .page { @apply mx-auto w-full max-w-6xl px-4 pb-36 pt-4 sm:px-6 lg:px-8 lg:pb-24 lg:pt-8; } /* clears the bottom bar and the Ask button */
   .card { @apply rounded-card border border-line bg-surface; }
   .card-pad { @apply p-4 sm:p-5; }

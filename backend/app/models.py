@@ -71,6 +71,14 @@ class User(db.Model):
     mfa_secret = db.Column(db.String(64), nullable=True)   # TOTP secret (None = MFA disabled)
     mfa_enabled = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # Phase 11: branches this login may see. None = every branch (the owner always sees every branch).
+    site_ids = db.Column(db.JSON, nullable=True)
+
+    def branch_ids(self) -> list[int] | None:
+        """The branches this login is limited to, or None for all of them."""
+        if self.role == "owner" or self.site_ids is None:
+            return None
+        return sorted({int(x) for x in self.site_ids})
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -79,6 +87,7 @@ class User(db.Model):
             "email": self.email,
             "name": self.name,
             "role": self.role,
+            "site_ids": self.branch_ids(),
             "created_at": self.created_at.isoformat() + "Z",
         }
 
@@ -883,3 +892,80 @@ class ShiftCheckIn(db.Model):
             "checked_in_at": self.checked_in_at.isoformat() + "Z",
             "checked_out_at": self.checked_out_at.isoformat() + "Z" if self.checked_out_at else None,
         }
+
+
+class ApiKey(db.Model):
+    """Phase 11: a key for the public read-only API. Only a SHA-256 of the secret is stored; it is shown once."""
+
+    __tablename__ = "api_keys"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name = db.Column(db.String(80), nullable=False)
+    prefix = db.Column(db.String(16), nullable=False, unique=True, index=True)  # public part, shown in lists
+    key_hash = db.Column(db.String(64), nullable=False)
+    scopes = db.Column(db.JSON, nullable=False, default=list)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    last_used_at = db.Column(db.DateTime, nullable=True)
+    revoked_at = db.Column(db.DateTime, nullable=True)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"id": self.id, "name": self.name, "prefix": self.prefix, "scopes": list(self.scopes or []),
+                "created_at": self.created_at.isoformat() + "Z",
+                "last_used_at": self.last_used_at.isoformat() + "Z" if self.last_used_at else None,
+                "revoked": self.revoked_at is not None}
+
+
+class WebhookEndpoint(db.Model):
+    """Phase 11: an address that receives signed event notices. The signing secret is stored encrypted."""
+
+    __tablename__ = "webhook_endpoints"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    url = db.Column(db.String(500), nullable=False)
+    secret_encrypted = db.Column(db.Text, nullable=False)
+    event_types = db.Column(db.JSON, nullable=False, default=list)  # empty = every event type
+    min_severity = db.Column(db.String(16), nullable=False, default="low")
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"id": self.id, "url": self.url, "event_types": list(self.event_types or []),
+                "min_severity": self.min_severity, "active": bool(self.active),
+                "created_at": self.created_at.isoformat() + "Z"}
+
+
+class WebhookDelivery(db.Model):
+    """Phase 11: one attempt series to send one event to one webhook address, with every result recorded."""
+
+    __tablename__ = "webhook_deliveries"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    endpoint_id = db.Column(db.Integer, db.ForeignKey("webhook_endpoints.id", ondelete="CASCADE"), nullable=False,
+                            index=True)
+    event_id = db.Column(db.Integer, db.ForeignKey("events.id", ondelete="CASCADE"), nullable=True)
+    kind = db.Column(db.String(16), nullable=False, default="event")  # event | test
+    status = db.Column(db.String(16), nullable=False, default="pending")  # pending | delivered | failed
+    attempts = db.Column(db.Integer, nullable=False, default=0)
+    last_status_code = db.Column(db.Integer, nullable=True)
+    last_error = db.Column(db.String(255), nullable=True)
+    next_attempt_at = db.Column(db.DateTime, nullable=True, index=True)
+    delivered_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    def to_dict(self) -> dict[str, Any]:
+        iso = lambda d: d.isoformat() + "Z" if d else None  # noqa: E731
+        return {"id": self.id, "endpoint_id": self.endpoint_id, "event_id": self.event_id, "kind": self.kind,
+                "status": self.status, "attempts": self.attempts, "last_status_code": self.last_status_code,
+                "last_error": self.last_error, "next_attempt_at": iso(self.next_attempt_at),
+                "delivered_at": iso(self.delivered_at), "created_at": iso(self.created_at)}

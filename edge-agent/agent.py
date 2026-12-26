@@ -1001,7 +1001,7 @@ def main() -> None:
     default_cfg = str(Path(__file__).resolve().parent / "config.yaml")
     parser = argparse.ArgumentParser(description="CamTrack Edge Agent")
     parser.add_argument("--config", default=default_cfg, help="Path to config.yaml")
-    parser.add_argument("--server", default=None, help="CamTrack server URL, e.g. https://app.camtrack.in")
+    parser.add_argument("--server", default=None, help="Your CamTrack server address, e.g. https://<your-server>")
     parser.add_argument("--pair", default=None, help="6-character pairing code shown in CamTrack; the agent then keeps running")
     parser.add_argument("--pair-only", action="store_true", help="Pair and exit")
     parser.add_argument("--scan-qr", default=None, help="Webcam index (0) or RTSP URL to scan a pairing QR code")

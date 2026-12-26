@@ -14,7 +14,7 @@
 # input_source: detector | tracker | zone | pos_csv | webhook | manual | frame | telemetry | none
 
 version: "2.0"
-updated_at: "2026-12-25"
+updated_at: "2026-12-26"
 
 features:
   # ── Core platform ──────────────────────────────────────────────────────────
@@ -468,6 +468,66 @@ features:
       No plate reader ships (licence of candidate weights not stated), so plates show as "not read"; plate-read
       accuracy is not measured. Plate reading is off by default and plates are owner/manager only. Watch-list
       alerts and plate pairing are tested only with typed plate reads, not real gate footage.
+
+  # ── Phase 11: phones, branches, integrations, box ─────────────────────────
+  - id: mobile_pwa
+    name: Installable phone app (PWA), offline notice, mobile data saver for live view
+    vertical: core
+    input_needed: a phone browser
+    input_source: none
+    status: EXPERIMENTAL
+    plan_phase: 11
+    backend_prefix: /api/cameras
+    frontend_route: /live
+    test_evidence: frontend/e2e/phase11-mobile.spec.js, frontend/e2e/phase11-box.spec.js
+    known_limits: >-
+      Tested only in desktop Chromium emulating 360-768 px screens, not on real phones, iOS Safari or slow mobile
+      networks. Data saver measured on the test stream only (1.33-1.79 vs 0.25-0.28 MB a minute, 3 runs). Install prompt and push
+      on real devices not tested. New screens are English only.
+
+  - id: multi_branch
+    name: Branch comparison and logins limited to chosen branches
+    vertical: core
+    input_needed: two or more sites; the owner chooses each person's branches
+    input_source: none
+    status: EXPERIMENTAL
+    plan_phase: 11
+    backend_prefix: /api/branches
+    frontend_route: /branches
+    test_evidence: tests/test_phase11_branches.py, frontend/e2e/phase11-branches-api.spec.js
+    known_limits: >-
+      Roll-ups are proven equal to the event log on synthetic events (60 random, plus repeat and failed alert sends),
+      not on a real multi-branch shop. A branch-limited login sees only Branches, Live and Alerts; every other page and
+      endpoint is refused rather than filtered.
+
+  - id: public_api_webhooks
+    name: Read-only API with scoped keys and signed webhooks
+    vertical: core
+    input_needed: owner creates a key or adds an https webhook address
+    input_source: none
+    status: EXPERIMENTAL
+    plan_phase: 11
+    backend_prefix: /api/v1
+    frontend_route: /settings
+    test_evidence: tests/test_phase11_api_webhooks.py, tests/test_phase11_docs.py, frontend/e2e/phase11-branches-api.spec.js
+    known_limits: >-
+      Read-only; no photos or clips through the API; keys see every branch. Rate limit counted per server process.
+      Delivered and verified only against local test receivers, not a real third-party service. Guide: docs/API.md.
+
+  - id: camtrack_box
+    name: CamTrack Box (Linux mini PC or Raspberry Pi 5 that pairs with a PIN and a code)
+    vertical: core
+    input_needed: a Linux box with systemd on the shop network; box label PIN; pairing code from the app
+    input_source: none
+    status: EXPERIMENTAL
+    plan_phase: 11
+    backend_prefix: /api/edge
+    frontend_route: /cameras/new
+    test_evidence: tests/test_phase11_box.py, frontend/e2e/phase11-box.spec.js
+    known_limits: >-
+      No physical box tested; installer tested in a Debian container without systemd. Start to camera online measured
+      at 12.1-12.8 s (3 runs) on the development PC with the test relay, not on box hardware or a real shop network. Camera
+      capacity per box unmeasured. Guide: docs/BOX.md.
 
   # ── Experimental hazards (never a safety guarantee) ───────────────────────
   - id: fire_smoke_heuristic

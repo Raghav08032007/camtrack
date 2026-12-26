@@ -77,8 +77,10 @@ def search():
 
 def run_search(org_id: int, q: str, limit: int = 50) -> dict[str, Any]:
     """The search, with plate details removed for roles that may not see them."""
+    from backend.app.branches import camera_ids
+
     plates_ok = can_see_plates()
-    result = smart_search.run(q, org_id, limit=limit)
+    result = smart_search.run(q, org_id, limit=limit, camera_scope=camera_ids(org_id))
     if not plates_ok:
         if "plate" in result["filters"] or "plate_suffix" in result["filters"]:
             return {**result, "events": [], "total": 0,
@@ -100,7 +102,10 @@ def search_feedback():
         event_id = int(payload.get("event_id"))
     except (TypeError, ValueError):
         return jsonify({"error": "event_id must be a number"}), 400
-    if not Event.query.filter_by(id=event_id, organization_id=org_id).first():
+    from backend.app.branches import camera_visible
+
+    evt = Event.query.filter_by(id=event_id, organization_id=org_id).first()
+    if not evt or not camera_visible(evt.camera):
         return jsonify({"error": "Event not found"}), 404
     relevant = payload.get("relevant")
     row = SearchFeedback.query.filter_by(organization_id=org_id, query_text=q, event_id=event_id).first()
