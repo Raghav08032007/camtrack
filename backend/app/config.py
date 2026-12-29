@@ -48,6 +48,8 @@ class Config:
 
     # Phase 4 alert channels. Links in alerts point at PUBLIC_APP_URL (empty = no link).
     PUBLIC_APP_URL: str = os.getenv("PUBLIC_APP_URL", "")
+    # Where the shop downloads CamTrackSetup.exe (scripts/build_agent_exe.py --server ...). Empty = no button shown.
+    WINDOWS_INSTALLER_URL: str = os.getenv("WINDOWS_INSTALLER_URL", "")
     # Telegram Bot API base (https://core.telegram.org/bots/api); configurable so tests can use a local fake.
     TELEGRAM_API_BASE: str = os.getenv("TELEGRAM_API_BASE", "https://api.telegram.org")
     # Email: the operator's own SMTP sender. Empty SMTP_HOST = email channel unavailable.

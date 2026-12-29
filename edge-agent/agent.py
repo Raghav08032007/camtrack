@@ -32,13 +32,13 @@ from queue_db import EventRetryQueue
 from recorder import CameraRecorder, RecordingStore
 from tracker import ByteTracker
 
-from edge_core.camera_probe import probe_camera, probe_usb
+from edge_core.camera_probe import probe_camera, probe_link, probe_usb
 from edge_core.discovery import discover_devices, find_device
 from edge_core.health import CameraHealthMonitor, StreamRateWatchdog
 from edge_core.plate_reader import load_reader
 from edge_core.rtsp_client import classify, rtsp_request
 
-AGENT_VERSION = "1.1.0"
+AGENT_VERSION = "1.2.0"
 HEALTH_CHECK_SECONDS = 30.0
 RELOCATE_AFTER_FAILURES = 3
 
@@ -629,6 +629,8 @@ def run_command(kind: str, payload: dict[str, Any], locator: DeviceLocator,
     if kind == "probe":
         if "usb_index" in payload:
             res = probe_usb(int(payload["usb_index"]))
+        elif payload.get("stream_url"):
+            res = probe_link(str(payload["stream_url"]), str(payload.get("username") or ""), str(payload.get("password") or ""))
         else:
             res = probe_camera(
                 ip=str(payload["ip"]),

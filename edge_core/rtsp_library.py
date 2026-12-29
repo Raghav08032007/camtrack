@@ -11,8 +11,9 @@ because it asks the camera itself for its path.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Optional
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 BRANDS: list[dict[str, Any]] = [
     {
@@ -161,6 +162,22 @@ def build_url(ip: str, path: str, username: str = "", password: str = "", port: 
     if not path.startswith("/"):
         path = "/" + path
     return f"{scheme}://{auth}{host}:{int(port)}{path}"
+
+
+# The host is an IPv4 address, so the login ends at the last "@" before it even when a password that was
+# pasted unencoded contains @ : / or #.
+_LINK_RX = re.compile(r"^rtsp://(?:(?P<login>.*)@)?(?P<ip>\d{1,3}(?:\.\d{1,3}){3})(?::(?P<port>\d{1,5}))?(?P<path>/.*)?$",
+                      re.IGNORECASE)
+
+
+def parse_stream_link(link: str) -> Optional[dict[str, Any]]:
+    """Split a pasted rtsp:// link into ip, port, path, username and password. None when it is not usable."""
+    m = _LINK_RX.match(str(link or "").strip())
+    if not m or any(c.isspace() for c in m["path"] or "") or not 1 <= int(m["port"] or 554) <= 65535:
+        return None
+    user, _, password = (m["login"] or "").partition(":")
+    return {"ip": m["ip"], "port": int(m["port"] or 554), "path": m["path"] or "/",
+            "username": unquote(user), "password": unquote(password)}
 
 
 def public_library() -> list[dict[str, Any]]:

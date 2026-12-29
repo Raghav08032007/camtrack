@@ -31,6 +31,10 @@ function Fix({ t, code }) {
   return <p className="mt-1 text-xs text-rose-700">{t.fixes[code] || code}</p>;
 }
 
+// Same shape as parse_stream_link in edge_core/rtsp_library.py. Only used to label the link and to know whether it
+// carries its own login; the server checks it again.
+const LINK_RX = /^rtsp:\/\/(?:(.*)@)?(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?(\/\S*)?$/i;
+
 export default function AddCameraWizardPage() {
   const nav = useNavigate();
   const qc = useQueryClient();
@@ -66,12 +70,14 @@ export default function AddCameraWizardPage() {
   const [selected, setSelected] = useState({});
   const [manual, setManual] = useState({ ip: "", brand: "", port: "", channels: "1", custom_path: "" });
   const [usbIndex, setUsbIndex] = useState("");
+  const [link, setLink] = useState("");
+  const [linkErr, setLinkErr] = useState(false);
 
   // step 4: login + probe
   const [cred, setCred] = useState({ username: "", password: "", stream: "sub" });
   const [probing, setProbing] = useState(false);
   const [probeResults, setProbeResults] = useState([]);
-  const [lockoutStop, setLockoutStop] = useState(false);
+  const [ownLogin, setOwnLogin] = useState({}); // device key -> {username, password} when it differs from the shared one
 
   // step 5/6
   const [names, setNames] = useState({});
@@ -80,7 +86,9 @@ export default function AddCameraWizardPage() {
   const [testMsg, setTestMsg] = useState("");
 
   const chosen = useMemo(() => devices.filter((d) => selected[d.key]), [devices, selected]);
-  const okResults = probeResults.filter((r) => r.result?.ok && r.has_stream);
+  const okResults = probeResults.filter((r) => r.result?.ok && r.has_stream && selected[r.device_key]);
+  const perDevice = chosen.length > 1 || chosen.some((d) => d.link_login); // show a login choice for each device
+  const needLogin = chosen.filter((d) => d.usb_index === undefined && !(d.link_login && !ownLogin[d.key]));
 
   function changeLang(id) {
     setLang(id);
@@ -146,6 +154,19 @@ export default function AddCameraWizardPage() {
     setManual({ ip: "", brand: "", port: "", channels: "1", custom_path: "" });
   }
 
+  function addLink() {
+    const text = link.trim();
+    const m = text.match(LINK_RX);
+    setLinkErr(!m);
+    if (!m) return;
+    const key = `l-${Date.now()}`;
+    // Shown so two links to one recorder can be told apart. Some DVRs put the password in the path: hide it.
+    const shownPath = (m[4] || "").replace(/((?:password|passwd|pwd|pass)=).*?(?=&|_channel=|_stream=|$)/gi, "$1****");
+    setDevices((prev) => [...prev, { key, ip: m[2], label: `${t.linkLabel} · ${m[2]}${m[3] ? `:${m[3]}` : ""}${shownPath}`, stream_url: text, link_login: Boolean(m[1]), channels: 1 }]);
+    setSelected((prev) => ({ ...prev, [key]: true }));
+    setLink("");
+  }
+
   function addUsb() {
     if (usbIndex === "") return;
     const key = `u-${usbIndex}`;
@@ -153,40 +174,79 @@ export default function AddCameraWizardPage() {
     setSelected((prev) => ({ ...prev, [key]: true }));
   }
 
+  // Each device is checked with its own login. A refused password stops that device only, and the same login is
+  // never sent twice to one address in a run, so a recorder that is listed twice is not locked out.
   async function probeAll() {
     setErr("");
     setProbing(true);
-    setLockoutStop(false);
-    setProbeResults([]);
+    const before = probeResults.filter((r) => selected[r.device_key]);
     const results = [];
+    const refused = new Set();
+    const askOwn = [];
+    const show = (extra = []) => setProbeResults([...results, ...extra]);
     try {
       for (const d of chosen) {
-        for (let ch = 1; ch <= (d.channels || 1); ch += 1) {
-          const entryLabel = d.channels > 1 ? `${d.label} · Camera ${String(ch).padStart(2, "0")}` : d.label;
-          const pending = { key: `${d.key}-${ch}`, label: entryLabel, status: "running" };
-          setProbeResults([...results, pending]);
-          const payload = d.usb_index !== undefined
-            ? { usb_index: d.usb_index }
-            : {
-                ip: d.ip, username: cred.username, password: cred.password, stream: cred.stream, channel: ch,
-                brand: d.brand || null, rtsp_port: d.rtsp_port, onvif_xaddrs: ch === 1 ? d.onvif_xaddrs : [],
-                custom_path: d.custom_path || null, mac: d.mac || null, onvif_id: d.onvif_id || null,
-              };
-          const c = await runAgentCommand(agent.id, "probe", payload, 90000);
-          const row = { ...pending, status: c.status, command_id: c.id, has_stream: c.has_stream, result: c.result || {} };
-          results.push(row);
-          setProbeResults([...results]);
-          if (row.result.reason_code === "WRONG_PASSWORD" || row.result.reason_code === "NO_REPLY_AFTER_LOGIN") {
-            setLockoutStop(true); // the password was sent once: never send it again to the same device
-            return;
+        const own = ownLogin[d.key];
+        const login = own || (d.link_login ? { username: "", password: "" } : { username: cred.username, password: cred.password });
+        const signature = JSON.stringify([login.username, login.password, cred.stream]);
+        const earlier = before.filter((r) => r.device_key === d.key);
+        if (earlier.length && earlier.every((r) => r.result?.ok && r.signature === signature)) {
+          results.push(...earlier); // already connected with this login: leave it alone
+          show();
+          continue;
+        }
+        const row = { device_key: d.key, signature, status: "failed" };
+        if (own && own.username && !own.password) {
+          results.push({ ...row, key: `${d.key}-1`, label: d.label, result: { ok: false, reason_code: "OWN_LOGIN_NEEDED" } });
+          show();
+          continue;
+        }
+        const loginKey = d.link_login && !own ? `${d.ip}|${d.stream_url}` : `${d.ip}|${login.username}|${login.password}`;
+        if (d.ip && refused.has(loginKey)) {
+          results.push({ ...row, key: `${d.key}-1`, label: d.label, result: { ok: false, reason_code: "SAME_LOGIN_REFUSED" } });
+          show();
+          continue;
+        }
+        let channels = d.channels || 1;
+        for (let ch = 1; ch <= channels; ch += 1) {
+          const entryLabel = channels > 1 ? `${d.label} · Camera ${String(ch).padStart(2, "0")}` : d.label;
+          const pending = { ...row, key: `${d.key}-${ch}`, label: entryLabel, status: "running" };
+          show([pending]);
+          let payload;
+          if (d.usb_index !== undefined) payload = { usb_index: d.usb_index };
+          else if (d.stream_url) payload = { stream_url: d.stream_url, ...login };
+          else {
+            payload = {
+              ip: d.ip, ...login, stream: cred.stream, channel: ch,
+              brand: d.brand || null, rtsp_port: d.rtsp_port, onvif_xaddrs: d.onvif_xaddrs,
+              custom_path: d.custom_path || null, mac: d.mac || null, onvif_id: d.onvif_id || null,
+            };
           }
-          if (row.result.reason_code === "UNREACHABLE") break; // other channels on the same device will fail too
+          const c = await runAgentCommand(agent.id, "probe", payload, 90000);
+          const done = { ...pending, status: c.status, command_id: c.id, has_stream: c.has_stream, result: c.result || {} };
+          results.push(done);
+          show();
+          const code = done.result.reason_code;
+          if (code === "WRONG_PASSWORD" || code === "NO_REPLY_AFTER_LOGIN") {
+            refused.add(loginKey);
+            askOwn.push(d.key);
+            break;
+          }
+          if (code === "UNREACHABLE" || code === "PASSWORD_REQUIRED") break; // the device's other channels will fail too
+          // The recorder itself says how many cameras it has; a typed or guessed count may be too low.
+          if (!d.custom_path) channels = Math.min(64, Math.max(channels, Number(done.result.onvif_cameras) || 1));
         }
       }
     } catch (e) {
       setErr(t.fixes[e.reasonCode] || e.message);
     } finally {
       setProbing(false);
+      if (perDevice) {
+        setOwnLogin((prev) => ({
+          ...Object.fromEntries(askOwn.map((k) => [k, { username: cred.username, password: "" }])),
+          ...prev, // keep what the owner already typed for a device
+        }));
+      }
       setNames((prev) => {
         const next = { ...prev };
         results.filter((r) => r.result?.ok).forEach((r, i) => { if (!next[r.key]) next[r.key] = `Camera ${i + 1}`; });
@@ -285,6 +345,12 @@ export default function AddCameraWizardPage() {
                 <div className="font-mono text-3xl font-bold text-slate-900" data-testid="pairing-code">{pairing.code}</div>
                 <p className="text-xs text-slate-600">{t.codeExpires}</p>
                 <p className="text-xs text-slate-600" data-testid="box-pair-hint">{t.runBox}</p>
+                {libData?.windows_installer_url && (
+                  <div className="space-y-1">
+                    <a className={`${btn} inline-block`} href={libData.windows_installer_url} data-testid="windows-installer">{t.downloadWindows}</a>
+                    <p className="text-xs text-slate-600">{t.downloadHelp}</p>
+                  </div>
+                )}
                 <p className="text-xs font-bold text-slate-600">{t.runWindows}</p>
                 <code className="block rounded-lg bg-slate-900 px-3 py-2 text-xs text-slate-100">camtrack-agent.exe --pair {pairing.code} --server {window.location.origin}</code>
                 <p className="text-xs font-bold text-slate-600">{t.runDocker}</p>
@@ -316,7 +382,7 @@ export default function AddCameraWizardPage() {
               {devices.map((d) => (
                 <li key={d.key} className="flex items-center gap-3 rounded-control border border-slate-200 px-3 py-2 text-sm">
                   <input type="checkbox" checked={Boolean(selected[d.key])} onChange={(e) => setSelected((p) => ({ ...p, [d.key]: e.target.checked }))} aria-label={d.label} />
-                  <span className="flex-1">{d.label}{d.channels > 1 ? ` (${d.channels})` : ""}</span>
+                  <span className="min-w-0 flex-1 break-words">{d.label}{d.channels > 1 ? ` (${d.channels})` : ""}</span>
                   {d.mac && <span className="font-mono text-xs text-slate-600">{d.mac}</span>}
                 </li>
               ))}
@@ -342,6 +408,14 @@ export default function AddCameraWizardPage() {
               <div className="sm:col-span-2"><label className={label} htmlFor="m-path">{t.customPath}</label><input id="m-path" className={input} placeholder="/stream2" value={manual.custom_path} onChange={(e) => setManual({ ...manual, custom_path: e.target.value })} /></div>
             </div>
             <button type="button" className={`${btnGhost} mt-3`} onClick={addManual} disabled={!manual.ip.trim()}>{t.addToList}</button>
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <label className={label} htmlFor="m-link">{t.link}</label>
+              <div className="flex items-start gap-2">
+                <input id="m-link" className={input} type="text" autoComplete="off" spellCheck={false} placeholder="rtsp://192.168.1.20:554/stream1" value={link} onChange={(e) => { setLink(e.target.value); setLinkErr(false); }} aria-describedby="m-link-help" aria-invalid={linkErr} />
+                <button type="button" className={`${btnGhost} shrink-0`} onClick={addLink} disabled={!link.trim()} data-testid="add-link">{t.addToList}</button>
+              </div>
+              <p id="m-link-help" className={`mt-1 text-xs ${linkErr ? "text-rose-700" : "text-slate-600"}`} role={linkErr ? "alert" : undefined}>{linkErr ? t.linkBad : t.linkHelp}</p>
+            </div>
             <div className="mt-4 flex items-end gap-2 border-t border-slate-100 pt-3">
               <div><label className={label} htmlFor="usb">{t.usb}</label><input id="usb" className={input} type="number" min="0" max="9" placeholder="0" value={usbIndex} onChange={(e) => setUsbIndex(e.target.value)} /></div>
               <button type="button" className={btnGhost} onClick={addUsb} disabled={usbIndex === ""}>{t.addToList}</button>
@@ -355,7 +429,7 @@ export default function AddCameraWizardPage() {
         <div className={`${card} space-y-4`}>
           <h2 className="text-base font-bold text-slate-900">{t.loginTitle}</h2>
           <p className="text-sm text-slate-600">{t.loginHelp}</p>
-          <div className="grid gap-3 sm:grid-cols-3">
+          {needLogin.length > 0 && <div className="grid gap-3 sm:grid-cols-3">
             <div><label className={label} htmlFor="cu">{t.username}</label><input id="cu" className={input} autoComplete="off" value={cred.username} onChange={(e) => setCred({ ...cred, username: e.target.value })} /></div>
             <div><label className={label} htmlFor="cp">{t.password}</label><input id="cp" className={input} type="password" autoComplete="new-password" value={cred.password} onChange={(e) => setCred({ ...cred, password: e.target.value })} /></div>
             <div>
@@ -365,15 +439,42 @@ export default function AddCameraWizardPage() {
                 <option value="main">{t.main}</option>
               </select>
             </div>
-          </div>
+          </div>}
+          {perDevice && (
+            <ul className="space-y-2" data-testid="device-logins">
+              {chosen.filter((d) => d.usb_index === undefined).map((d) => {
+                const own = ownLogin[d.key];
+                const set = (patch) => setOwnLogin((p) => ({ ...p, [d.key]: { ...p[d.key], ...patch } }));
+                return (
+                  <li key={d.key} className="rounded-control border border-slate-200 p-3 text-sm">
+                    <label className="flex min-h-touch items-center gap-3">
+                      <input type="checkbox" checked={Boolean(own)} disabled={probing} onChange={(e) => setOwnLogin((p) => {
+                        const next = { ...p };
+                        if (e.target.checked) next[d.key] = { username: cred.username, password: "" };
+                        else delete next[d.key];
+                        return next;
+                      })} />
+                      <span className="min-w-0 break-words"><b>{d.label}</b> · {t.ownLogin}</span>
+                    </label>
+                    {d.link_login && !own && <p className="text-xs text-slate-600">{t.linkHasLogin}</p>}
+                    {own && (
+                      <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                        <div><label className={label} htmlFor={`ou-${d.key}`}>{t.username}</label><input id={`ou-${d.key}`} className={input} autoComplete="off" value={own.username} onChange={(e) => set({ username: e.target.value })} /></div>
+                        <div><label className={label} htmlFor={`op-${d.key}`}>{t.password}</label><input id={`op-${d.key}`} className={input} type="password" autoComplete="new-password" value={own.password} onChange={(e) => set({ password: e.target.value })} /></div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <button type="button" className={btn} onClick={probeAll} disabled={probing}>{probing ? `${t.checking}…` : t.checkAll}</button>
-          {lockoutStop && <p className="rounded-control bg-amber-50 px-3 py-2 text-sm text-amber-900">{t.stoppedLockout}</p>}
           <ul className="grid gap-3 sm:grid-cols-2" data-testid="probe-results">
             {probeResults.map((r) => {
               const v = r.result?.verification || {};
               return (
                 <li key={r.key} className="rounded-control border border-slate-200 p-3 text-sm">
-                  <div className="font-bold text-slate-900">{r.label}</div>
+                  <div className="break-words font-bold text-slate-900">{r.label}</div>
                   {r.status === "running" && <div className="text-slate-600">{t.checking}…</div>}
                   {r.status !== "running" && r.result?.ok && (
                     <>

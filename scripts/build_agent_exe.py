@@ -1,12 +1,18 @@
-"""Build the single-file edge agent executable with PyInstaller (Windows or Linux, build on the target OS).
+"""Build the single-file edge agent with PyInstaller (Windows or Linux, build on the target OS).
 
-  python scripts/build_agent_exe.py            -> dist-agent/camtrack-agent(.exe)
+  python scripts/build_agent_exe.py                                  -> dist-agent/camtrack-agent(.exe), command line
+  python scripts/build_agent_exe.py --setup --server https://YOUR-SERVER
+                                                                     -> dist-agent/CamTrackSetup.exe, double-click setup
 
-Usage on the shop PC:
-  camtrack-agent --pair ABC123 --server https://YOUR-CAMTRACK-SERVER
+CamTrackSetup.exe asks the shop owner only for the pairing code; the server address is built in. Put the file on a
+public https address and set WINDOWS_INSTALLER_URL on the server: the Add cameras page then shows a download button.
+The file is not code-signed, so Windows SmartScreen warns about it until you sign it with your own certificate.
+
+Command line: camtrack-agent --pair ABC123 --server https://YOUR-CAMTRACK-SERVER
 The config (API key, offline queue) is written next to the executable.
 """
 
+import argparse
 import os
 import subprocess
 import sys
@@ -17,17 +23,37 @@ SEP = ";" if os.name == "nt" else ":"
 
 
 def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--setup", action="store_true", help="Build the double-click Windows setup")
+    p.add_argument("--server", default="", help="Server address built into the setup; without it the setup asks for one")
+    args = p.parse_args()
+    if args.setup and os.name != "nt":
+        p.error("--setup builds a Windows program and must run on Windows")
+    if args.server and not args.setup:
+        p.error("--server goes with --setup")
+    name = "CamTrackSetup" if args.setup else "camtrack-agent"
+    work = ROOT / "build-agent"
+    work.mkdir(exist_ok=True)
+    extra = ["--exclude-module", "tkinter"]
+    if args.setup:
+        sys.path.insert(0, str(ROOT / "edge-agent"))
+        from win_setup import clean_server
+
+        server_file = work / "setup_server.txt"
+        server_file.write_text(clean_server(args.server) if args.server else "", encoding="utf-8")
+        extra = ["--noconsole", "--hidden-import", "win_setup", "--add-data", f"{server_file}{SEP}."]
     cmd = [
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
-        "--name", "camtrack-agent",
+        "--name", name,
         "--distpath", str(ROOT / "dist-agent"),
-        "--workpath", str(ROOT / "build-agent"),
-        "--specpath", str(ROOT / "build-agent"),
+        "--workpath", str(work),
+        "--specpath", str(work),
         "--paths", str(ROOT), "--paths", str(ROOT / "edge-agent"),
         "--add-data", f"{ROOT / 'edge-agent' / 'models' / 'yolox_nano.onnx'}{SEP}models",
         "--collect-binaries", "onnxruntime",
         "--hidden-import", "edge_core.qr_onboarding",
-        "--exclude-module", "tkinter", "--exclude-module", "matplotlib", "--exclude-module", "flask",
+        "--exclude-module", "matplotlib", "--exclude-module", "flask",
+        *extra,
         str(ROOT / "edge-agent" / "agent_main.py"),
     ]
     subprocess.run(cmd, check=True)

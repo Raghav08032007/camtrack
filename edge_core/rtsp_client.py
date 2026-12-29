@@ -43,6 +43,8 @@ def _split(url: str) -> tuple[str, int, str, str, str]:
     user = unquote(p.username or "")
     pw = unquote(p.password or "")
     path = p.path or "/"
+    if p.params:
+        path += ";" + p.params
     if p.query:
         path += "?" + p.query
     hostpart = f"[{host}]" if ":" in host else host

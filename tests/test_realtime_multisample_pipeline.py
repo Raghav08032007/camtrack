@@ -127,7 +127,11 @@ def test_live_sample_mjpeg_stream():
         # Phase 3 live view: the shared reader serves the sample file's frames as JPEGs
         app.config["LIVE_OPEN_CAPTURE"] = lambda _u: cv2.VideoCapture(sample_vid)
         assert client.post(f"/api/cameras/{cam['id']}/live/start", headers=headers).status_code == 200
-        frame_res = client.get(f"/api/cameras/{cam['id']}/live/frame?wait=2", headers=headers)
+        # Ask again on 204 (no picture yet), as the browser does: the first face blur can take 4 s on a slow PC.
+        for _ in range(8):
+            frame_res = client.get(f"/api/cameras/{cam['id']}/live/frame?wait=2", headers=headers)
+            if frame_res.status_code != 204:
+                break
         assert frame_res.status_code == 200
         assert frame_res.mimetype == "image/jpeg" and frame_res.data[:2] == b"\xff\xd8"
         with app.app_context():

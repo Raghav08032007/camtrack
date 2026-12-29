@@ -16,7 +16,7 @@ from backend.app.extensions import db
 from backend.app.models import AuditLog, Camera, EdgeAgent, EdgeCommand, Event, Organization, Site
 from edge_core.camera_probe import FIXES
 from edge_core.crypto import decrypt_secret, encrypt_secret, mask_rtsp_url
-from edge_core.rtsp_library import public_library
+from edge_core.rtsp_library import parse_stream_link, public_library
 
 onboarding_bp = Blueprint("onboarding", __name__, url_prefix="/api")
 
@@ -48,6 +48,11 @@ def _validate_probe_payload(p: dict[str, Any]) -> str | None:
         except (TypeError, ValueError):
             return "usb_index must be a number"
         return None
+    if p.get("stream_url"):
+        link = parse_stream_link(p["stream_url"])
+        if link is None:
+            return "Paste the full link, like rtsp://192.168.1.20:554/stream1, with the camera's IP address in it"
+        p["ip"] = link["ip"]  # the address that is checked below is the one that will be opened
     try:
         ip = ipaddress.ip_address(str(p.get("ip") or "").strip())
     except ValueError:
@@ -68,7 +73,8 @@ def _validate_probe_payload(p: dict[str, Any]) -> str | None:
 @onboarding_bp.get("/rtsp-library")
 @jwt_required()
 def rtsp_library():
-    return jsonify({"brands": public_library(), "fixes": FIXES})
+    return jsonify({"brands": public_library(), "fixes": FIXES,
+                    "windows_installer_url": current_app.config.get("WINDOWS_INSTALLER_URL") or None})
 
 
 def _validate_export(agent: EdgeAgent, p: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:

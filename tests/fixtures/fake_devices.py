@@ -97,8 +97,11 @@ class FakeOnvifCamera:
     """ONVIF device+media service checking WS-Security PasswordDigest."""
 
     def __init__(self, user: str, password: str, rtsp_port: int, stream_path: str = "/Streaming/Channels/101",
-                 manufacturer: str = "HIKVISION") -> None:
+                 manufacturer: str = "HIKVISION", recorder_paths: tuple[str, ...] = (), port: int = 0) -> None:
+        """`recorder_paths`: act as a recorder with one camera per path. Each camera's sub stream is its path + "/sub"
+        and is smaller than the one before, so picking "the smallest profile" overall gives the wrong camera."""
         outer = self
+        self.recorder_paths = recorder_paths
         self.user, self.password, self.rtsp_port, self.stream_path, self.manufacturer = user, password, rtsp_port, stream_path, manufacturer
         self.calls: list[str] = []
 
@@ -132,6 +135,22 @@ class FakeOnvifCamera:
                     "GetStreamUri": f"<trt:GetStreamUriResponse><trt:MediaUri><tt:Uri>rtsp://10.9.9.9:{outer.rtsp_port}{outer.stream_path}</tt:Uri>"
                         "</trt:MediaUri></trt:GetStreamUriResponse>",
                 }
+                if outer.recorder_paths:
+                    if op == "GetProfiles":
+                        self._send(200, "<trt:GetProfilesResponse>" + "".join(
+                            f'<trt:Profiles token="P{n}{kind}"><tt:Name>Cam{n}</tt:Name><tt:VideoSourceConfiguration token="VSC{n}">'
+                            f"<tt:SourceToken>VS{n}</tt:SourceToken></tt:VideoSourceConfiguration><tt:VideoEncoderConfiguration>"
+                            f"<tt:Resolution><tt:Width>{w}</tt:Width><tt:Height>{w // 2}</tt:Height></tt:Resolution>"
+                            "</tt:VideoEncoderConfiguration></trt:Profiles>"
+                            for n in range(1, len(outer.recorder_paths) + 1)
+                            for kind, w in (("main", 1000 + 100 * n), ("sub", 700 - 100 * n))) + "</trt:GetProfilesResponse>")
+                        return
+                    if op == "GetStreamUri":
+                        n, kind = re.search(r"<ProfileToken>P(\d+)(main|sub)<", body).groups()
+                        path = outer.recorder_paths[int(n) - 1] + ("/sub" if kind == "sub" else "")
+                        self._send(200, f"<trt:GetStreamUriResponse><trt:MediaUri><tt:Uri>rtsp://10.9.9.9:{outer.rtsp_port}"
+                                        f"{path.replace('&', '&amp;')}</tt:Uri></trt:MediaUri></trt:GetStreamUriResponse>")
+                        return
                 self._send(200, replies[op])
 
             def _send(self, code, inner):
@@ -145,7 +164,7 @@ class FakeOnvifCamera:
                 self.end_headers()
                 self.wfile.write(data)
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.port = self.httpd.server_address[1]
         self.xaddr = f"http://127.0.0.1:{self.port}/onvif/device_service"
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()

@@ -1,6 +1,10 @@
 """Credential encryption and RTSP URL masking utilities."""
 
+import re
 from urllib.parse import quote, urlparse, urlunparse
+
+# Many unbranded DVRs carry the login inside the stream path: /user=admin&password=x&channel=1&stream=0.sdp
+_PATH_SECRET_RX = re.compile(r"(?i)((?:password|passwd|pwd|pass)=).*?(?=&|_channel=|_stream=|$)")
 
 
 def encrypt_secret(plaintext: str, fernet_key: str) -> str:
@@ -24,6 +28,11 @@ def decrypt_secret(ciphertext: str, fernet_key: str) -> str:
         raise ValueError("Invalid FERNET_KEY or corrupted encrypted credential") from exc
 
 
+def mask_path_secrets(path: str) -> str:
+    """Hide a password written inside a stream path or query string."""
+    return _PATH_SECRET_RX.sub(r"\1****", path)
+
+
 def mask_rtsp_url(rtsp_url: str) -> str:
     """Redact any password in an RTSP URL so it is safe for APIs and logs."""
     try:
@@ -32,7 +41,7 @@ def mask_rtsp_url(rtsp_url: str) -> str:
         return "rtsp://***"
 
     if parsed.password is None and parsed.username is None:
-        return rtsp_url
+        return mask_path_secrets(rtsp_url)
 
     host = parsed.hostname or ""
     port_part = f":{parsed.port}" if parsed.port else ""
@@ -42,7 +51,7 @@ def mask_rtsp_url(rtsp_url: str) -> str:
         user_part = ""
 
     netloc = f"{user_part}{host}{port_part}"
-    return urlunparse((parsed.scheme, netloc, parsed.path, parsed.params, parsed.query, parsed.fragment))
+    return mask_path_secrets(urlunparse((parsed.scheme, netloc, parsed.path, parsed.params, parsed.query, parsed.fragment)))
 
 
 def build_rtsp_url(

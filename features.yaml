@@ -85,7 +85,8 @@ features:
     plan_phase: 1
     backend_prefixes: [/api/sites, /api/cameras, /api/brands, /api/rtsp-library]
     frontend_route: /cameras/new
-    test_evidence: tests/test_phase1_camera_connection.py, tests/test_phase1_onboarding_api.py, docs/phase1_recovery.json, frontend/e2e/phase1-onboarding.spec.js
+    test_evidence: tests/test_phase1_camera_connection.py, tests/test_phase1_onboarding_api.py, docs/phase1_recovery.json, frontend/e2e/phase1-onboarding.spec.js,
+      tests/test_phase14_easy_connect.py, tests/test_phase14_win_setup.py, frontend/e2e/phase14-easy-connect.spec.js
     known_limits: >-
       Proven only against fake RTSP/ONVIF servers and a MediaMTX relay with digest auth (not a physical camera).
       On a real site network, discovery (Hikvision SADP + two-pass RTSP scan) found a Hikvision DS-7108HGHI-K1 DVR
@@ -96,6 +97,10 @@ features:
       rendered scenes: pans/tilts 4-10% caught 18/18, parked object and dimming ignored 12/12, camera turned to a
       different scene caught only 10/30. Very plain views (<4 detailed tiles of 12) report low_detail, never moved.
       Dahua/CP Plus paths come from secondary sources; Uniview, Ezviz and generic paths are unverified.
+      Reading a recorder's camera list over ONVIF, a login per device and pasted RTSP links are tested on a fake
+      recorder and the test relay only. A recorder with a separate ONVIF login can report a wrong password.
+      The Windows setup is tested on one development PC, is not code-signed (SmartScreen warns), and runs only while
+      that Windows user is signed in.
 
   - id: zones_and_line_cross
     name: Zones, intrusion and line-crossing counting

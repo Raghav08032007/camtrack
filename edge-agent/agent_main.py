@@ -5,11 +5,19 @@ import sys
 from pathlib import Path
 
 if getattr(sys, "frozen", False):
+    bundle = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    if (bundle / "setup_server.txt").exists():  # CamTrackSetup.exe: double-click setup for a Windows shop PC
+        import win_setup
+
+        code = win_setup.main(sys.argv[1:])
+        if code is not None:
+            sys.exit(code)
+
     import yaml
 
     base = Path(sys.executable).resolve().parent
     # --onefile unpacks to a new temp folder on every start, so refresh the model path each run.
-    bundled_model = Path(getattr(sys, "_MEIPASS", base)) / "models" / "yolox_nano.onnx"
+    bundled_model = bundle / "models" / "yolox_nano.onnx"
     cfg_path = base / "config.yaml"
     cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) if cfg_path.exists() else {}
     cfg = cfg or {}
