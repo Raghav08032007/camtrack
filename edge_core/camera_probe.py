@@ -21,6 +21,7 @@ from edge_core.onvif_client import OnvifError, find_service, resolve_stream
 from edge_core.placement import analyze_camera_placement
 from edge_core.rtsp_client import classify, rtsp_request
 from edge_core.rtsp_library import build_url, candidate_paths, parse_stream_link
+from edge_core.usb_camera import UsbView, looks_empty, usb_url
 
 # Plain-language fixes; the UI translates by code (EN/TA/HI).
 FIXES: dict[str, str] = {
@@ -35,6 +36,8 @@ FIXES: dict[str, str] = {
                            "or copy the RTSP address from the camera's manual into 'Advanced: stream address'.",
     "LINK_NOT_FOUND": "The camera answered, but it has no video at this link. Check the part of the link after the IP address.",
     "NO_VIDEO": "The stream opened but no video arrived. Switch the camera stream to H.264, or try the sub-stream.",
+    "USB_NOT_FOUND": "No picture from this USB device. Check it is plugged in and not used by another app.",
+    "EMPTY_CELL": "This part of the DVR screen is blank, so it was left out.",
     "LOW_QUALITY": "Video works but the picture is poor (too dark or blurred). Clean the lens, add light, or refocus.",
     "AGENT_OFFLINE": "The CamTrack box at this site is offline. Check it is switched on and connected to the internet.",
 }
@@ -56,7 +59,7 @@ def grab_frame(url: str, timeout: float = 8.0, frames: int = 30) -> tuple[Option
 
     def _work() -> tuple[Optional[Any], dict[str, Any]]:
         if url.startswith("usb://"):
-            cap = cv2.VideoCapture(int(url[6:] or 0))
+            cap = UsbView(url)
         else:
             os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|stimeout;5000000"
             cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
@@ -112,6 +115,7 @@ def verify_frame(url: str, timeout: float = 8.0) -> dict[str, Any]:
         "placement": placement,
         "quality_warning": {"reason_code": "LOW_QUALITY", "fix": FIXES["LOW_QUALITY"]} if low else None,
         "thumbnail_b64": _thumbnail_b64(frame),
+        "empty": looks_empty(frame),
     }
 
 
@@ -243,11 +247,13 @@ def _fail(code: str, attempts: list[dict[str, Any]], device: dict[str, str]) -> 
     return {"ok": False, "reason_code": code, "fix": FIXES[code], "attempts": attempts, "onvif_device": device}
 
 
-def probe_usb(index: int) -> dict[str, Any]:
-    url = f"usb://{int(index)}"
-    v = verify_frame(url, timeout=10.0)
-    if not v["ok"]:
-        return {"ok": False, "reason_code": "NO_VIDEO", "fix": "No picture from this USB camera. Check it is plugged in and not used by another app.",
-                "attempts": [{"method": "usb", "index": index, "result": "NO_VIDEO"}]}
+def probe_usb(index: int, grid: int = 1, cell: int = 1) -> dict[str, Any]:
+    """Check a USB camera, or one camera of a `grid` x `grid` DVR screen on an HDMI capture stick."""
+    url = usb_url(index, grid, cell)
+    v = verify_frame(url, timeout=30.0)
+    code = "USB_NOT_FOUND" if not v["ok"] else "EMPTY_CELL" if grid > 1 and v["empty"] else None
+    attempts = [{"method": "usb", "index": index, "result": code or "OK"}]
+    if code:
+        return {"ok": False, "reason_code": code, "fix": FIXES[code], "attempts": attempts}
     return {"ok": True, "reason_code": None, "fix": None, "rtsp_url": url, "rtsp_url_masked": url, "path": url,
-            "path_source": "usb", "attempts": [{"method": "usb", "index": index, "result": "OK"}], "verification": v}
+            "path_source": "usb", "attempts": attempts, "verification": v}

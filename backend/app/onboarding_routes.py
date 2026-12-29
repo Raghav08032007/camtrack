@@ -17,6 +17,7 @@ from backend.app.models import AuditLog, Camera, EdgeAgent, EdgeCommand, Event, 
 from edge_core.camera_probe import FIXES
 from edge_core.crypto import decrypt_secret, encrypt_secret, mask_rtsp_url
 from edge_core.rtsp_library import parse_stream_link, public_library
+from edge_core.usb_camera import GRIDS
 
 onboarding_bp = Blueprint("onboarding", __name__, url_prefix="/api")
 
@@ -47,6 +48,12 @@ def _validate_probe_payload(p: dict[str, Any]) -> str | None:
                 return "usb_index must be 0-9"
         except (TypeError, ValueError):
             return "usb_index must be a number"
+        try:
+            grid, cell = int(p.get("grid") or 1), int(p.get("cell") or 1)
+        except (TypeError, ValueError):
+            return "grid and cell must be numbers"
+        if grid not in (1, *GRIDS) or not 1 <= cell <= grid * grid:
+            return "grid must be 1, 2, 3 or 4, and cell one of its cameras"
         return None
     if p.get("stream_url"):
         link = parse_stream_link(p["stream_url"])

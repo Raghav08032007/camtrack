@@ -12,6 +12,7 @@ import cv2
 import numpy as np
 
 from edge_core.crypto import mask_rtsp_url
+from edge_core.usb_camera import UsbView, parse_usb_url
 
 REASON_FIXES: dict[str, str] = {
     "URL_INVALID": "Check the stream URL format. It must start with rtsp://, rtsps://, http://, or https:// and include a valid host.",
@@ -64,7 +65,7 @@ def validate_rtsp_url(rtsp_url: str, allow_private_ips: bool = True) -> tuple[bo
         # Local USB/webcam device on the edge box; meaningless (and blocked) in cloud mode.
         if not allow_private_ips:
             return False, "USB cameras can only be added through the CamTrack box at the site."
-        return (True, None) if (parsed.netloc or "0").isdigit() else (False, REASON_FIXES["URL_INVALID"])
+        return (True, None) if parse_usb_url(trimmed) else (False, REASON_FIXES["URL_INVALID"])
 
     if parsed.scheme.lower() not in {"rtsp", "rtsps", "http", "https"}:
         return False, REASON_FIXES["URL_INVALID"]
@@ -139,7 +140,7 @@ def _open_and_grab(rtsp_url: str, timeout_seconds: float) -> tuple[Optional[np.n
         rtsp_url = rtsp_url.replace("://localhost", "://127.0.0.1", 1).replace("@localhost", "@127.0.0.1", 1)
 
     if parsed.scheme == "usb":
-        cap = cv2.VideoCapture(int(parsed.netloc or 0))
+        cap = UsbView(rtsp_url)
         try:
             ok, frame = cap.read() if cap.isOpened() else (False, None)
             if not ok or frame is None:

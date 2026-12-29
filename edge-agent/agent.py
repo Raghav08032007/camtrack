@@ -37,6 +37,7 @@ from edge_core.discovery import discover_devices, find_device
 from edge_core.health import CameraHealthMonitor, StreamRateWatchdog
 from edge_core.plate_reader import load_reader
 from edge_core.rtsp_client import classify, rtsp_request
+from edge_core.usb_camera import UsbView
 
 AGENT_VERSION = "1.2.0"
 HEALTH_CHECK_SECONDS = 30.0
@@ -141,7 +142,7 @@ class CameraWorker(threading.Thread):
     def _open_capture(self) -> cv2.VideoCapture:
         url = self._normalized_url()
         if url.startswith("usb://"):
-            return cv2.VideoCapture(int(url[6:] or 0))
+            return UsbView(url)  # shared: a DVR screen on one capture stick can be several cameras
         os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|stimeout;8000000"
         # OpenCV's own limits (default 30 s each, and a silent link was retried three times, so a pulled cable
         # went unnoticed for about 90 s in the Phase 3 soak).
@@ -628,7 +629,7 @@ def run_command(kind: str, payload: dict[str, Any], locator: DeviceLocator,
         return {"ok": True, **res}, None
     if kind == "probe":
         if "usb_index" in payload:
-            res = probe_usb(int(payload["usb_index"]))
+            res = probe_usb(int(payload["usb_index"]), int(payload.get("grid") or 1), int(payload.get("cell") or 1))
         elif payload.get("stream_url"):
             res = probe_link(str(payload["stream_url"]), str(payload.get("username") or ""), str(payload.get("password") or ""))
         else:

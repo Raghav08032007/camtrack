@@ -70,6 +70,7 @@ export default function AddCameraWizardPage() {
   const [selected, setSelected] = useState({});
   const [manual, setManual] = useState({ ip: "", brand: "", port: "", channels: "1", custom_path: "" });
   const [usbIndex, setUsbIndex] = useState("");
+  const [usbGrid, setUsbGrid] = useState("1"); // cameras per side when the USB device is a DVR screen
   const [link, setLink] = useState("");
   const [linkErr, setLinkErr] = useState(false);
 
@@ -81,6 +82,7 @@ export default function AddCameraWizardPage() {
 
   // step 5/6
   const [names, setNames] = useState({});
+  const [leftOut, setLeftOut] = useState({}); // result key -> true when the owner does not want this camera
   const [added, setAdded] = useState([]);
   const [adding, setAdding] = useState(false);
   const [testMsg, setTestMsg] = useState("");
@@ -170,7 +172,7 @@ export default function AddCameraWizardPage() {
   function addUsb() {
     if (usbIndex === "") return;
     const key = `u-${usbIndex}`;
-    setDevices((prev) => [...prev.filter((p) => p.key !== key), { key, usb_index: Number(usbIndex), label: `${t.usb} #${usbIndex}`, channels: 1 }]);
+    setDevices((prev) => [...prev.filter((p) => p.key !== key), { key, usb_index: Number(usbIndex), grid: Number(usbGrid), label: `${t.usb} #${usbIndex}`, channels: Number(usbGrid) ** 2 }]);
     setSelected((prev) => ({ ...prev, [key]: true }));
   }
 
@@ -213,7 +215,7 @@ export default function AddCameraWizardPage() {
           const pending = { ...row, key: `${d.key}-${ch}`, label: entryLabel, status: "running" };
           show([pending]);
           let payload;
-          if (d.usb_index !== undefined) payload = { usb_index: d.usb_index };
+          if (d.usb_index !== undefined) payload = { usb_index: d.usb_index, grid: d.grid, cell: ch };
           else if (d.stream_url) payload = { stream_url: d.stream_url, ...login };
           else {
             payload = {
@@ -232,7 +234,7 @@ export default function AddCameraWizardPage() {
             askOwn.push(d.key);
             break;
           }
-          if (code === "UNREACHABLE" || code === "PASSWORD_REQUIRED") break; // the device's other channels will fail too
+          if (["UNREACHABLE", "PASSWORD_REQUIRED", "USB_NOT_FOUND"].includes(code)) break; // the device's other channels will fail too
           // The recorder itself says how many cameras it has; a typed or guessed count may be too low.
           if (!d.custom_path) channels = Math.min(64, Math.max(channels, Number(done.result.onvif_cameras) || 1));
         }
@@ -261,7 +263,7 @@ export default function AddCameraWizardPage() {
     const created = [...added];
     try {
       for (const r of okResults) {
-        if (created.some((c) => c.key === r.key)) continue;
+        if (leftOut[r.key] || created.some((c) => c.key === r.key)) continue;
         const cam = await api.addCameraFromProbe(siteId, { command_id: r.command_id, name: (names[r.key] || r.label).slice(0, 120) });
         created.push({ key: r.key, camera: cam });
         setAdded([...created]);
@@ -416,9 +418,18 @@ export default function AddCameraWizardPage() {
               </div>
               <p id="m-link-help" className={`mt-1 text-xs ${linkErr ? "text-rose-700" : "text-slate-600"}`} role={linkErr ? "alert" : undefined}>{linkErr ? t.linkBad : t.linkHelp}</p>
             </div>
-            <div className="mt-4 flex items-end gap-2 border-t border-slate-100 pt-3">
+            <div className="mt-4 border-t border-slate-100 pt-3">
+            <div className="flex flex-wrap items-end gap-2">
               <div><label className={label} htmlFor="usb">{t.usb}</label><input id="usb" className={input} type="number" min="0" max="9" placeholder="0" value={usbIndex} onChange={(e) => setUsbIndex(e.target.value)} /></div>
-              <button type="button" className={btnGhost} onClick={addUsb} disabled={usbIndex === ""}>{t.addToList}</button>
+              <div>
+                <label className={label} htmlFor="usb-grid">{t.usbGrid}</label>
+                <select id="usb-grid" className={input} value={usbGrid} onChange={(e) => setUsbGrid(e.target.value)} aria-describedby="usb-help">
+                  {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n * n}</option>)}
+                </select>
+              </div>
+              <button type="button" className={btnGhost} onClick={addUsb} disabled={usbIndex === ""} data-testid="add-usb">{t.addToList}</button>
+            </div>
+            <p id="usb-help" className="mt-1 text-xs text-slate-600">{t.usbHelp}</p>
             </div>
           </details>
           <p className="text-xs text-slate-600">{chosen.length} {t.selected}</p>
@@ -428,7 +439,7 @@ export default function AddCameraWizardPage() {
       {step === 3 && (
         <div className={`${card} space-y-4`}>
           <h2 className="text-base font-bold text-slate-900">{t.loginTitle}</h2>
-          <p className="text-sm text-slate-600">{t.loginHelp}</p>
+          <p className="text-sm text-slate-600">{needLogin.length > 0 ? t.loginHelp : t.noLogin}</p>
           {needLogin.length > 0 && <div className="grid gap-3 sm:grid-cols-3">
             <div><label className={label} htmlFor="cu">{t.username}</label><input id="cu" className={input} autoComplete="off" value={cred.username} onChange={(e) => setCred({ ...cred, username: e.target.value })} /></div>
             <div><label className={label} htmlFor="cp">{t.password}</label><input id="cp" className={input} type="password" autoComplete="new-password" value={cred.password} onChange={(e) => setCred({ ...cred, password: e.target.value })} /></div>
@@ -501,12 +512,13 @@ export default function AddCameraWizardPage() {
           <h2 className="text-base font-bold text-slate-900">{t.nameTitle}</h2>
           {okResults.map((r) => (
             <div key={r.key} className="flex items-center gap-3">
+              <input type="checkbox" checked={!leftOut[r.key]} disabled={adding || added.some((a) => a.key === r.key)} onChange={(e) => setLeftOut((p) => ({ ...p, [r.key]: !e.target.checked }))} aria-label={`${t.include}: ${r.label}`} />
               {r.result?.verification?.thumbnail_b64 && <img alt="" className="h-12 w-20 rounded object-cover" src={`data:image/jpeg;base64,${r.result.verification.thumbnail_b64}`} />}
-              <input className={input} placeholder={t.namePlaceholder} value={names[r.key] || ""} onChange={(e) => setNames({ ...names, [r.key]: e.target.value })} aria-label={r.label} />
+              <input className={input} placeholder={t.namePlaceholder} value={names[r.key] || ""} disabled={leftOut[r.key]} onChange={(e) => setNames({ ...names, [r.key]: e.target.value })} aria-label={r.label} />
               {added.some((a) => a.key === r.key) && <span className="text-xs font-bold text-emerald-700">✓ {t.added}</span>}
             </div>
           ))}
-          <button type="button" className={btn} onClick={addAll} disabled={adding}>{t.addCameras}</button>
+          <button type="button" className={btn} onClick={addAll} disabled={adding || okResults.every((r) => leftOut[r.key])}>{t.addCameras}</button>
         </div>
       )}
 
