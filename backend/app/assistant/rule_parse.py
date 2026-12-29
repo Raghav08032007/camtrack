@@ -71,9 +71,12 @@ KIND_RULES: list[tuple[str, re.Pattern]] = [
     ("fire_smoke_experimental", re.compile(r"\b(fire|smoke|flame|flames|burning)\b|தீ|आग|धुआं")),
     ("fall_assistive_experimental", re.compile(r"\b(falls?|fallen|falls down|slips?|collapses?)\b")),
     ("vehicle_gate_dwell", re.compile(r"\b(vehicle|car|truck|lorry|van|bike|tempo)s?\b.*\b(waits?|waiting|stays?|"
-                                      r"parked|stands?|standing|for more than|longer than)\b")),
+                                      r"parked|stands?|standing|stuck|sits?|sitting|idles?|idling|for more than|"
+                                      r"longer than)\b|(गाड़ी|गाडी|ट्रक|वाहन|लॉरी|टेम्पो|வண்டி|வாகன|லாரி)"
+                                      r".*(रुक|खड़ी|खड़ा|खड़े|நின்|நிற்)")),
     ("vehicle_gate_entry", re.compile(r"\b(vehicle|car|truck|lorry|van|bike|tempo)s?\b.*\b(arrives?|enters?|"
-                                      r"comes?|at the gate|reaches)\b")),
+                                      r"comes?|at the gate|reaches)\b|(गाड़ी|गाडी|ट्रक|वाहन|लॉरी|टेम्पो|வண்டி|"
+                                      r"வாகன|லாரி).*(आए|आये|आती|आता|पहुँच|पहुंच|வந்த|வரு)")),
     ("queue_walkaway", re.compile(r"\b(leaves?|left|walks? (out|away)|walk-?away)\b.*\b(queue|line)\b|"
                                   r"without being served")),
     ("queue_surge", re.compile(r"\b(queue|waiting in line|in line|line of)\b|வரிசை|कतार|लाइन में")),
@@ -205,11 +208,11 @@ def _days(q: str) -> Optional[list[int]]:
 def _duration(q: str) -> Optional[int]:
     m = re.search(rf"(?:for|more than|longer than|over|at least|exceeds?|beyond|than)?\s*\b{NUM}\s*"
                   rf"(seconds?|secs?|minutes?|mins?|hours?|hrs?)\b", q)
+    if re.search(r"\bhalf an? hour\b|आधा घंटा|आधे घंटे|அரை மணி", q):
+        return 1800  # before the number pattern, which reads "an hour" as 60 minutes
     if m:
         n, unit = _num(m.group(1)), m.group(2)
         return n * (1 if unit.startswith("s") else 3600 if unit.startswith("h") else 60)
-    if re.search(r"\bhalf an hour\b", q):
-        return 1800
     m = re.search(r"(\d+)\s*(நிமிட|मिनट|நொடி|सेकंड|மணி நேர|घंटे)", q)
     if m:
         n, unit = int(m.group(1)), m.group(2)
@@ -377,6 +380,11 @@ PLACE_STOP = {"night", "the night", "opening hours", "business hours", "quiet ho
               "work", "being served", "something", "possible fire", "intrusions", "all", "least", "most"}
 
 
+LOCAL_PLACES = (("गेट", "gate"), ("फाटक", "gate"), ("கேட்", "gate"), ("கவுண்டர்", "counter"),
+                ("काउंटर", "counter"), ("दरवाज़", "door"), ("दरवाज", "door"), ("வாசல்", "door"),
+                ("पार्किंग", "parking"), ("பார்க்கிங்", "parking"), ("गोदाम", "store room"), ("குடோன்", "store room"))
+
+
 def _places(q: str) -> list[str]:
     """Place phrases as written: 'in the store room', 'at the gate', 'the billing counter has'."""
     out: list[str] = []
@@ -394,6 +402,10 @@ def _places(q: str) -> list[str]:
     if m and m.group(1) not in PLACE_STOP and not re.match(r"^(someone|anyone|somebody|anybody|a |any |nobody|"
                                                            r"no one|there|it|a vehicle|more)", m.group(1)):
         out.append(m.group(1).strip())
+    # Common place words written in Tamil or Hindi script, read as the English place word.
+    for word, place in LOCAL_PLACES:
+        if word in q and place not in out:
+            out.append(place)
     # Tamil/Hindi requests name places in English (Billing Counter-ல், Back Store में), as owners type them.
     for m in re.finditer(r"([a-z][a-z ]{2,30}?)\s*(?:-?ல்|-?இல்|-?இல|\s+पर|\s+में)(?=\s|$)", q):
         out.append(m.group(1).strip())

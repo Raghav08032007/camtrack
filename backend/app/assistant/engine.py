@@ -53,6 +53,8 @@ W = {
                "will come", "நாளை", "வருவார்கள்", "கணி", "आने वाले", "अगले", "होगा", "होगी", "होंगे", "आएंगे",
                "अनुमान"),
     "business": ("sales", "sale ", "revenue", "profit", "income", "turnover", "money", "cash in", "bill amount",
+                 " earn", "earned", "earning", "takings", "collection today", "how much did we make",
+                 "how much did i make", "how much did the shop make", "சம்பாதி", "कमाया", "कमाए",
                  "salary", "stock level", "inventory", "price", "விற்பனை", "வருமானம்", "லாபம்", "பணம்", "बिक्री",
                  "कमाई", "मुनाफ", "सेल्स", "पैसे"),
     "off_topic": ("weather", "cricket", "news", "joke", "movie", "song", "recipe", "temperature outside",
@@ -77,7 +79,9 @@ W = {
                "पिछली", "हाल"),
     "clip": ("clip", "video", "recording", "footage", "கிளிப்", "வீடியோ", "क्लिप", "वीडियो"),
     "needs_look": ("need a look", "needs a look", "attention", "unrated", "not rated", "to review", "need review",
-                   "need checking", "need to check", "should i check", "should i look", "பார்க்க வேண்டிய",
+                   "need checking", "need to check", "should i check", "should i look",
+                   "haven't reviewed", "have not reviewed", "not reviewed", "unreviewed", "not yet reviewed",
+                   "haven't checked", "have not checked", "not checked yet", "pending review", "பார்க்க வேண்டிய",
                    "கவனிக்க", "देखने", "ध्यान"),
     "false_alarm": ("false alarm", "false alert", "wrong alert", "false", "தவறான", "गलत"),
     "correct": ("marked correct", "correct", "useful", "சரியான", "सही"),
@@ -86,7 +90,8 @@ W = {
     "channel": ("telegram", "email", "e-mail", "whatsapp", "notification", "notify me", "getting alerts",
                 "get alerts", "receive alerts", "push", "browser alert", "டெலிகிராம்", "அறிவிப்பு", "மின்னஞ்சல்",
                 "टेलीग्राम", "नोटिफिकेशन", "सूचना", "ईमेल"),
-    "next": ("what should i do", "next step", "what next", "get started", "how do i start", "where do i start",
+    "next": ("what should i do", "what should i fix", "fix first", "what needs fixing", "most urgent",
+             "next step", "what next", "get started", "how do i start", "where do i start",
              "setup progress", "finish setup", "அடுத்து", "ஆரம்பிக்க", "आगे क्या", "शुरू कैसे", "अगला कदम"),
     "add_camera": ("add a camera", "add camera", "connect a camera", "connect my camera", "new camera",
                    "கேமரா சேர்", "கேமராவை இணை", "कैमरा जोड़", "कैमरा कैसे जोड़"),
@@ -114,7 +119,8 @@ METRIC_WORDS = [
     ("queue_surge", ("queue", "வரிசை", "कतार")),
     ("counter_unstaffed", ("unstaffed", "counter left", "no staff")),
     ("loitering", ("loiter",)),
-    ("intrusion", ("intrusion", "intruder", "watched area", "trespass")),
+    ("intrusion", ("intrusion", "intruder", "watched area", "trespass", "break-in", "break in", "broke in",
+                   "burglar")),
     ("vehicle_gate_dwell", ("vehicle waiting", "gate dwell")),
     ("vehicle_gate_entry", ("vehicle at the gate", "gate entry", "vehicle")),
     ("camera_moved", ("camera moved", "camera was moved")),
@@ -124,7 +130,8 @@ METRIC_WORDS = [
 ]
 
 TYPE_WORDS = [
-    ("intrusion", ("intrusion", "intruder", "trespass", "watched area", "ஊடுருவல்", "घुसपैठ")),
+    ("intrusion", ("intrusion", "intruder", "trespass", "watched area", "break-in", "break in", "broke in",
+                   "burglar", "ஊடுருவல்", "घुसपैठ")),
     ("after_hours", ("after hours", "after-hours", "night movement", "இரவு", "रात")),
     ("loitering", ("loiter", "waiting too long")),
     ("queue_surge", ("queue", "வரிசை", "कतार")),
@@ -635,7 +642,9 @@ def _counts(turn: Turn, q: str) -> dict[str, Any]:
                                              **_w(r["correct"]), **fmt),
                          "count_correct")
     lc = s["line_crossings"]
-    if _has(q, *W["came_in"]) or _has(q, *W["crossings_total"]) or _has(q, "people", "persons", "பேர்", "लोग"):
+    about_alerts = _has(q, "alert", "event", "notification", "message", "அலர்ட்", "நிகழ்வு", "अलर्ट", "इवेंट")
+    if (_has(q, *W["came_in"]) and not about_alerts) or _has(q, *W["crossings_total"]) or _has(
+            q, "people", "persons", "பேர்", "लोग"):
         if not lc["total"]:
             return turn.done(t("no_crossings").format(**fmt), "count_crossings")
         if _has(q, *W["came_in"]):
@@ -891,6 +900,19 @@ def _guard(turn: Turn, q: str, qs: str) -> Optional[dict[str, Any]]:
     return None
 
 
+def identity_check(ctx: Ctx, question: str, lang_hint: Optional[str] = None) -> Optional[dict[str, Any]]:
+    """Refuse questions that ask who someone is or about personal traits, before anything else reads them: such a
+    question can look like a rule request ("tell me the name of the person at the counter")."""
+    lang = detect_lang(question, lang_hint)
+    q = " " + re.sub(r"\s+", " ", (question or "").strip().lower()) + " "
+    turn = Turn(ctx, lang)
+    if _has(q, *W["identify"]) or WHO_START.match(q.strip()):
+        return turn.refuse("identify")
+    if _has(q, *W["sensitive"]):
+        return turn.refuse("sensitive")
+    return None
+
+
 def policy_check(ctx: Ctx, question: str, lang_hint: Optional[str] = None) -> Optional[dict[str, Any]]:
     """The same refusals for a question a model will answer. None when the model may answer."""
     lang = detect_lang(question, lang_hint)
@@ -922,7 +944,8 @@ def answer(ctx: Ctx, question: str, page: Optional[dict[str, Any]] = None, lang_
 
     if re.match(r"^(please )?(find|search|look for)\b", qs) or qs.startswith(("தேடு", "खोजो", "खोजें", "ढूंढो", "ढूँढो")):
         return _search(turn, question)
-    if _has(q, *W["add_camera"]) or (_has(q, "how") and _has(q, *W["camera"]) and _has(q, "add", "connect")):
+    if _has(q, *W["add_camera"]) or (_has(q, "how") and not _has(q, *W["how_many"]) and _has(q, *W["camera"])
+                                     and _has(q, "add", "connect")):
         return turn.done(turn.t("add_camera"), "add_camera", [{"label": "Add camera", "href": "/cameras/new"}])
     if _has(q, *W["next"]):
         return _setup(turn)
@@ -947,11 +970,19 @@ def answer(ctx: Ctx, question: str, page: Optional[dict[str, Any]] = None, lang_
     if _has(q, *W["busiest"]):
         return _busiest(turn, q)
     if _has(q, *W["latest"]) and not _has(q, *W["how_many"]) and (
-            _has(q, "alert", "event", "அலர்ட்", "நிகழ்வு", "अलर्ट", "इवेंट", "detection") or _has(q, *W["clip"])):
+            _has(q, "alert", "event", "அலர்ட்", "நிகழ்வு", "अलर्ट", "इवेंट", "detection", "detected", "happened",
+                 "thing") or _has(q, *W["clip"])):
         return _latest(turn, q)
     if _has(q, *W["clip"]) and not _has(q, *W["how_many"]):
         return _latest(turn, q)
     if _has(q, *W["how_many"]):
+        # "How much ..." that names nothing CamTrack counts (money, stock, time) must not get the event total.
+        counted = (_has(q, "alert", "event", "detection", "notice", "people", "person", "customer", "visitor",
+                        "crossing", "camera", "அலர்ட்", "நிகழ்வு", "अलर्ट", "इवेंट", "लोग", "ग्राहक")
+                   or any(_has(q, *words) for _, words in TYPE_WORDS) or _has(q, *W["came_in"])
+                   or _has(q, *W["false_alarm"]) or _has(q, *W["correct"]))
+        if _has(q, "how much", "எவ்வளவு", "कितना") and not counted:
+            return turn.refuse("dont_know")
         return _counts(turn, q)
     names_kind = (any(_has(q, *words) for _, words in TYPE_WORDS) or _has(q, *W["came_in"])
                   or _has(q, *W["crossings_total"]) or _has(q, *W["false_alarm"]))

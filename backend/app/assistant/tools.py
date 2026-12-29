@@ -440,7 +440,8 @@ TOOLS: dict[str, dict[str, Any]] = {
         "description": "Search the shop's events in plain words (what happened, camera, time such as 'yesterday "
                        "evening', severity, rating, number plate). Returns the filters it understood, the words it "
                        "could not use, how many events matched and the latest five.",
-        "params": {"query": "the owner's words"},
+        "params": {"query": {"type": "string", "description": "the owner's words"}},
+        "required": ["query"],
     },
     "bill_gate_checks": {
         "fn": bill_gate_checks,

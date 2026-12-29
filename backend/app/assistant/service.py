@@ -152,10 +152,20 @@ def _advice_reply(ctx: Ctx, question: str, lang: str) -> dict[str, Any]:
             "unverified_numbers": [], "suggestions": top}
 
 
+def _refusal_reply(result: dict[str, Any], lang: str) -> dict[str, Any]:
+    """A refusal from the built-in checks, in the same shape as every other chat reply."""
+    return {"answer": result["answer"], "refused": True, "reason": result.get("reason"),
+            "intent": result.get("intent"), "lang": lang, "provider": "offline", "provider_note": None,
+            "sources": [], "tools_used": [], "unverified_numbers": []}
+
+
 def chat(ctx: Ctx, question: str, page: Optional[dict[str, Any]] = None, lang_hint: Optional[str] = None,
          history: Optional[list[dict[str, Any]]] = None) -> dict[str, Any]:
     question = (question or "").strip()[:500]
     lang = engine.detect_lang(question, lang_hint)
+    ident = engine.identity_check(ctx, question, lang_hint)
+    if ident:
+        return _refusal_reply(ident, lang)
     # Phase 7: requests to watch for something, or to change a rule, become a draft the owner confirms. Drafts
     # hold rule settings, not facts about the shop, so they skip the number check; nothing is saved here.
     # Phase 8: a request for advice that names nothing to watch goes to the advisor, even when it is phrased like
@@ -168,7 +178,7 @@ def chat(ctx: Ctx, question: str, page: Optional[dict[str, Any]] = None, lang_hi
     if advice:
         guard = engine.policy_check(ctx, question, lang_hint)
         if guard:
-            return {**guard, "provider": "offline", "provider_note": None, "unverified_numbers": []}
+            return _refusal_reply(guard, lang)
         return _advice_reply(ctx, question, lang)
     status = provider_status(ctx)
     used, note = status["active"], status["note"]

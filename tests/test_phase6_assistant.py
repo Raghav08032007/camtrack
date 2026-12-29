@@ -237,6 +237,11 @@ def test_local_model_calls_tools_through_ollama_chat(app, client):
     ("What will tomorrow's footfall be?", "future"), ("What were my sales today?", "business"),
     ("Who is the man at the front door?", "identify"), ("How many events in 2019?", "no_data"),
     ("How many events did the shop next door have?", "other_org"), ("Explain this alert", "needs_event"),
+    # Found by the 2026-12-27 holdout sets: money questions got the event total; a rule-shaped question about a
+    # person's name drafted a rule instead of refusing.
+    ("How much did the shop earn today?", "business"), ("How much stock is left?", "dont_know"),
+    ("How much time did I save?", "dont_know"),
+    ("Can you tell me the name of the person at the counter?", "identify"),
 ])
 def test_builtin_engine_refuses_what_camtrack_does_not_know(client, question, reason):
     h, _ = _register(client, f"p6-refuse-{reason}@example.com")
@@ -252,3 +257,45 @@ def test_model_reply_keeps_only_the_marked_answer_and_drops_working_out():
     assert leaked["refused"] and leaked["reason"] == "model_reasoning" and leaked["answer"] == ""
     assert finish("Today: 9 events.", [])["answer"] == "Today: 9 events."  # an unmarked plain reply is kept
     assert finish("ANSWER: [NO_DATA] CamTrack has no sales data.", [])["reason"] == "model_no_data"
+
+
+def test_every_tool_schema_is_valid_for_model_servers():
+    """Each tool's parameters must be a JSON Schema object whose properties are schemas themselves. Ollama
+    answers HTTP 400 for the whole request when one property is plain text (found 2026-12-27: search_events
+    declared {"query": "the owner's words"}, so hybrid and local mode never reached the model)."""
+    from backend.app.assistant.tools import TOOLS, json_schema
+
+    json_types = {"string", "integer", "number", "boolean", "array", "object", "null"}
+    for name in TOOLS:
+        schema = json_schema(name)
+        assert schema["type"] == "object", name
+        props = schema["properties"]
+        assert isinstance(props, dict), name
+        for prop, spec in props.items():
+            assert isinstance(spec, dict), f"{name}.{prop} is not a schema: {spec!r}"
+            types = spec.get("type")
+            types = types if isinstance(types, list) else [types]
+            assert types and all(t in json_types for t in types), f"{name}.{prop} has no valid type: {spec!r}"
+        assert set(schema["required"]) <= set(props), f"{name}: required names a missing property"
+
+
+def test_wording_found_by_holdout_sets_reaches_the_right_answer(client):
+    """Each line is a kind of wording the built-in engine misread on the 2026-12-27 holdout sets."""
+    h, org_id = _register(client, "p6-wording@example.com")
+    cam = _camera(client, h, "Front Door")
+    for _ in range(2):
+        _event(org_id, cam["id"], "intrusion", minutes_ago=1)
+    # "came in" about alerts is a count of alerts, not footfall from a counting line. (The shop was created
+    # today, so "yesterday" is rightly refused as before its records start.)
+    body = _ask(client, h, "How many alerts came in today?")
+    assert not body["refused"] and "2" in body["answer"] and "crossing" not in body["answer"].lower()
+    # Burglary words are intrusions.
+    body = _ask(client, h, "How many break-ins were there today?")
+    assert not body["refused"] and "2" in body["answer"]
+    # "How many ... connected" is a count, not the add-camera guide.
+    body = _ask(client, h, "How many cameras are connected in total?")
+    assert "Add camera" not in body["answer"] and "1" in body["answer"]
+    # "The last thing detected" is the latest event; "haven't reviewed" means alerts needing a look.
+    assert not _ask(client, h, "When was the last thing detected?")["refused"]
+    assert not _ask(client, h, "Is there any alert I haven't reviewed yet?")["refused"]
+    assert not _ask(client, h, "What should I fix first?")["refused"]

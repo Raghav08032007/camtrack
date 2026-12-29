@@ -358,3 +358,18 @@ def test_hybrid_asks_the_model_only_when_nothing_to_watch_was_found(app, client)
         assert calls == ["Create a rule to alert me after 10pm"] and d["source"] == "local model"
     finally:
         app.extensions.pop("assistant_local_post", None)
+
+
+@pytest.mark.parametrize("text,kind,place,seconds", [
+    # Found by the 2026-12-27 holdout sets.
+    ("Let me know if a vehicle is stuck at the gate for half an hour", "vehicle_gate_dwell", "gate", 1800),
+    ("Tell me when a car waits at the gate for an hour", "vehicle_gate_dwell", "gate", 3600),
+    ("अगर गेट पर कोई गाड़ी 20 मिनट से ज़्यादा रुके तो बताओ", "vehicle_gate_dwell", "gate", 1200),
+    ("गेट पर आधे घंटे से ट्रक खड़ा हो तो बताओ", "vehicle_gate_dwell", "gate", 1800),
+])
+def test_parser_reads_durations_and_local_vehicle_words(text, kind, place, seconds):
+    from backend.app.assistant import rule_parse
+    spec = rule_parse.parse(text)
+    assert spec["action"] == "create" and spec["refuse"] is None
+    assert spec["kinds"] == [kind] and place in spec["places"] and spec["duration_seconds"] == seconds
+
