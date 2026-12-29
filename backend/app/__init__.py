@@ -24,7 +24,7 @@ from backend.app.ops_routes import ops_bp
 from backend.app.partner_routes import partner_bp
 from backend.app.report_routes import reports_bp
 from backend.app.routes import api_bp
-from backend.app.scheduler import alert_offline_sites, mark_stale_cameras_offline
+from backend.app.scheduler import alert_offline_cameras, alert_offline_sites, mark_stale_cameras_offline
 from backend.app.operational_routes import operational_bp
 from backend.app.storage import LocalStorageBackend
 from backend.app.vertical_routes import vertical_bp
@@ -243,6 +243,14 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             trigger="interval",
             seconds=30,
             id="offline_site_alerts",
+            replace_existing=True,
+        )
+        bg_scheduler.add_job(
+            func=alert_offline_cameras,
+            args=[app],
+            trigger="interval",
+            seconds=30,
+            id="offline_camera_alerts",
             replace_existing=True,
         )
         from backend.app.scheduler import send_scheduled_reports

@@ -44,6 +44,8 @@ class Config:
     # 413, and the edge agent then resends the event without its clip instead of retrying forever.
     MAX_CONTENT_LENGTH: int = int(float(os.getenv("MAX_UPLOAD_MB", "64")) * 1024 * 1024)
     CAMERA_OFFLINE_SECONDS: int = int(os.getenv("CAMERA_OFFLINE_SECONDS", "90"))
+    # A camera must stay down this long, with its shop PC online, before the owner is told
+    CAMERA_DOWN_ALERT_SECONDS: int = int(os.getenv("CAMERA_DOWN_ALERT_SECONDS", "60"))
     ENABLE_SCHEDULER: bool = os.getenv("ENABLE_SCHEDULER", "true").lower() == "true"
 
     # Phase 4 alert channels. Links in alerts point at PUBLIC_APP_URL (empty = no link).

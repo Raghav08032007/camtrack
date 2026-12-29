@@ -6,7 +6,7 @@ from flask import Flask
 
 from backend.app.extensions import db
 from backend.app.camera_status import set_camera_status
-from backend.app.models import Camera
+from backend.app.models import Camera, CameraStatusChange
 
 
 
@@ -67,6 +67,65 @@ def alert_offline_sites(app: Flask) -> int:
             db.session.commit()
             alert_engine.wake_worker()
         return len(agents)
+
+
+RECOVERED_AFTER_S = 30  # a camera that only flickers back for a moment is not "working again"
+
+
+def alert_offline_cameras(app: Flask) -> int:
+    """Alert once when a camera stops while its shop PC is still online, and once when it works again.
+    A silent shop PC is alert_offline_sites' job: its cameras are not counted as down here, so one power cut is one
+    message, and cameras get CAMERA_DOWN_ALERT_SECONDS to connect after the PC is back."""
+    from backend.app import alerts as alert_engine
+    from backend.app.edge_routes import camera_agent
+    from backend.app.models import Organization, Site
+
+    def last_change(cam: Camera, *where) -> datetime:
+        row = CameraStatusChange.query.filter(CameraStatusChange.camera_id == cam.id, *where).order_by(
+            CameraStatusChange.id.desc()).first()
+        return row.changed_at if row else (cam.last_seen_at or cam.created_at)
+
+    with app.app_context():
+        now = utcnow()
+        wait = timedelta(seconds=int(app.config.get("CAMERA_DOWN_ALERT_SECONDS", 60)))
+        agent_secs = int(app.config.get("CAMERA_OFFLINE_SECONDS", 90))
+        down: dict[tuple[int, int], list[Camera]] = {}
+        back: dict[tuple[int, int], list[Camera]] = {}
+        cams = Camera.query.filter(
+            Camera.last_seen_at.isnot(None),  # one that never worked is still being set up
+            (Camera.status == "offline") | Camera.down_seen_at.isnot(None) | Camera.down_alerted_at.isnot(None),
+        ).order_by(Camera.id).all()
+        for cam in cams:
+            key = (cam.organization_id, cam.site_id)
+            agent = camera_agent(cam)
+            if cam.status != "offline" or agent is None or not agent.is_online(agent_secs):
+                cam.down_seen_at = None
+                if cam.down_alerted_at and cam.status == "online" and now - last_change(cam) >= timedelta(seconds=RECOVERED_AFTER_S):
+                    cam.down_alerted_at = None
+                    back.setdefault(key, []).append(cam)
+            elif cam.down_seen_at is None:
+                cam.down_seen_at = now
+            elif cam.down_alerted_at is None and now - cam.down_seen_at >= wait:
+                cam.down_alerted_at = now
+                down.setdefault(key, []).append(cam)
+        for (org_id, site_id), group in down.items():  # one message per shop: a dead DVR takes all its cameras with it
+            zone = alert_engine.org_zone(db.session.get(Organization, org_id))
+            since = min(last_change(c, CameraStatusChange.status == "offline") for c in group)
+            names = ", ".join(c.name for c in group)
+            alert_engine.queue_notice(
+                org_id,
+                f"{db.session.get(Site, site_id).name}: {names} not working since "
+                f"{alert_engine.to_local(since, zone).strftime('%H:%M')}. "
+                + ("Check its power and cable." if len(group) == 1 else "Check their power and cables, and the DVR if they share one."),
+                respect_quiet_hours=False,
+            )
+        for (org_id, site_id), group in back.items():
+            alert_engine.queue_notice(org_id, f"{db.session.get(Site, site_id).name}: {', '.join(c.name for c in group)} working again.",
+                                      respect_quiet_hours=False)
+        db.session.commit()
+        if down or back:
+            alert_engine.wake_worker()
+        return sum(map(len, down.values()))
 
 
 def send_scheduled_reports(app: Flask) -> int:

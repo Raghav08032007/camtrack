@@ -247,6 +247,10 @@ class Camera(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     # Phase 3: continuous recording on the edge PC; off until the owner turns it on (footage stays on site)
     recording_enabled = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # scheduler.alert_offline_cameras: when it first saw the camera down while its shop PC was online, and when it told
+    # the owner (until the camera works again)
+    down_seen_at = db.Column(db.DateTime, nullable=True)
+    down_alerted_at = db.Column(db.DateTime, nullable=True)
 
     site = db.relationship("Site", back_populates="cameras")
     zones = db.relationship("Zone", back_populates="camera", cascade="all, delete-orphan", lazy="dynamic")

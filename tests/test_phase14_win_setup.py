@@ -1,6 +1,7 @@
 """The double-click Windows setup: checks before changing anything, install, autostart, restart, stop, uninstall.
 Uses a temporary folder and a test registry branch, never the real install."""
 
+import os
 import sys
 import threading
 import time
@@ -122,3 +123,59 @@ def test_background_restarts_a_crashed_agent_runs_once_and_stops_cleanly(pc):
     ws.stop_background(folder)
     worker.join(20)
     assert not worker.is_alive() and not ws.is_running(folder) and log.read_text() == "xxx"
+
+
+def _unpacked(temp, name, ours=True, age=7200):
+    folder = temp / name
+    (folder / "models").mkdir(parents=True)
+    (folder / ws.PYTHON_DLL).write_bytes(b"x" * 1000)
+    if ours:
+        (folder / "setup_server.txt").write_text("")
+        (folder / "models" / "yolox_nano.onnx").write_bytes(b"m")
+    os.utime(folder, (time.time() - age,) * 2)
+    return folder
+
+
+def test_leftover_copies_are_deleted_but_never_other_programs_or_new_ones(tmp_path):
+    old = [_unpacked(tmp_path, f"_MEI{n}") for n in (11, 12)]
+    half_deleted = tmp_path / "camtrack-old-_MEI9"  # an earlier clean-up was cut short
+    half_deleted.mkdir()
+    keep = [_unpacked(tmp_path, "_MEI20", ours=False), _unpacked(tmp_path, "_MEI21", age=60), _unpacked(tmp_path, "photos")]
+    assert ws.clean_leftovers(tmp_path) == 3
+    assert not any(f.exists() for f in [*old, half_deleted])
+    assert all((f / ws.PYTHON_DLL).exists() for f in keep)
+
+
+def test_a_copy_that_is_running_is_never_touched(tmp_path):
+    import shutil
+    import subprocess
+
+    folder = _unpacked(tmp_path, "_MEI30")
+    dll = folder / ws.PYTHON_DLL
+    shutil.copy(Path(sys.base_prefix) / ws.PYTHON_DLL, dll)  # the real file, loaded the way the packaged program does
+    os.utime(folder, (time.time() - 7200,) * 2)
+    proc = subprocess.Popen([sys.executable, "-c", f"import ctypes, time; ctypes.WinDLL(r'{dll}'); print('up', flush=True); time.sleep(60)"],
+                            stdout=subprocess.PIPE)
+    assert proc.stdout.readline().strip() == b"up"
+    try:
+        assert ws.clean_leftovers(tmp_path) == 0
+        assert (folder / "models" / "yolox_nano.onnx").exists() and dll.exists()
+    finally:
+        proc.kill()
+        proc.wait()
+    assert _wait(lambda: ws.clean_leftovers(tmp_path) == 1) and not folder.exists()
+
+
+def test_background_cleans_up_while_it_runs(pc, monkeypatch):
+    folder, _, _ = pc
+    ws.prepare_folder(folder)
+    calls = []
+    monkeypatch.setattr(ws, "clean_leftovers", lambda *a, **k: calls.append(1))
+    worker = threading.Thread(target=ws.run_background, args=(folder, [sys.executable, "-c", "import time; time.sleep(60)"]),
+                              kwargs={"tick": 0.05})
+    worker.start()
+    assert _wait(lambda: calls)
+    time.sleep(0.5)
+    ws.stop_background(folder)
+    worker.join(20)
+    assert calls == [1]  # once at the start, then hourly

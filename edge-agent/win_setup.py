@@ -34,6 +34,7 @@ APP = "CamTrack"
 EXE_NAME = "CamTrack.exe"
 MARKER = "camtrack-install.txt"
 CODE_RX = re.compile(r"^[A-Z0-9]{6}$")
+PYTHON_DLL = f"python{sys.version_info.major}{sys.version_info.minor}.dll"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW
 logger = logging.getLogger("camtrack.setup")
 
@@ -97,6 +98,38 @@ def copy_program(source: Path, folder: Path) -> Path:
         except PermissionError:
             time.sleep(0.5)
     raise SetupError("CamTrack is still running and could not be updated. Restart this PC, then try again.")
+
+
+def clean_leftovers(temp: Optional[Path] = None, min_age: float = 1800.0) -> int:
+    """Delete the unpacked copies (about 220 MB each) that CamTrack left in the temp folder when it was ended by a
+    power cut, a shutdown or taskkill. Other programs built the same way use the same folder names, so only folders
+    with CamTrack's own files are touched. A copy that may still be unpacking is too young, and one that is running has
+    its Python file loaded, which Windows then refuses to open for writing (renaming the folder would be allowed, so
+    that proves nothing). Returns how many were deleted."""
+    own = Path(sys._MEIPASS) if hasattr(sys, "_MEIPASS") else None
+    temp = temp or (own.parent if own else None)
+    if temp is None:
+        return 0
+    count = 0
+    for folder in [*temp.glob("_MEI*"), *temp.glob("camtrack-old-*")]:
+        try:
+            if folder == own or folder.is_symlink() or not folder.is_dir():
+                continue
+            if folder.name.startswith("_MEI"):
+                if not ((folder / "setup_server.txt").is_file() and (folder / "models" / "yolox_nano.onnx").is_file()):
+                    continue
+                if time.time() - folder.stat().st_mtime < min_age:
+                    continue
+                with open(folder / PYTHON_DLL, "r+b"):
+                    pass  # not running
+                folder = folder.rename(temp / f"camtrack-old-{folder.name}")
+            shutil.rmtree(folder)
+            count += 1
+        except OSError:
+            continue  # in use, or not ours to delete; the next round tries again
+    if count:
+        logger.info("Deleted %s leftover program folder(s)", count)
+    return count
 
 
 # --- registry (this Windows user only) ---------------------------------------------------------------------------
@@ -189,12 +222,16 @@ def run_background(folder: Path, agent_cmd: list[str], restart_delay: float = 5.
     flag = folder / "stop"
     flag.unlink(missing_ok=True)
     delay = restart_delay
+    cleaned = float("-inf")
     try:
         while not flag.exists():
             proc = subprocess.Popen(agent_cmd, cwd=folder, env=_child_env(), creationflags=NO_WINDOW)
             started = time.monotonic()
             logger.info("Started the agent (pid %s)", proc.pid)
             while proc.poll() is None and not flag.exists():
+                if time.monotonic() - cleaned > 3600:
+                    clean_leftovers()
+                    cleaned = time.monotonic()
                 time.sleep(tick)
             if proc.poll() is None:
                 # /T: the one-file program is a small starter with the real program under it
@@ -266,6 +303,7 @@ def uninstall() -> Path:
         raise SetupError("CamTrack is not installed for this Windows user.")
     stop_background(folder)
     unregister()
+    clean_leftovers(min_age=0)
     return folder
 
 
