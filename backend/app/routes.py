@@ -782,7 +782,9 @@ def serve_storage(key: str):
 @jwt_required()
 def list_edge_agents():
     agents = EdgeAgent.query.filter_by(organization_id=_org_id()).order_by(EdgeAgent.created_at.desc()).all()
-    return jsonify({"edge_agents": [a.to_dict() for a in agents]})
+    counts = dict(db.session.query(Camera.edge_agent_id, db.func.count(Camera.id)).filter(
+        Camera.organization_id == _org_id(), Camera.edge_agent_id.isnot(None)).group_by(Camera.edge_agent_id).all())
+    return jsonify({"edge_agents": [{**a.to_dict(), "camera_count": counts.get(a.id, 0)} for a in agents]})
 
 
 @api_bp.post("/edge-agents")
@@ -824,6 +826,32 @@ def delete_edge_agent(agent_id: int):
     _audit("DELETE_EDGE_AGENT", f"Deleted edge agent #{agent_id}")
     db.session.commit()
     return jsonify({"deleted": True})
+
+
+@api_bp.post("/edge-agents/<int:agent_id>/replace")
+@jwt_required()
+def replace_edge_agent(agent_id: int):
+    """This box takes over from an old one at the same site (new shop PC, or CamTrack reinstalled): it gets the old
+    box's cameras, and the old box is removed so its key stops working and nobody is told it is offline."""
+    old_id = (request.get_json(silent=True) or {}).get("old_agent_id")
+    if isinstance(old_id, bool) or not isinstance(old_id, int):
+        return jsonify({"error": "old_agent_id is required", "reason_code": "MISSING_INPUT"}), 400
+    mine = {a.id: a for a in EdgeAgent.query.filter(EdgeAgent.organization_id == _org_id(), EdgeAgent.id.in_([agent_id, old_id]))}
+    new, old = mine.get(agent_id), mine.get(old_id)
+    if new is None or old is None:
+        return jsonify({"error": "Edge agent not found"}), 404
+    if new is old or new.site_id is None or new.site_id != old.site_id:
+        return jsonify({"error": "Both boxes must be at the same site.", "reason_code": "DIFFERENT_SITE"}), 409
+    offline_after = int(current_app.config.get("CAMERA_OFFLINE_SECONDS", 90))
+    if not new.is_online(offline_after):
+        return jsonify({"error": "The new box is not connected. Check its power and internet.", "reason_code": "AGENT_OFFLINE"}), 409
+    if old.is_online(offline_after):
+        return jsonify({"error": "The old box is still connected, so its cameras were not moved.", "reason_code": "OLD_BOX_ONLINE"}), 409
+    moved = Camera.query.filter_by(organization_id=_org_id(), edge_agent_id=old.id).update({"edge_agent_id": new.id})
+    db.session.delete(old)
+    _audit("REPLACE_EDGE_AGENT", f"Edge agent #{agent_id} replaced #{old_id}; {moved} camera(s) moved")
+    db.session.commit()
+    return jsonify({"moved": moved, "edge_agent": new.to_dict()})
 
 
 @api_bp.get("/settings/alerts")

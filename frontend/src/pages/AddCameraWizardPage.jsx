@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
+import ReplacedBox from "../components/ReplacedBox.jsx";
 import { api } from "../api.js";
 import { LANGS, STRINGS } from "../i18n/setupStrings.js";
 import { useLang } from "../i18n/index.jsx";
@@ -363,6 +364,7 @@ export default function AddCameraWizardPage() {
           <div className={`rounded-control px-3 py-2 text-sm font-bold ${agent?.online ? "bg-emerald-50 text-emerald-800" : "bg-slate-50 text-slate-600"}`} data-testid="agent-status">
             {agent?.online ? `✓ ${t.agentOnline}: ${agent.name}` : t.waitingAgent}
           </div>
+          <ReplacedBox siteId={siteId} />
           {siteAgents.length > 1 && (
             <div>
               <label className={label} htmlFor="agent">{t.agentPick}</label>

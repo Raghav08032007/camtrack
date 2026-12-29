@@ -17,11 +17,11 @@ def _packed_files(monkeypatch, *args):
     spec = importlib.util.spec_from_file_location("build_agent_exe", ROOT / "scripts" / "build_agent_exe.py")
     build = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(build)
-    seen = {}
-    monkeypatch.setattr(build.subprocess, "run", lambda cmd, **kw: seen.update(cmd=cmd))
+    seen = []
+    monkeypatch.setattr(build.subprocess, "run", lambda cmd, **kw: seen.append(cmd))
     monkeypatch.setattr(sys, "argv", ["build_agent_exe.py", *args])
     build.main()
-    cmd = seen["cmd"]
+    (cmd,) = [c for c in seen if c[-1].endswith("agent_main.py")]  # the program that runs on the shop PC
     pairs = [cmd[i + 1].rsplit(build.SEP, 1) for i, a in enumerate(cmd) if a == "--add-data"]
     return {f"{dest}/{Path(src).name}": Path(src) for src, dest in pairs}
 
@@ -41,6 +41,16 @@ def test_face_detector_and_model_are_packed(monkeypatch, args):
 
 
 # --- running the setup again on a PC that is already connected ---
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows build")
+def test_the_setup_window_loads_nothing_heavy():
+    """Hundreds of camera and AI files in the setup itself kept its window away for minutes on a first start."""
+    import subprocess
+
+    code = ("import sys; sys.path.insert(0, 'edge-agent'); import win_setup, pairing; "
+            "print([m for m in ('cv2', 'numpy', 'onnxruntime', 'edge_core', 'agent') if m in sys.modules])")
+    assert subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True).stdout.strip() == "[]"
+
 
 def _shop(client, email, name="Main Shop"):
     body = {"email": email, "password": "Sup3r-secret-pass!", "name": "Owner", "organization_name": f"Org {email}"}
@@ -98,7 +108,7 @@ def test_a_key_from_elsewhere_never_takes_over_a_box(client):
 @pytest.mark.parametrize("server, sent", [("https://a.example", "ct_old"), ("https://a.example/", "ct_old"), ("https://b.example", None)])
 def test_the_key_goes_only_to_the_server_that_issued_it(monkeypatch, tmp_path, server, sent):
     sys.path.insert(0, str(ROOT / "edge-agent"))
-    import agent
+    import pairing
     import yaml
 
     cfg = tmp_path / "config.yaml"
@@ -112,7 +122,7 @@ def test_the_key_goes_only_to_the_server_that_issued_it(monkeypatch, tmp_path, s
         def json():
             return {"agent_id": 1, "api_key": "ct_new"}
 
-    monkeypatch.setattr(agent.requests, "post", lambda url, **kw: calls.append((url, kw)) or Reply)
-    agent.pair_with_code("ABC123", str(cfg), server=server)
+    monkeypatch.setattr(pairing.requests, "post", lambda url, **kw: calls.append((url, kw)) or Reply)
+    pairing.pair_with_code("ABC123", str(cfg), server=server)
     assert calls[0][1]["headers"].get("X-API-Key") == sent
     assert yaml.safe_load(cfg.read_text(encoding="utf-8"))["api_key"] == "ct_new"

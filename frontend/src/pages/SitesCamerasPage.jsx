@@ -4,6 +4,7 @@ import { useLang } from "../i18n/index.jsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api.js";
+import ReplacedBox from "../components/ReplacedBox.jsx";
 import LiveView from "../components/LiveView.jsx";
 
 export default function SitesCamerasPage() {
@@ -80,6 +81,8 @@ export default function SitesCamerasPage() {
     <div className="space-y-8">
       <PageHeader title={t("nav.sites")} subtitle={t("sites.subtitle")}
         actions={<Link to="/cameras/new" className="btn btn-primary">+ {t("today.addCamera")}</Link>} />
+
+      <ReplacedBox />
 
       {/* Sites */}
       <div className="rounded-card border border-slate-200 p-5 space-y-4">

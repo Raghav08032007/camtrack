@@ -1,6 +1,8 @@
 """Double-click setup for a shop's Windows PC (CamTrackSetup.exe, built by scripts/build_agent_exe.py --setup).
 
-The owner opens the file and types the pairing code from the app. Setup copies itself to
+CamTrackSetup.exe is small apart from CamTrack.exe, which it carries as one file: its window is on screen before
+antivirus programs start on the hundreds of files inside CamTrack.exe (over 2 minutes the first time on one PC).
+The owner opens the file and types the pairing code from the app. Setup copies CamTrack.exe to
 %LOCALAPPDATA%\\CamTrack, pairs, starts the agent and starts it again each time this user signs in to Windows.
 No administrator rights are needed, so nothing runs while nobody is signed in.
 
@@ -49,6 +51,12 @@ def install_dir() -> Path:
 
 def _reg_root() -> str:
     return os.environ.get("CAMTRACK_SETUP_REG") or r"Software\Microsoft\Windows\CurrentVersion"
+
+
+def program_file() -> Path:
+    """CamTrack.exe: carried inside CamTrackSetup.exe, or this very program when the installed one is opened."""
+    inside = Path(getattr(sys, "_MEIPASS", "")) / EXE_NAME
+    return inside if hasattr(sys, "_MEIPASS") and inside.is_file() else Path(sys.executable)
 
 
 def built_in_server() -> str:
@@ -116,7 +124,8 @@ def clean_leftovers(temp: Optional[Path] = None, min_age: float = 1800.0) -> int
             if folder == own or folder.is_symlink() or not folder.is_dir():
                 continue
             if folder.name.startswith("_MEI"):
-                if not ((folder / "setup_server.txt").is_file() and (folder / "models" / "yolox_nano.onnx").is_file()):
+                if not ((folder / "setup_server.txt").is_file()
+                        and ((folder / "models" / "yolox_nano.onnx").is_file() or (folder / EXE_NAME).is_file())):
                     continue
                 if time.time() - folder.stat().st_mtime < min_age:
                     continue
@@ -253,7 +262,7 @@ def run_background(folder: Path, agent_cmd: list[str], restart_delay: float = 5.
 def start_background(exe: Path) -> None:
     subprocess.Popen([str(exe), "--background"], cwd=exe.parent, env=_child_env(), close_fds=True,
                      creationflags=NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + 300  # an antivirus program may check every file inside it the first time
     while not is_running(exe.parent):
         if time.monotonic() > deadline:
             raise SetupError("CamTrack was installed but did not start. Restart this PC to start it.")
@@ -263,7 +272,7 @@ def start_background(exe: Path) -> None:
 # --- install and uninstall ---------------------------------------------------------------------------------------
 
 def _pair(code: str, config: Path, server: str) -> None:
-    from agent import pair_with_code
+    from pairing import pair_with_code
 
     try:
         pair_with_code(code, str(config), server=server)
@@ -282,7 +291,7 @@ def install(code: str, server: str, say: Callable[[str], None] = lambda text: No
     prepare_folder(folder)
     was_running = is_running(folder)
     stop_background(folder)
-    exe = copy_program(source or Path(sys.executable), folder)
+    exe = copy_program(source or program_file(), folder)
     say("Connecting to CamTrack…")
     try:
         pair(code, folder / "config.yaml", server)
@@ -290,7 +299,7 @@ def install(code: str, server: str, say: Callable[[str], None] = lambda text: No
         if was_running:  # a mistyped code must not switch off a PC that was working
             start(exe)
         raise
-    say("Starting…")
+    say("Starting… The first time this can take a few minutes, while Windows checks the program. Please keep this window open.")
     register(exe)
     start(exe)
     return exe

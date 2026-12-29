@@ -146,6 +146,14 @@ def test_leftover_copies_are_deleted_but_never_other_programs_or_new_ones(tmp_pa
     assert all((f / ws.PYTHON_DLL).exists() for f in keep)
 
 
+def test_setup_installs_the_program_it_carries_not_itself(tmp_path, monkeypatch):
+    assert ws.program_file() == Path(sys.executable)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+    assert ws.program_file() == Path(sys.executable)  # the installed program, opened again
+    (tmp_path / ws.EXE_NAME).write_bytes(b"program")
+    assert ws.program_file() == tmp_path / ws.EXE_NAME
+
+
 def test_a_copy_that_is_running_is_never_touched(tmp_path):
     import shutil
     import subprocess

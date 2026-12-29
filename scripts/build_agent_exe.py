@@ -23,6 +23,15 @@ import cv2
 ROOT = Path(__file__).resolve().parents[1]
 SEP = ";" if os.name == "nt" else ":"
 FACE_FILE = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+WORK = ROOT / "build-agent"
+AGENT_PARTS = [
+    "--add-data", f"{ROOT / 'edge-agent' / 'models' / 'yolox_nano.onnx'}{SEP}models",
+    # Without this file the agent cannot find faces, so it blurs the whole of every picture it sends
+    "--add-data", f"{FACE_FILE}{SEP}cv2/data",
+    "--collect-binaries", "onnxruntime",
+    "--hidden-import", "edge_core.qr_onboarding",
+    "--exclude-module", "matplotlib", "--exclude-module", "flask",
+]
 
 
 def main() -> None:
@@ -34,34 +43,28 @@ def main() -> None:
         p.error("--setup builds a Windows program and must run on Windows")
     if args.server and not args.setup:
         p.error("--server goes with --setup")
-    name = "CamTrackSetup" if args.setup else "camtrack-agent"
-    work = ROOT / "build-agent"
-    work.mkdir(exist_ok=True)
-    extra = ["--exclude-module", "tkinter"]
-    if args.setup:
-        sys.path.insert(0, str(ROOT / "edge-agent"))
-        from win_setup import clean_server
+    WORK.mkdir(exist_ok=True)
+    if not args.setup:
+        build("camtrack-agent", "agent_main.py", ROOT / "dist-agent", *AGENT_PARTS, "--exclude-module", "tkinter")
+        return
+    sys.path.insert(0, str(ROOT / "edge-agent"))
+    from win_setup import EXE_NAME, clean_server
 
-        server_file = work / "setup_server.txt"
-        server_file.write_text(clean_server(args.server) if args.server else "", encoding="utf-8")
-        extra = ["--noconsole", "--hidden-import", "win_setup", "--add-data", f"{server_file}{SEP}."]
-    cmd = [
-        sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
-        "--name", name,
-        "--distpath", str(ROOT / "dist-agent"),
-        "--workpath", str(work),
-        "--specpath", str(work),
+    server_file = WORK / "setup_server.txt"
+    server_file.write_text(clean_server(args.server) if args.server else "", encoding="utf-8")
+    window = ["--noconsole", "--add-data", f"{server_file}{SEP}."]
+    # The program that stays on the shop PC, then the small setup that carries it as one file
+    build(Path(EXE_NAME).stem, "agent_main.py", WORK / "program", *AGENT_PARTS, *window, "--hidden-import", "win_setup")
+    build("CamTrackSetup", "setup_main.py", ROOT / "dist-agent", *window, "--add-data", f"{WORK / 'program' / EXE_NAME}{SEP}.")
+
+
+def build(name: str, entry: str, dist: Path, *extra: str) -> None:
+    subprocess.run([
+        sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--name", name,
+        "--distpath", str(dist), "--workpath", str(WORK), "--specpath", str(WORK),
         "--paths", str(ROOT), "--paths", str(ROOT / "edge-agent"),
-        "--add-data", f"{ROOT / 'edge-agent' / 'models' / 'yolox_nano.onnx'}{SEP}models",
-        # Without this file the agent cannot find faces, so it blurs the whole of every picture it sends
-        "--add-data", f"{FACE_FILE}{SEP}cv2/data",
-        "--collect-binaries", "onnxruntime",
-        "--hidden-import", "edge_core.qr_onboarding",
-        "--exclude-module", "matplotlib", "--exclude-module", "flask",
-        *extra,
-        str(ROOT / "edge-agent" / "agent_main.py"),
-    ]
-    subprocess.run(cmd, check=True)
+        *extra, str(ROOT / "edge-agent" / entry),
+    ], check=True)
 
 
 if __name__ == "__main__":

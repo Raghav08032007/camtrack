@@ -37,7 +37,8 @@ INSTALLER_WRITE = frozenset({
 })
 
 OWNER_WRITE = frozenset({
-    "api.delete_site", "api.delete_camera", "api.create_edge_agent", "api.delete_edge_agent", "api.set_cloud_ai_opt_in",
+    "api.delete_site", "api.delete_camera", "api.create_edge_agent", "api.delete_edge_agent",
+    "api.replace_edge_agent", "api.set_cloud_ai_opt_in",
     "enterprise.set_org_user_branches",
     "integrations.integrations_create_key", "integrations.integrations_revoke_key",
     "integrations.integrations_create_webhook", "integrations.integrations_delete_webhook",

@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, BellOff, Camera, CheckCircle2, Plus, ThumbsDown, ThumbsUp, XCircle } from "lucide-react";
 import { api } from "../api.js";
+import ReplacedBox from "../components/ReplacedBox.jsx";
 import ProtectedMedia from "../components/ProtectedMedia.jsx";
 import { CameraStatus, EmptyState, ErrorState, Section, SeverityBadge, Skeleton } from "../components/ui.jsx";
 import { useLang, useTypeLabel } from "../i18n/index.jsx";
@@ -127,6 +128,7 @@ export default function TodayPage() {
     <div className="space-y-6">
       <h1 className="sr-only">{t("today.title")}</h1>
       <StatusLine cameras={cameras} needLook={needLook} failed={camsQ.isError} loading={camsQ.isLoading || (Boolean(start) && lookQ.isLoading)} />
+      <ReplacedBox />
       <Link to="/suggestions" className="card flex flex-wrap items-center justify-between gap-3 p-4 hover:border-brand/40">
         <span><span className="font-semibold">Business advisor</span><span className="block text-sm text-ink-soft">Set your business goals and see what your camera data suggests.</span></span>
         <span className="text-sm font-medium text-brand">{t("nav.suggestions")} &rarr;</span>

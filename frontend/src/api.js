@@ -102,6 +102,7 @@ export const api = {
     request(`/sites/${siteId}/cameras/from-probe`, { method: "POST", body: JSON.stringify(payload) }),
   sendTestAlert: (cameraId) => request(`/cameras/${cameraId}/test-alert`, { method: "POST", body: JSON.stringify({}) }),
   createAgent: (payload) => request("/edge-agents", { method: "POST", body: JSON.stringify(payload) }),
+  replaceAgent: (id, oldId) => request(`/edge-agents/${id}/replace`, { method: "POST", body: JSON.stringify({ old_agent_id: oldId }) }),
   deleteAgent: (id) => request(`/edge-agents/${id}`, { method: "DELETE" }),
   getAlertSettings: () => request("/settings/alerts"),
   saveAlertSettings: (payload) => request("/settings/alerts", { method: "PUT", body: JSON.stringify(payload) }),
