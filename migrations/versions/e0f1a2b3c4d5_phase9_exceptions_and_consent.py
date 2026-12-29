@@ -63,10 +63,6 @@ def downgrade():
                     'consent_recorded_by_user_id', 'consent_method'):
             batch_op.drop_column(col)
 
-    op.drop_index('ix_gate_register_entries_import_batch', table_name='gate_register_entries')
-    op.drop_index('ix_gate_register_entries_occurred_at', table_name='gate_register_entries')
-    op.drop_index('ix_gate_register_entries_site_id', table_name='gate_register_entries')
-    op.drop_index('ix_gate_register_entries_organization_id', table_name='gate_register_entries')
     op.drop_table('gate_register_entries')
 
     with op.batch_alter_table('pos_exceptions') as batch_op:

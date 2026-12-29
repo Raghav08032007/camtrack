@@ -254,6 +254,21 @@ class TestHeatmap:
         assert 0.0 <= result["peak_y"] <= 1.0
         assert len(result["hotspot_zones"]) == 3
 
+    def test_heatmap_picture_is_hottest_where_the_people_were(self):
+        import base64
+
+        import cv2
+        import numpy as np
+
+        from edge_core.heatmap import build_heatmap
+        res = build_heatmap([{"cx": 320, "cy": 180}] * 5, frame_width=1280, frame_height=720)
+        img = cv2.imdecode(np.frombuffer(base64.b64decode(res["heatmap_png_b64"]), np.uint8), cv2.IMREAD_UNCHANGED)
+        h, w = img.shape[:2]
+        assert img.shape[2] == 4 and w > 100
+        hot, cold = img[h // 4, w // 4], img[h * 3 // 4, w * 3 // 4]
+        assert int(hot[2]) > int(hot[0])  # red, not blue: the colour channels are in the right order
+        assert not np.array_equal(hot, cold)
+
     def test_heatmap_with_bbox_detections(self):
         from edge_core.heatmap import build_heatmap
         detections = [{"x1": 100, "y1": 100, "x2": 200, "y2": 200} for _ in range(15)]

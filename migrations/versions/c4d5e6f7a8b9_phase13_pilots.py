@@ -60,10 +60,6 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_index('ix_pilot_activity_organization_id', table_name='pilot_activity')
     op.drop_table('pilot_activity')
-    op.drop_index('ix_pilot_checkins_enrollment_id', table_name='pilot_checkins')
-    op.drop_index('ix_pilot_checkins_organization_id', table_name='pilot_checkins')
     op.drop_table('pilot_checkins')
-    op.drop_index('ix_pilot_enrollments_organization_id', table_name='pilot_enrollments')
     op.drop_table('pilot_enrollments')

@@ -58,9 +58,7 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_index('ix_billing_events_organization_id', table_name='billing_events')
     op.drop_table('billing_events')
-    op.drop_index('ix_subscriptions_organization_id', table_name='subscriptions')
     op.drop_table('subscriptions')
     # encrypted secrets do not fit the old column: MFA has to be set up again after a downgrade
     op.execute("UPDATE users SET mfa_secret = NULL, mfa_enabled = 0 WHERE length(mfa_secret) > 64")

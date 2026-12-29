@@ -39,7 +39,4 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_index('ix_camera_status_changes_changed_at', table_name='camera_status_changes')
-    op.drop_index('ix_camera_status_changes_camera_id', table_name='camera_status_changes')
-    op.drop_index('ix_camera_status_changes_organization_id', table_name='camera_status_changes')
     op.drop_table('camera_status_changes')

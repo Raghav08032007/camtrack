@@ -94,13 +94,7 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_index('ix_alert_deliveries_due', table_name='alert_deliveries')
-    op.drop_index('ix_alert_deliveries_created_at', table_name='alert_deliveries')
-    op.drop_index('ix_alert_deliveries_rule_id', table_name='alert_deliveries')
-    op.drop_index('ix_alert_deliveries_event_id', table_name='alert_deliveries')
-    op.drop_index('ix_alert_deliveries_organization_id', table_name='alert_deliveries')
     op.drop_table('alert_deliveries')
-    op.drop_index('ix_alert_rules_organization_id', table_name='alert_rules')
     op.drop_table('alert_rules')
     with op.batch_alter_table('organizations') as batch_op:
         batch_op.drop_column('last_weekly_report_on')

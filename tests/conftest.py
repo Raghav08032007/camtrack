@@ -2,11 +2,33 @@
 
 from pathlib import Path
 import tempfile
+
+import cv2
 from cryptography.fernet import Fernet
+import numpy as np
 import pytest
 
 from backend.app import create_app
 from backend.app.extensions import db
+
+
+@pytest.fixture(scope="session", autouse=True)
+def sample_video():
+    """samples/test.mp4 is not in git. On a fresh copy (such as GitHub's checks) draw a stand-in: a moving box."""
+    path = Path(__file__).resolve().parents[1] / "samples" / "test.mp4"
+    if path.exists():
+        return
+    path.parent.mkdir(exist_ok=True)
+    part = path.with_name("test.part.mp4")
+    out = cv2.VideoWriter(str(part), cv2.VideoWriter_fourcc(*"mp4v"), 15.0, (640, 360))
+    for n in range(150):
+        frame = np.full((360, 640, 3), (36, 39, 37), np.uint8)
+        cv2.putText(frame, f"CamTrack Test Frame {n}", (20, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (230, 230, 230), 2)
+        x = 40 + n * 3
+        cv2.rectangle(frame, (x, 120), (x + 80, 240), (0, 200, 120), -1)
+        out.write(frame)
+    out.release()
+    part.replace(path)
 
 
 @pytest.fixture()

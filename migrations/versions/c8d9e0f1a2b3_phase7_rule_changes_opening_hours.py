@@ -40,8 +40,6 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_index('ix_rule_changes_created_at', table_name='rule_changes')
-    op.drop_index('ix_rule_changes_organization_id', table_name='rule_changes')
     op.drop_table('rule_changes')
     with op.batch_alter_table('organizations') as batch_op:
         batch_op.drop_column('opening_hours')

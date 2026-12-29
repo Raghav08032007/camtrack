@@ -99,6 +99,10 @@ class FaultProxy:
         ls, self._listener = self._listener, None
         if ls is not None:
             try:
+                ls.shutdown(socket.SHUT_RDWR)  # Linux keeps accepting while another thread waits in accept()
+            except OSError:
+                pass  # Windows and macOS refuse this on a listening socket; close() is enough there
+            try:
                 ls.close()
             except OSError:
                 pass

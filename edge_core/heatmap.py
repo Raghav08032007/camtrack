@@ -13,9 +13,9 @@ Usage::
 from __future__ import annotations
 
 import base64
-import io
 from typing import List
 
+import cv2
 import numpy as np
 
 
@@ -142,15 +142,10 @@ def build_heatmap(
 
     # Encode PNG
     rgba = _colorize(density_norm)
-    try:
-        from PIL import Image  # type: ignore
-        img = Image.fromarray(rgba, "RGBA")
-        buf = io.BytesIO()
-        img.save(buf, format="PNG")
-        png_b64 = base64.b64encode(buf.getvalue()).decode()
-    except ImportError:
-        # Minimal PNG encoder (1×1 placeholder) if PIL not available
-        png_b64 = ""
+    ok, png = cv2.imencode(".png", cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGRA))
+    if not ok:
+        raise ValueError("could not encode the heatmap")
+    png_b64 = base64.b64encode(png.tobytes()).decode()
 
     return {
         "heatmap_png_b64": png_b64,

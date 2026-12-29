@@ -71,14 +71,8 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_index('ix_webhook_deliveries_next_attempt_at', table_name='webhook_deliveries')
-    op.drop_index('ix_webhook_deliveries_endpoint_id', table_name='webhook_deliveries')
-    op.drop_index('ix_webhook_deliveries_organization_id', table_name='webhook_deliveries')
     op.drop_table('webhook_deliveries')
-    op.drop_index('ix_webhook_endpoints_organization_id', table_name='webhook_endpoints')
     op.drop_table('webhook_endpoints')
-    op.drop_index('ix_api_keys_prefix', table_name='api_keys')
-    op.drop_index('ix_api_keys_organization_id', table_name='api_keys')
     op.drop_table('api_keys')
     with op.batch_alter_table('users') as batch_op:
         batch_op.drop_column('site_ids')

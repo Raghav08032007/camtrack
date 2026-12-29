@@ -50,9 +50,7 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_index('ix_search_feedback_organization_id', table_name='search_feedback')
     op.drop_table('search_feedback')
-    op.drop_index('ix_vehicle_list_entries_organization_id', table_name='vehicle_list_entries')
     op.drop_table('vehicle_list_entries')
     with op.batch_alter_table('organizations') as batch_op:
         batch_op.drop_column('plate_reading_enabled')
