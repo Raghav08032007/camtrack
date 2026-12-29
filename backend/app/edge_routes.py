@@ -603,15 +603,21 @@ def pair_edge_agent():
             410,
         )
 
-    raw_key = f"ct_{secrets.token_urlsafe(32)}"
-    agent = EdgeAgent(
-        organization_id=record.organization_id,
-        site_id=record.site_id,
-        name=agent_name,
-        api_key_hash=hash_api_key(raw_key),
-    )
-    db.session.add(agent)
-    db.session.flush()
+    # A box pairing again for the same shop (setup run twice, an update) shows the key it already has. It stays the
+    # same box: a new record would leave its cameras with the old one, and nothing would run them.
+    raw_key = str(request.headers.get("X-API-Key") or "")
+    agent = EdgeAgent.query.filter_by(api_key_hash=hash_api_key(raw_key), organization_id=record.organization_id,
+                                      site_id=record.site_id).first() if raw_key else None
+    if agent is None:
+        raw_key = f"ct_{secrets.token_urlsafe(32)}"
+        agent = EdgeAgent(
+            organization_id=record.organization_id,
+            site_id=record.site_id,
+            name=agent_name,
+            api_key_hash=hash_api_key(raw_key),
+        )
+        db.session.add(agent)
+        db.session.flush()
     record.used_at = _utcnow()
     record.edge_agent_id = agent.id
     db.session.commit()

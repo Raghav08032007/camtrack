@@ -18,8 +18,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import cv2
+
 ROOT = Path(__file__).resolve().parents[1]
 SEP = ";" if os.name == "nt" else ":"
+FACE_FILE = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
 
 
 def main() -> None:
@@ -50,6 +53,8 @@ def main() -> None:
         "--specpath", str(work),
         "--paths", str(ROOT), "--paths", str(ROOT / "edge-agent"),
         "--add-data", f"{ROOT / 'edge-agent' / 'models' / 'yolox_nano.onnx'}{SEP}models",
+        # Without this file the agent cannot find faces, so it blurs the whole of every picture it sends
+        "--add-data", f"{FACE_FILE}{SEP}cv2/data",
         "--collect-binaries", "onnxruntime",
         "--hidden-import", "edge_core.qr_onboarding",
         "--exclude-module", "matplotlib", "--exclude-module", "flask",

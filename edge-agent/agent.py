@@ -956,9 +956,12 @@ def pair_with_code(code: str, config_path: str, backend_url: str = "http://127.0
     cfg = yaml.safe_load(cfg_file.read_text(encoding="utf-8")) if cfg_file.exists() else {}
     cfg = {**DEFAULT_CONFIG, **(cfg or {})}
     target_backend = (server or cfg.get("backend_url") or backend_url).rstrip("/")
+    # The key this PC already has keeps it the same box, with its cameras. Only the server that issued it may see it.
+    known = cfg.get("api_key") if (cfg.get("backend_url") or "").rstrip("/") == target_backend else None
     resp = requests.post(
         f"{target_backend}/api/edge/pair",
         json={"code": code.strip().upper(), "agent_name": cfg.get("agent_name", "Edge Box")},
+        headers={"X-API-Key": known} if known else {},
         timeout=10,
     )
     if not resp.ok:
