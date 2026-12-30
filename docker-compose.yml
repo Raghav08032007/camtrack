@@ -37,6 +37,11 @@ services:
     environment:
       DATABASE_URL: mysql+pymysql://${MYSQL_USER:-camtrack}:${MYSQL_PASSWORD:-camtrack}@mysql:3306/${MYSQL_DATABASE:-camtrack}
       SKIP_CREATE_ALL: "1"
+      STORAGE_DIR: /app/storage
+      BACKUP_DIR: /app/backups
+    volumes:
+      - storage_data:/app/storage   # alert photos and clips survive a rebuilt container
+      - ./backups/docker:/app/backups # daily encrypted backups, outside Docker
     command: ["sh", "-c", "ENABLE_SCHEDULER=false flask --app backend.wsgi:app db upgrade && exec gunicorn --bind 0.0.0.0:5000 --workers 1 --threads 4 backend.wsgi:app"]
     depends_on:
       mysql:
@@ -46,3 +51,4 @@ services:
 
 volumes:
   mysql_data:
+  storage_data:

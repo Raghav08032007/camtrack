@@ -31,7 +31,8 @@ the premises to an AI service unless the owner turns that on (it is audit-logged
   right; their photos and clips are deleted. The deletion is audit-logged.
 - **Read the audit log**: who changed what, and when.
 - **Close the account**: deletes the shop, every login, every record and every stored file on the server; every
-  signed-in session stops working at once. Recordings on the shop PC are removed by uninstalling CamTrack there.
+  signed-in session stops working at once. Encrypted server backups keep a copy for up to 14 more days
+  (`BACKUP_KEEP_DAYS`), then it is gone from there too; the same goes for footage deleted on request. Recordings on the shop PC are removed by uninstalling CamTrack there.
 - **Print signage and a staff notice** (Settings → Signage and staff notice). The wording says only what CamTrack does.
 
 ## Security measures (Phase 12)

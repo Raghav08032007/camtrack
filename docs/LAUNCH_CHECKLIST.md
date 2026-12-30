@@ -58,7 +58,7 @@ Status of every feature today: **none is REAL or BETA.** Every visible feature i
 | :--- | :--- | :--- |
 | `flask db upgrade` on the local MySQL database (migrations from Phase 2 to Phase 13 not applied there) | Owner's OK | Phases 2–13 |
 | Encryption key rotation `--apply` on real data | Owner's OK | Phase 12 |
-| Backups and a tested restore | To be built | Phase 12 (carried forward) |
+| Backups and a tested restore | Built 30 Dec 2026 (`scripts/backup.py`). Still needed on the live server: a backup folder on another disk, a copy of `FERNET_KEY` kept elsewhere, and a monthly `drill` | Phase 12 (carried forward) |
 | Sign-in limits shared across several server processes; SSO (OIDC); recovery codes for two-step sign-in; OWASP ASVS L1 checklist; an external penetration test | To be built / bought | Phase 12 (carried forward) |
 | Browsers other than Chromium for clip playback; screen readers (TalkBack, VoiceOver) | Devices and time | Phases 3, 5 |
 | Find the cause of the intermittent failure in `test_sql_payloads_in_query_strings_do_not_break_or_leak` ("no such table: users"; 2 failures in long runs on a loaded machine, none in 6 targeted re-runs) | Investigation | Phase 13 |

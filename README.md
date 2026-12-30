@@ -10,6 +10,25 @@ Edge-first, multi-tenant CCTV analytics SaaS that connects to existing RTSP/ONVI
 - `frontend/` — React 18 + Vite + Tailwind + React Router + TanStack Query
 - `docs/DECISIONS.md` — Architecture & licensing decisions
 
+## Start on one computer (Windows)
+
+Once `.env` is filled in, MySQL is running and the Python packages are installed (steps below), double-click
+**`Start CamTrack.cmd`**. It checks the database, applies waiting updates after making a backup, builds the web pages when
+needed and opens http://127.0.0.1:5050. Closing its window stops CamTrack. Only this computer can open it.
+
+## Backups
+
+The server makes an encrypted backup every day (database, alert photos and clips) in `BACKUP_DIR`, reads it back, and
+keeps 14 days.
+
+- **Keep a copy of `FERNET_KEY` outside this computer**, for example in a password manager. Without it no backup can be restored.
+- Point `BACKUP_DIR` at another disk or a synced folder. A backup on the same disk does not survive a broken or stolen computer.
+- `python scripts/backup.py now | status | check | drill`. `drill` restores the newest backup into a throwaway database and
+  compares every row; run it monthly.
+- To restore: create a new, empty MySQL database, set `RESTORE_DATABASE_URL` to it, run
+  `python scripts/backup.py restore FILE --storage NEW_FOLDER`, then put the new database and folder in `.env`.
+- After rotating the key, older backups still need the old key.
+
 ## Quick Start (Exact Steps)
 
 1. **Configure `.env`**:

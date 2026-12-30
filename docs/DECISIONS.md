@@ -372,3 +372,12 @@
   passing but not recorded as evidence. No other feature's evidence was changed.
 - **The signage heading no longer says "Compliance".** It read "India DPDP Compliance & Signage Pack" while the text is
   a draft awaiting legal review; it is now "Signage and staff notice", which is also what the docs already called it.
+
+## 30 December 2026: backups and one-click start
+
+- **Backups are written by CamTrack itself, not `mysqldump`.** The server image has no MySQL tools and a shop's Windows PC may not either. One read-only transaction gives every table at the same moment without blocking alerts. FLOAT values are read as doubles, because MySQL otherwise shows them rounded to 6 digits.
+- **A backup counts only after it was read back and matched**, and only then are backups older than 14 days deleted. That is also the longest that footage deleted by an owner stays in a backup.
+- **Encrypted with `FERNET_KEY`, and the key is never inside.** A copied backup file is useless to a thief, and equally to us if the key is lost, so the key has to be kept in a second place.
+- **Restoring refuses any database that already holds tables.** The drill uses a throwaway database with a random name and drops only that one.
+- **Docker: alert photos and clips now live in the `storage_data` volume.** Before, they were inside the container and rebuilding it deleted them.
+- **`Start CamTrack.cmd` serves the pages and the API on one address, this computer only.** It is for one computer; a server for shops uses gunicorn behind https.

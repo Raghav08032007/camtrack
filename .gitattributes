@@ -1,3 +1,5 @@
 # Shell scripts and systemd units run on Linux boxes: keep LF line endings on every checkout (also on Windows).
 *.sh text eol=lf
 *.service text eol=lf
+# Windows command files need CRLF.
+*.cmd text eol=crlf

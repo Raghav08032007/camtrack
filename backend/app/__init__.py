@@ -266,6 +266,9 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         from backend.app import privacy
 
         privacy.schedule(bg_scheduler, app)  # Phase 12: footage past the shop's retention is deleted every hour
+        from backend.app import backup
+
+        backup.schedule(bg_scheduler, app)
         bg_scheduler.start()
         if app.config.get("ENABLE_ALERT_WORKER", True):
             from backend.app.alerts import start_worker
