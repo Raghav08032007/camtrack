@@ -9,9 +9,9 @@ from flask_jwt_extended import get_jwt, jwt_required
 from backend.app.extensions import db
 from backend.app.validation import need, optional_float
 from backend.app.frames import decode_image_b64, frame_from_request
+from backend.app.live_view import camera_frame
 from backend.app.models import AuditLog, Camera, Event, Organization, PosException, Site, Zone
 from edge_core.analytics import analyze_queue_and_walkaways
-from edge_core.crypto import decrypt_secret
 from edge_core.custom_watcher import evaluate_watch_prompt
 from edge_core.fall_detection import analyse_fall_from_boxes, analyse_frame_for_fall
 from edge_core.hospitality import analyze_rider_handover, check_kitchen_hygiene
@@ -34,7 +34,7 @@ from edge_core.retail_ops import (
 )
 from edge_core.retail_vision import detect_shelf_gaps
 from edge_core.safety import evaluate_safety_ppe
-from edge_core.stream import encode_jpeg, grab_snapshot
+from edge_core.stream import encode_jpeg
 from edge_core.verticals import VERTICAL_PACKS, get_vertical_pack
 
 vertical_bp = Blueprint("verticals", __name__, url_prefix="/api")
@@ -64,10 +64,9 @@ def queue_walkaway_check(camera_id: int):
         if any(f is None for f in frames):
             return jsonify({"error": "Invalid image data"}), 400
     else:
-        rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
         frames = []
         for _ in range(3):
-            fr, res = grab_snapshot(rtsp_url, timeout_seconds=8.0)
+            fr, res = camera_frame(cam)
             if not res.success or fr is None:
                 return jsonify(res.to_dict()), 502
             frames.append(fr)
@@ -753,8 +752,7 @@ def recommend_vertical_metrics():
         cam = Camera.query.filter_by(id=int(cam_id), organization_id=org_id).first()
         if not cam:
             return jsonify({"error": "Camera not found"}), 404
-        rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
-        fr, res = grab_snapshot(rtsp_url, timeout_seconds=5.0)
+        fr, res = camera_frame(cam, timeout_seconds=5.0)
         if res.success and fr is not None:
             placement_result = analyze_camera_placement(fr)
 

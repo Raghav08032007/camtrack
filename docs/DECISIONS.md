@@ -381,3 +381,14 @@
 - **Restoring refuses any database that already holds tables.** The drill uses a throwaway database with a random name and drops only that one.
 - **Docker: alert photos and clips now live in the `storage_data` volume.** Before, they were inside the container and rebuilding it deleted them.
 - **`Start CamTrack.cmd` serves the pages and the API on one address, this computer only.** It is for one computer; a server for shops uses gunicorn behind https.
+
+## 30 December 2026: server kit
+
+- **One command on one rented server, not Kubernetes or a cloud service.** The server runs as one process anyway (live pictures and sign-in limits are in its memory), and one person has to be able to run it.
+- **The new version is tried before visitors are let in.** The web door stays shut until the updated server answers and reaches its database, so going back to the earlier version never loses anything a shop sent. The cost is a short time away; shop PCs queue their alerts.
+- **Going back restores the data into a new database.** MySQL cannot undo half a migration, so the backup made seconds earlier is used. No database is ever overwritten or dropped, except the empty one of a restore that failed.
+- **The web server is on the machine's own network.** Behind Docker's network every IPv6 visitor can appear to have the same address and would share one sign-in limit. For the same reason `TRUSTED_PROXIES=1` is set only in the kit.
+- **After a start, no shop is judged offline for 90 seconds.** Without that wait, every restart longer than 90 seconds told every customer their shop was offline.
+- **MySQL 8.4, not the 8.0 of the development setup,** which no longer gets security fixes.
+- **Private camera addresses are refused on a public server.** Cameras there always come through a shop PC.
+- **A picture for zones, checks and the Test button comes through the shop PC, like the live view.** The server used to open the camera itself, which works only when both are in the same building. On a hosted server owners would have drawn zones on an empty picture, and the Test button would have marked working cameras offline. The picture is at most 960 pixels wide and already blurred when the shop has face blur on.

@@ -12,3 +12,12 @@ instance
 **/*.db
 **/*.sqlite
 edge-agent/config.yaml
+**/node_modules
+**/.env
+backups
+local
+tmp*
+dist-agent
+build-agent
+frontend/test-results
+frontend/playwright-report

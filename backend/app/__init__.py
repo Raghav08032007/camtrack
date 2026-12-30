@@ -2,6 +2,7 @@
 
 import os
 import sys
+from datetime import datetime, timedelta
 from typing import Optional
 
 from flask import Flask
@@ -78,6 +79,12 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             raise RuntimeError("A strong JWT_SECRET_KEY (>=32 chars) is required in production")
 
     app.config["STORAGE"] = LocalStorageBackend(app.config.get("STORAGE_DIR", "./storage"))
+
+    proxies = int(app.config.get("TRUSTED_PROXIES", 0))
+    if proxies:
+        from werkzeug.middleware.proxy_fix import ProxyFix
+
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies, x_host=proxies)
 
     CORS(app, resources={r"/api/*": {"origins": "*"}})
 
@@ -229,11 +236,15 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         and (not app.debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true")
     )
     if should_start_scheduler and not bg_scheduler.running:
+        # While this server was off, no shop PC could report. Give each one time to do so before judging it, or every
+        # restart longer than CAMERA_OFFLINE_SECONDS would tell every customer that their shop is offline.
+        judge_from = datetime.now() + timedelta(seconds=int(app.config.get("CAMERA_OFFLINE_SECONDS", 90)))
         bg_scheduler.add_job(
             func=mark_stale_cameras_offline,
             args=[app],
             trigger="interval",
             seconds=30,
+            next_run_time=judge_from,
             id="offline_camera_sweeper",
             replace_existing=True,
         )
@@ -242,6 +253,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             args=[app],
             trigger="interval",
             seconds=30,
+            next_run_time=judge_from,
             id="offline_site_alerts",
             replace_existing=True,
         )
@@ -250,6 +262,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
             args=[app],
             trigger="interval",
             seconds=30,
+            next_run_time=judge_from,
             id="offline_camera_alerts",
             replace_existing=True,
         )

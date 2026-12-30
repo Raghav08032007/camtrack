@@ -9,10 +9,9 @@ import base64
 
 import cv2
 import numpy as np
-from flask import current_app, jsonify
+from flask import jsonify
 
-from edge_core.crypto import decrypt_secret
-from edge_core.stream import grab_snapshot
+from backend.app.live_view import camera_frame
 
 
 def decode_image_b64(data: str):
@@ -34,8 +33,7 @@ def frame_from_request(cam, payload: dict):
         if frame is None:
             return None, (jsonify({"error": "Invalid image data"}), 400)
         return frame, None
-    rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
-    frame, res = grab_snapshot(rtsp_url, timeout_seconds=8.0)
+    frame, res = camera_frame(cam)
     if not res.success or frame is None:
         return None, (jsonify(res.to_dict()), 502)
     return frame, None

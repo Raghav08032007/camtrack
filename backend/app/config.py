@@ -17,6 +17,13 @@ class Config:
         "pool_pre_ping": True,
         "pool_recycle": 280,
     }
+    # Database connections kept open; a busy server with many request threads needs more than the default 5.
+    if os.getenv("DB_POOL_SIZE"):
+        SQLALCHEMY_ENGINE_OPTIONS["pool_size"] = int(os.environ["DB_POOL_SIZE"])
+        SQLALCHEMY_ENGINE_OPTIONS["max_overflow"] = int(os.environ["DB_POOL_SIZE"])
+    # How many https proxies stand in front of this server (the server kit sets 1). The visitor's address then comes
+    # from the proxy. Leave it at 0 without a proxy: anyone could otherwise make up their address and dodge the limits.
+    TRUSTED_PROXIES: int = int(os.getenv("TRUSTED_PROXIES", "0"))
 
     JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "")
     if not JWT_SECRET_KEY and os.getenv("FLASK_ENV") == "development":

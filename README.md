@@ -16,6 +16,11 @@ Once `.env` is filled in, MySQL is running and the Python packages are installed
 **`Start CamTrack.cmd`**. It checks the database, applies waiting updates after making a backup, builds the web pages when
 needed and opens http://127.0.0.1:5050. Closing its window stops CamTrack. Only this computer can open it.
 
+## Run it on a public server
+
+[docs/SERVER.md](docs/SERVER.md): one command on a rented Ubuntu or Debian server sets up https, automatic restarts, daily
+backups and updates that undo themselves when they fail. The `docker-compose.yml` in this folder is for development only.
+
 ## Backups
 
 The server makes an encrypted backup every day (database, alert photos and clips) in `BACKUP_DIR`, reads it back, and

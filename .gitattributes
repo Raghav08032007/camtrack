@@ -3,3 +3,5 @@
 *.service text eol=lf
 # Windows command files need CRLF.
 *.cmd text eol=crlf
+# The server kit runs on Linux.
+deploy/* text eol=lf

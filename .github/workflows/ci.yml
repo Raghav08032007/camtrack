@@ -82,6 +82,20 @@ jobs:
           flask db upgrade
           flask db check
 
+  server-kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Lint the server scripts
+        run: shellcheck -e SC2015,SC2016,SC2012 deploy/*.sh
+      - name: Install, update, break, restore (on this throwaway machine)
+        run: |
+          sudo git config --system --add safe.directory '*'
+          sudo ./deploy/test_server.sh
+
   frontend-build:
     runs-on: ubuntu-latest
     steps:

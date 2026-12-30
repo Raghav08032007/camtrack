@@ -468,7 +468,8 @@ class LiveRelay(threading.Thread):
         super().__init__(daemon=True, name="live-relay")
         self.backend_url, self.headers, self.workers = backend_url, headers, workers
         self.interval = 1.0 / max(0.5, fps)
-        self.post = post or requests.post
+        # One connection kept open: a new https connection for each picture would slow the live view and use more data
+        self.post = post or requests.Session().post
         self.stop_event = threading.Event()
         self._sent_frame: dict[int, int] = {}
 

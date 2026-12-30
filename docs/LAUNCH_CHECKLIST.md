@@ -57,6 +57,7 @@ Status of every feature today: **none is REAL or BETA.** Every visible feature i
 | Item | Needs | From |
 | :--- | :--- | :--- |
 | `flask db upgrade` on the local MySQL database (migrations from Phase 2 to Phase 13 not applied there) | Owner's OK | Phases 2–13 |
+| A public server with https | Kit built and tested on a throwaway machine 30 Dec 2026 (`docs/SERVER.md`). Needed: a rented server, a web address, and a first install with a real certificate | Phase 11 |
 | Encryption key rotation `--apply` on real data | Owner's OK | Phase 12 |
 | Backups and a tested restore | Built 30 Dec 2026 (`scripts/backup.py`). Still needed on the live server: a backup folder on another disk, a copy of `FERNET_KEY` kept elsewhere, and a monthly `drill` | Phase 12 (carried forward) |
 | Sign-in limits shared across several server processes; SSO (OIDC); recovery codes for two-step sign-in; OWASP ASVS L1 checklist; an external penetration test | To be built / bought | Phase 12 (carried forward) |

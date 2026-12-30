@@ -13,10 +13,10 @@ from backend.app.validation import id_arg, int_arg
 from backend.app.validation import parse_id
 from backend.app.extensions import db
 from backend.app.frames import frame_from_request
+from backend.app.live_view import camera_frame
 from backend.app.models import AuditLog, Camera, CustomRule, Event, Organization, PosException, SpotCheck
 from edge_core.anomaly import detect_baseline_anomalies
 from edge_core.copilot import answer_shop_question
-from edge_core.crypto import decrypt_secret
 from edge_core.evidence import build_evidence_pack_zip, build_highlights_reel_mp4
 from edge_core.fire_smoke import analyse_frame_for_fire_smoke
 from edge_core.forecast import forecast_footfall
@@ -24,7 +24,6 @@ from edge_core.heatmap import build_heatmap
 from edge_core.path_tracker import build_anonymized_visitor_paths
 from edge_core.placement import analyze_camera_placement
 from edge_core.semantic_search import semantic_rank_events
-from edge_core.stream import grab_snapshot
 from edge_core.voice_note import build_shift_handover_script
 
 reports_bp = Blueprint("reports", __name__, url_prefix="/api")
@@ -363,8 +362,7 @@ def fire_smoke_check(cam_id: int):
         if frame is None:
             return jsonify({"error": "Invalid image data"}), 400
     else:
-        rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
-        frame, res = grab_snapshot(rtsp_url, timeout_seconds=8.0)
+        frame, res = camera_frame(cam)
         if not res.success or frame is None:
             return jsonify(res.to_dict()), 502
 

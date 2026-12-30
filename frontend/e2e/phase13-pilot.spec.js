@@ -102,7 +102,7 @@ test("owner runs a pilot: consent, rated alerts on the scorecard, weekly answers
   for (const secret of [shop, email, "Door", "192.0.2.61", "rtsp", "night alerts"]) expect(text).not.toContain(secret);
   expect(rep.features.zones_and_line_cross).toMatchObject({ alerts: 3, rated_correct: 1, rated_wrong: 1, unrated: 1 });
   expect(rep.checkins).toEqual([{ usefulness: 4, would_pay: "maybe", monthly_price_inr: 499, created_at: expect.any(String) }]);
-  const out = execFileSync("python", [path.join(REPO, "scripts", "pilot_promotion.py"), file,
+  const out = execFileSync(path.join(REPO, ".venv", ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"])), [path.join(REPO, "scripts", "pilot_promotion.py"), file,
     "--out-md", path.join(os.tmpdir(), `camtrack-pilot-${id}.md`)], { cwd: REPO, encoding: "utf-8" });
   expect(out).toContain("1 report(s) used, 0 refused");
   const md = fs.readFileSync(path.join(os.tmpdir(), `camtrack-pilot-${id}.md`), "utf-8");

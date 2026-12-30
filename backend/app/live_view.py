@@ -31,6 +31,7 @@ from flask_jwt_extended import get_jwt, jwt_required
 from backend.app.extensions import db
 from backend.app.models import Camera, Organization
 from edge_core.crypto import decrypt_secret
+from edge_core.stream import ConnectionTestResult, grab_snapshot
 
 logger = logging.getLogger(__name__)
 live_bp = Blueprint("live_view", __name__)
@@ -136,6 +137,10 @@ class LiveHub:
             self._cond.notify_all()
             return st.seq
 
+    def newest(self, cam_id: int) -> int:
+        with self._cond:
+            return self._get(cam_id).seq
+
     def fail(self, cam_id: int, error: str) -> None:
         with self._cond:
             self._get(cam_id).error = error
@@ -237,6 +242,28 @@ def live_mode(cam: Camera) -> tuple[str, Optional[str]]:
             return "agent", None
         return "unavailable", "This camera's CamTrack box is offline, so live view is not available right now."
     return "direct", None
+
+
+def camera_frame(cam: Camera, timeout_seconds: float = 8.0) -> tuple[Optional[np.ndarray], ConnectionTestResult]:
+    """One fresh picture of a camera, for zones, checks and the Test button.
+
+    A camera that a shop PC runs is asked for through that PC, like the live view: a server on the internet cannot reach
+    a camera behind the shop's router. Such a picture has faces already blurred when the shop has blur on. Only a camera
+    without a shop PC is opened by the server itself."""
+    mode, reason = live_mode(cam)
+    if mode == "direct":
+        return grab_snapshot(decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"]), timeout_seconds=timeout_seconds)
+    if mode == "unavailable":
+        return None, ConnectionTestResult(success=False, reason_code="BOX_OFFLINE", fix_message=reason)
+    h, cam_id = hub(), cam.id
+    h.touch(cam_id)
+    db.session.commit()  # hand the database connection back while waiting for the shop PC
+    frame, _error = h.get(cam_id, h.newest(cam_id), timeout_seconds)
+    img = cv2.imdecode(np.frombuffer(frame[1], np.uint8), cv2.IMREAD_COLOR) if frame else None
+    if img is None:
+        return None, ConnectionTestResult(success=False, reason_code="NO_FRAMES",
+                                          fix_message="The CamTrack box is online but sent no picture from this camera. Check the camera's power and cable.")
+    return img, ConnectionTestResult(success=True, width=img.shape[1], height=img.shape[0])
 
 
 @live_bp.post("/api/cameras/<int:camera_id>/live/start")

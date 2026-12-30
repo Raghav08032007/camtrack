@@ -23,6 +23,9 @@ REASON_FIXES: dict[str, str] = {
     "CODEC_UNSUPPORTED": "Stream codec could not be decoded. Switch the camera stream from H.265+/MJPEG to standard H.264.",
 }
 
+SHOP_NETWORK_FIX = ("This server is on the internet and cannot reach an address inside a shop. Use Add cameras: the CamTrack box "
+                    "or PC at the shop finds the camera and connects it.")
+
 
 @dataclass
 class ConnectionTestResult:
@@ -76,11 +79,11 @@ def validate_rtsp_url(rtsp_url: str, allow_private_ips: bool = True) -> tuple[bo
     if not allow_private_ips:
         host = parsed.hostname.lower()
         if host in {"localhost", "metadata.google.internal"}:
-            return False, "Private or loopback RTSP hosts are blocked in cloud mode."
+            return False, SHOP_NETWORK_FIX
         try:
             ip_obj = ipaddress.ip_address(host)
             if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved:
-                return False, "Private, loopback, or metadata IP addresses are blocked in cloud mode."
+                return False, SHOP_NETWORK_FIX
         except ValueError:
             pass
 

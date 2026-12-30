@@ -34,6 +34,7 @@ from edge_core.paths import list_brands
 from edge_core.pta_analyzer import analyze_people_things_actions, build_owner_requirement_report
 from edge_core.privacy import blur_faces
 from edge_core.qr_onboarding import decode_qr_from_frame, parse_qr_payload, render_qr_svg
+from backend.app.live_view import camera_frame, live_mode
 from backend.app.netsafety import save_check
 from edge_core.stream import RTSP_PRESETS, build_rtsp_url, encode_jpeg, grab_snapshot, test_connection, validate_rtsp_url
 from backend.app.billing import limit_reached
@@ -541,6 +542,9 @@ def test_camera(camera_id: int):
     cam = Camera.query.filter_by(id=camera_id, organization_id=_org_id()).first()
     if not cam:
         return jsonify({"error": "Camera not found"}), 404
+    if live_mode(cam)[0] != "direct":
+        _, res = camera_frame(cam)
+        return jsonify({**res.to_dict(), "camera": cam.to_dict()})  # its status is the shop PC's to report
     rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
     res = test_connection(rtsp_url, timeout_seconds=8.0)
     if res.success:
@@ -563,8 +567,7 @@ def camera_snapshot(camera_id: int):
     cam = Camera.query.filter_by(id=camera_id, organization_id=org_id).first()
     if not cam:
         return jsonify({"error": "Camera not found"}), 404
-    rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
-    frame, res = grab_snapshot(rtsp_url, timeout_seconds=8.0)
+    frame, res = camera_frame(cam)
     if not res.success or frame is None:
         return jsonify(res.to_dict()), 502
     org = db.session.get(Organization, org_id)
@@ -1027,8 +1030,7 @@ def vision_colibri_verify():
         cam = Camera.query.filter_by(id=int(p["camera_id"]), organization_id=_org_id()).first()
         if not cam:
             return jsonify({"error": "Camera not found"}), 404
-        rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
-        frame, res = grab_snapshot(rtsp_url, timeout_seconds=6.0)
+        frame, res = camera_frame(cam, timeout_seconds=6.0)
         if not res.success or frame is None:
             return jsonify({"error": "Could not capture camera snapshot"}), 502
         img_bytes = encode_jpeg(frame)
@@ -1088,8 +1090,7 @@ def vision_gemini_analyze():
         cam = Camera.query.filter_by(id=int(p["camera_id"]), organization_id=_org_id()).first()
         if not cam:
             return jsonify({"error": "Camera not found"}), 404
-        rtsp_url = decrypt_secret(cam.rtsp_url_encrypted, current_app.config["FERNET_KEY"])
-        frame, res = grab_snapshot(rtsp_url, timeout_seconds=6.0)
+        frame, res = camera_frame(cam, timeout_seconds=6.0)
         if not res.success or frame is None:
             return jsonify({"error": "Could not capture camera snapshot"}), 502
         img_bytes = encode_jpeg(frame)

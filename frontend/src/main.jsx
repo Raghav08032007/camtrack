@@ -6,6 +6,11 @@ import App from "./App.jsx";
 import { LangProvider } from "./i18n/index.jsx";
 import "./index.css";
 
+// Here and not in index.html: the server forbids inline scripts
+if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
