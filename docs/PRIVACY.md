@@ -13,6 +13,7 @@
 | Footage pulled for viewing | The CamTrack server | A few hours, then deleted |
 | Alerts, counts, reports, rules | The CamTrack server | Until the owner closes the account |
 | Logins | The CamTrack server | Passwords stored only as hashes; MFA secrets encrypted |
+| Email codes and password links | The CamTrack server, only as keyed hashes | They work for 30 minutes; the hashes are removed when the next one is made after a day, or when the account is closed |
 | Audit log | The CamTrack server | Until the owner closes the account |
 
 **Face blur** is on by default. It blurs faces before pictures leave the shop PC: alert photos, alert clips, live view
@@ -41,6 +42,8 @@ the premises to an AI service unless the owner turns that on (it is audit-logged
 - Camera addresses are checked before the server opens them, so it never connects to itself, to cloud metadata
   services, or (on a cloud server) to private networks. Camera redirects are not followed.
 - Two-step sign-in (authenticator codes), sign-in lockout after repeated wrong passwords, and a per-address limit.
+- New owners confirm their email address, and a forgotten password is replaced through a one-time link that signs out
+  every device (when the server can send email). The email company that delivers these sees the address and the message.
 - Encryption keys can be rotated (`scripts/rotate_fernet_key.py`; see docs/DECISIONS.md).
 
 ## For the lawyer to confirm

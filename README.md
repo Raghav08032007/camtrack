@@ -16,6 +16,10 @@ Once `.env` is filled in, MySQL is running and the Python packages are installed
 **`Start CamTrack.cmd`**. It checks the database, applies waiting updates after making a backup, builds the web pages when
 needed and opens http://127.0.0.1:5050. Closing its window stops CamTrack. Only this computer can open it.
 
+**Forgot a password?** Without email set up, run `.\.venv\Scripts\python.exe scripts\account.py reset-link EMAIL` on that
+computer and open the link it prints. With email set up (`SMTP_*` and `PUBLIC_APP_URL` in `.env`), "Forgot password?" on
+the sign-in page sends the link, and new owners confirm their address with a code.
+
 ## Run it on a public server
 
 [docs/SERVER.md](docs/SERVER.md): one command on a rented Ubuntu or Debian server sets up https, automatic restarts, daily

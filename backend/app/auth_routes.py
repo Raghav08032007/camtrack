@@ -1,4 +1,4 @@
-"""Authentication routes: register org+owner, login, refresh, me."""
+"""Authentication routes: register org+owner, login, refresh, me. Emails about the account are in account_email.py."""
 
 import threading
 import time
@@ -13,6 +13,7 @@ from flask_jwt_extended import (
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from backend.app import account_email
 from backend.app.extensions import db
 from backend.app.models import AuditLog, Organization, Site, User
 
@@ -40,8 +41,17 @@ def _note_fail(email: str, now: float) -> None:
         _fails.setdefault(email, []).append(now)
 
 
+def forget_fails(email: str) -> None:
+    with _fails_lock:
+        _fails.pop(email, None)
+
+
+def _claims(user: User) -> dict:
+    return {"org_id": user.organization_id, "role": user.role, "sv": user.session_version}
+
+
 def _tokens_for(user: User) -> dict[str, str]:
-    claims = {"org_id": user.organization_id, "role": user.role}
+    claims = _claims(user)
     return {
         "access_token": create_access_token(identity=str(user.id), additional_claims=claims),
         "refresh_token": create_refresh_token(identity=str(user.id), additional_claims=claims),
@@ -60,9 +70,14 @@ def register():
 
     if not org_name or not name or not email or len(password) < 6:
         return jsonify({"error": "organization_name, name, email, and password (>=6 chars) are required"}), 400
+    problem = account_email.address_problem(email) or account_email.password_problem(password)
+    if problem:
+        return jsonify({"error": problem, "reason_code": "INVALID_INPUT"}), 400
 
     if User.query.filter_by(email=email).first():
-        return jsonify({"error": "Email already registered"}), 409
+        return jsonify({"error": "Email already registered", "reason_code": "EMAIL_TAKEN"}), 409
+    if account_email.too_many_signups():
+        return jsonify({"error": "Too many new accounts from this connection. Try again in an hour.", "reason_code": "RATE_LIMITED"}), 429
 
     org = Organization(name=org_name, business_type=business_type)
     db.session.add(org)
@@ -93,12 +108,16 @@ def register():
         )
     )
     db.session.commit()
+    confirm = account_email.must_confirm(user)
+    sent = confirm and account_email.send_confirm_code(user, payload.get("lang"))[0]
 
     return jsonify(
         {
             **_tokens_for(user),
             "user": user.to_dict(),
             "organization": org.to_dict(),
+            "confirm_email": confirm,
+            "email_sent": sent,
         }
     ), 201
 
@@ -120,8 +139,7 @@ def login():
     if not user or not ok:
         _note_fail(email, now)
         return jsonify({"error": "Invalid email or password"}), 401
-    with _fails_lock:
-        _fails.pop(email, None)
+    forget_fails(email)
 
     if user.mfa_enabled:  # Phase 12: the password alone is not enough
         from backend.app.mfa_routes import pending_token
@@ -145,6 +163,7 @@ def login():
             **_tokens_for(user),
             "user": user.to_dict(),
             "organization": org.to_dict() if org else None,
+            "confirm_email": account_email.must_confirm(user),
         }
     )
 
@@ -157,8 +176,9 @@ def refresh():
     user = db.session.get(User, user_id)
     if not user:
         return jsonify({"error": "User not found"}), 401
-    claims = {"org_id": user.organization_id, "role": user.role}
-    return jsonify({"access_token": create_access_token(identity=str(user.id), additional_claims=claims)})
+    if int(get_jwt().get("sv") or 0) != user.session_version:
+        return jsonify({"error": "The password was changed. Sign in again.", "reason_code": "SESSION_ENDED"}), 401
+    return jsonify({"access_token": create_access_token(identity=str(user.id), additional_claims=_claims(user))})
 
 
 @auth_bp.get("/me")
@@ -171,4 +191,4 @@ def me():
     org = db.session.get(Organization, org_id)
     if not user or not org:
         return jsonify({"error": "Account not found"}), 404
-    return jsonify({"user": user.to_dict(), "organization": org.to_dict()})
+    return jsonify({"user": user.to_dict(), "organization": org.to_dict(), "confirm_email": account_email.must_confirm(user)})

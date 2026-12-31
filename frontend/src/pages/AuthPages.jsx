@@ -1,9 +1,10 @@
-// Sign in and register. Every field has a visible label (placeholders are examples only), errors are announced,
+// Sign in, register, confirm the email address and choose a new password. Every field has a visible label (placeholders are examples only), errors are announced,
 // and the claims on the page are only things CamTrack does today.
-import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Bell, Camera, ShieldCheck } from "lucide-react";
-import { api, setTokens } from "../api.js";
+import { api, clearTokens, setTokens } from "../api.js";
 import { useLang } from "../i18n/index.jsx";
 
 function Field({ id, label, hint, ...props }) {
@@ -21,14 +22,37 @@ function FormError({ children }) {
   return <p role="alert" className="rounded-control bg-danger-soft px-3 py-2 text-sm font-medium text-danger">{children}</p>;
 }
 
+function Notice({ children }) {
+  return <p role="status" className="rounded-control bg-brand-soft px-3 py-2 text-sm font-medium text-ink">{children}</p>;
+}
+
+const link = "font-semibold text-brand hover:underline";
+
+// The server's reasons in the person's language; its own English text for anything not listed
+const REASONS = ["CODE_EXPIRED", "CODE_WRONG", "CODE_TOO_MANY", "WAIT", "EMAIL_NOT_SENT", "EMAIL_INVALID", "EMAIL_TAKEN", "PASSWORD_INVALID"];
+const reason = (t, e) => (REASONS.includes(e.reasonCode) ? t(`auth.err.${e.reasonCode}`) : e.message);
+
+// After signing in: nothing of an earlier login may stay on screen, and the first page already knows who this is.
+function useSignedIn() {
+  const queryClient = useQueryClient();
+  const nav = useNavigate();
+  return ({ access_token, refresh_token, ...me }) => {
+    setTokens(access_token, refresh_token);
+    queryClient.clear();
+    queryClient.setQueryData(["me"], me);
+    nav("/");
+  };
+}
+
 const POINTS = [
   { icon: Camera, key: "auth.p1" },
   { icon: Bell, key: "auth.p2" },
   { icon: ShieldCheck, key: "auth.p3" },
 ];
 
-export function LoginPage({ onAuth }) {
-  const nav = useNavigate();
+export function LoginPage() {
+  const signedIn = useSignedIn();
+  const ended = useLocation().state?.ended;
   const { t } = useLang();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -50,9 +74,7 @@ export function LoginPage({ onAuth }) {
         setPassword("");
         return;
       }
-      setTokens(res.access_token, res.refresh_token);
-      if (onAuth) onAuth(res.user);
-      nav("/");
+      signedIn(res);
     } catch (e2) {
       setErr(e2.message);
       if (["MFA_TOO_MANY", "MFA_TOKEN_INVALID"].includes(e2.reasonCode)) { setMfaToken(""); setCode(""); }
@@ -83,6 +105,7 @@ export function LoginPage({ onAuth }) {
           <h2 id="login-h" className="text-2xl font-bold">{t("auth.signIn")}</h2>
           <p className="mt-1 text-sm text-ink-muted">{t("auth.signInHelp")}</p>
         </div>
+        {ended && !err && !mfaToken && <Notice>{t("auth.ended")}</Notice>}
         {mfaToken ? (
           <Field id="login-otp" name="otp" label={t("auth.mfaCode")} hint={t("auth.mfaHelp")} inputMode="numeric"
             autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} autoFocus
@@ -93,6 +116,7 @@ export function LoginPage({ onAuth }) {
               onChange={(e) => setEmail(e.target.value)} required />
             <Field id="login-password" name="password" label={t("auth.password")} type="password" autoComplete="current-password" value={password}
               onChange={(e) => setPassword(e.target.value)} required />
+            <p className="text-sm"><Link to="/forgot-password" className={link}>{t("auth.forgot")}</Link></p>
           </>
         )}
         {import.meta.env.DEV && (
@@ -110,18 +134,18 @@ export function LoginPage({ onAuth }) {
           </button>
         )}
         <p className="text-center text-sm text-ink-muted">
-          {t("auth.newShop")} <Link to="/register" className="font-semibold text-brand hover:underline">{t("auth.register")}</Link>
+          {t("auth.newShop")} <Link to="/register" className={link}>{t("auth.register")}</Link>
           {" · "}
-          <Link to="/pricing" className="font-semibold text-brand hover:underline">{t("auth.plans")}</Link>
+          <Link to="/pricing" className={link}>{t("auth.plans")}</Link>
         </p>
       </form>
     </div>
   );
 }
 
-export function RegisterPage({ onAuth }) {
-  const nav = useNavigate();
-  const { t } = useLang();
+export function RegisterPage() {
+  const signedIn = useSignedIn();
+  const { t, lang } = useLang();
   const [orgName, setOrgName] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -135,12 +159,10 @@ export function RegisterPage({ onAuth }) {
     setErr("");
     setLoading(true);
     try {
-      const res = await api.register({ organization_name: orgName, name, email, password, business_type: businessType });
-      setTokens(res.access_token, res.refresh_token);
-      if (onAuth) onAuth(res.user);
-      nav("/");
+      const res = await api.register({ organization_name: orgName, name, email, password, business_type: businessType, lang });
+      signedIn(res);
     } catch (e2) {
-      setErr(e2.message);
+      setErr(reason(t, e2));
     } finally {
       setLoading(false);
     }
@@ -176,9 +198,211 @@ export function RegisterPage({ onAuth }) {
           {loading ? t("auth.creating") : t("auth.create")}
         </button>
         <p className="text-center text-sm text-ink-muted">
-          {t("auth.already")} <Link to="/login" className="font-semibold text-brand hover:underline">{t("auth.signIn")}</Link>
+          {t("auth.already")} <Link to="/login" className={link}>{t("auth.signIn")}</Link>
         </p>
       </form>
+    </div>
+  );
+}
+
+// Shown in place of every page until a new owner types the code from the email (RequireAuth in App.jsx).
+export function ConfirmEmailPage({ email, sent }) {
+  const { t, lang } = useLang();
+  const queryClient = useQueryClient();
+  const [failed, setFailed] = useState(sent === false); // the email at sign-up did not go out
+  const [code, setCode] = useState("");
+  const [address, setAddress] = useState(null); // text while the person corrects the address
+  const [err, setErr] = useState("");
+  const [resent, setResent] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [wait, setWait] = useState(0);
+
+  useEffect(() => {
+    if (wait <= 0) return undefined;
+    const timer = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["me"] });
+
+  async function confirm(e) {
+    e.preventDefault();
+    setErr("");
+    setResent(false);
+    setBusy("confirm");
+    try {
+      await api.confirmEmail(code);
+      await refresh();
+    } catch (e2) {
+      setErr(reason(t, e2));
+      setCode("");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function send(e) {
+    e.preventDefault();
+    setErr("");
+    setResent(false);
+    setBusy("send");
+    try {
+      const res = await api.sendConfirmEmail({ lang, ...(address === null ? {} : { email: address }) });
+      if (!res.confirmed) {
+        setFailed(false);
+        setResent(true);
+        setWait(60);
+        setCode("");
+      }
+      setAddress(null);
+    } catch (e2) {
+      setErr(reason(t, e2));
+      if (e2.reasonCode === "WAIT") setWait(e2.waitSeconds);
+      if (e2.reasonCode === "EMAIL_NOT_SENT") { setFailed(true); setAddress(null); }
+    } finally {
+      await refresh(); // the address may have changed, or it was confirmed on another device
+      setBusy("");
+    }
+  }
+
+  const sendLabel = busy === "send" ? t("auth.sending") : wait > 0 ? t("auth.resendWait", { n: wait }) : null;
+  return (
+    <div className="card card-pad mx-auto max-w-md space-y-4">
+      <h1 className="text-2xl font-bold">{t("auth.confirmTitle")}</h1>
+      {resent ? <Notice>{t("auth.resent", { email })}</Notice>
+        : <p className="break-words text-ink-soft">{t(failed ? "auth.confirmNotSent" : "auth.confirmSent", { email })}</p>}
+      {address === null ? (
+        <>
+          <form onSubmit={confirm} className="space-y-4">
+            <Field id="confirm-code" name="code" label={t("auth.confirmCode")} hint={t("auth.confirmSpam")} inputMode="numeric"
+              autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code}
+              onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ""))} required />
+            <FormError>{err}</FormError>
+            <button type="submit" disabled={Boolean(busy)} className="btn btn-primary w-full">
+              {busy === "confirm" ? t("auth.confirming") : t("auth.confirm")}
+            </button>
+          </form>
+          <button type="button" className="btn btn-secondary w-full" disabled={Boolean(busy) || wait > 0} onClick={send}>
+            {sendLabel || t("auth.resend")}
+          </button>
+          <button type="button" className="btn btn-ghost w-full" onClick={() => { setErr(""); setResent(false); setAddress(email); }}>
+            {t("auth.wrongAddress")}
+          </button>
+        </>
+      ) : (
+        <form onSubmit={send} className="space-y-4">
+          <Field id="confirm-address" name="email" label={t("auth.newAddress")} type="email" autoComplete="email" spellCheck={false}
+            value={address} onChange={(e) => setAddress(e.target.value)} autoFocus required />
+          <FormError>{err}</FormError>
+          <button type="submit" disabled={Boolean(busy) || wait > 0} className="btn btn-primary w-full">{sendLabel || t("auth.sendThere")}</button>
+          <button type="button" className="btn btn-ghost w-full" onClick={() => { setErr(""); setAddress(null); }}>{t("auth.cancel")}</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export function ForgotPasswordPage() {
+  const { t, lang } = useLang();
+  const { data } = useQuery({ queryKey: ["auth-options"], queryFn: api.authOptions });
+  const [email, setEmail] = useState("");
+  const [sentTo, setSentTo] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setErr("");
+    setBusy(true);
+    try {
+      await api.forgotPassword({ email, lang });
+      setSentTo(email);
+    } catch (e2) {
+      setErr(reason(t, e2));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card card-pad mx-auto max-w-md space-y-4">
+      <h1 className="text-2xl font-bold">{t("auth.forgotTitle")}</h1>
+      {data?.email === false ? <Notice>{t("auth.forgotNoEmail")}</Notice>
+        : sentTo ? <Notice>{t("auth.forgotSent", { email: sentTo })}</Notice> : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <p className="text-ink-soft">{t("auth.forgotHelp")}</p>
+            <Field id="forgot-email" name="email" label={t("auth.email")} type="email" autoComplete="email" spellCheck={false}
+              value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <FormError>{err}</FormError>
+            <button type="submit" disabled={busy} className="btn btn-primary w-full">{busy ? t("auth.sending") : t("auth.sendLink")}</button>
+          </form>
+        )}
+      <p className="text-center text-sm"><Link to="/login" className={link}>{t("auth.backToSignIn")}</Link></p>
+    </div>
+  );
+}
+
+export function ResetPasswordPage() {
+  const { t, lang } = useLang();
+  const nav = useNavigate();
+  const { hash } = useLocation();
+  const [token, setToken] = useState(() => hash.slice(1));
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [state, setState] = useState("ask"); // ask | done | gone
+
+  // Keep the secret out of the address bar and the browser history
+  useEffect(() => {
+    if (!hash) return;
+    setToken(hash.slice(1));
+    setState("ask");
+    nav("/reset-password", { replace: true });
+  }, [hash, nav]);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setErr("");
+    setBusy(true);
+    try {
+      await api.resetPassword({ token, password, lang });
+      clearTokens(); // this browser's own sign-in ended too
+      setState("done");
+    } catch (e2) {
+      if (e2.reasonCode === "LINK_EXPIRED") setState("gone");
+      else setErr(reason(t, e2));
+    } finally {
+      setPassword("");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="card card-pad mx-auto max-w-md space-y-4">
+      <h1 className="text-2xl font-bold">{t("auth.forgotTitle")}</h1>
+      {state === "done" ? (
+        <>
+          <Notice>{t("auth.resetDone")}</Notice>
+          <Link to="/login" className="btn btn-primary w-full">{t("auth.signIn")}</Link>
+        </>
+      ) : state === "gone" || !token ? (
+        <>
+          <FormError>{t("auth.linkGone")}</FormError>
+          <Link to="/forgot-password" className="btn btn-primary w-full">{t("auth.askNewLink")}</Link>
+        </>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <p className="text-ink-soft">{t("auth.resetHelp")}</p>
+          <Field id="reset-password" name="password" label={t("auth.newPassword")} hint={t("auth.passwordHint")} type={show ? "text" : "password"}
+            autoComplete="new-password" minLength={6} maxLength={200} value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <label className="flex min-h-touch items-center gap-2 text-sm text-ink-soft">
+            <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> {t("auth.showPassword")}
+          </label>
+          <FormError>{err}</FormError>
+          <button type="submit" disabled={busy} className="btn btn-primary w-full">{busy ? t("auth.saving") : t("auth.savePassword")}</button>
+        </form>
+      )}
     </div>
   );
 }

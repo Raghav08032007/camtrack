@@ -8,6 +8,7 @@ from typing import Optional
 from flask import Flask
 from flask_cors import CORS
 
+from backend.app.account_email import account_bp
 from backend.app.accuracy_routes import accuracy_bp
 from backend.app.event_search import events_bp
 from backend.app.live_view import live_bp
@@ -95,6 +96,7 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(mfa_bp)
+    app.register_blueprint(account_bp)
     app.register_blueprint(edge_bp)
     app.register_blueprint(api_bp)
     app.register_blueprint(reports_bp)

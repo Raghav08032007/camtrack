@@ -29,6 +29,8 @@ PASSWORD = "password123"
 # Reviewed one by one (PHASE12_REPORT.md): every endpoint that answers without a login, and why.
 PUBLIC = {
     "auth.register": "create a shop", "auth.login": "sign in", "auth.refresh": "refresh token, not access",
+    "account.options": "whether this server sends email", "account.forgot_password": "same answer for every address",
+    "account.reset_password": "needs the one-time link",
     "mfa.verify": "second sign-in step; needs the 5-minute token from the password step",
     "subscriptions.list_plans": "public prices", "subscriptions.razorpay_webhook": "signed by Razorpay",
     "partner.public_pricing": "public prices", "api.api_brands": "camera brand list",

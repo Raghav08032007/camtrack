@@ -6,7 +6,7 @@ import {
   SlidersHorizontal, Truck, Users, X,
 } from "lucide-react";
 import { api, clearTokens, getToken } from "./api.js";
-import { LoginPage, RegisterPage } from "./pages/AuthPages.jsx";
+import { ConfirmEmailPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from "./pages/AuthPages.jsx";
 import { LANGUAGES, useLang } from "./i18n/index.jsx";
 import { LabsBadge } from "./components/ui.jsx";
 import { AssistantProvider, clearAssistantHistory } from "./components/AssistantPanel.jsx";
@@ -67,7 +67,16 @@ function useNav() {
 export const LABS_ROUTES = ["/monitor", "/retail", "/restaurant", "/industrial", "/clearcam", "/ops", "/tools"];
 
 function RequireAuth({ children }) {
-  if (!getToken()) return <Navigate to="/login" replace />;
+  const [signedOut, setSignedOut] = useState(false);
+  useEffect(() => {
+    const out = () => setSignedOut(true);
+    window.addEventListener("camtrack:signed-out", out);
+    return () => window.removeEventListener("camtrack:signed-out", out);
+  }, []);
+  const signedIn = Boolean(getToken()) && !signedOut;
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me, enabled: signedIn });
+  if (!signedIn) return <Navigate to="/login" replace state={signedOut ? { ended: true } : undefined} />;
+  if (me.data?.confirm_email) return <PublicLayout signedIn><ConfirmEmailPage email={me.data.user.email} sent={me.data.email_sent} /></PublicLayout>;
   return children;
 }
 
@@ -301,8 +310,9 @@ function Shell({ children }) {
   );
 }
 
-function PublicLayout({ children }) {
+function PublicLayout({ children, signedIn = false }) {
   const { t } = useLang();
+  const logout = useLogout();
   return (
     <div className="min-h-screen">
       <header className="border-b border-line bg-surface">
@@ -310,8 +320,10 @@ function PublicLayout({ children }) {
           <Link to="/" className="text-lg font-bold" translate="no">CamTrack</Link>
           <div className="flex flex-wrap items-center gap-2">
             <LanguagePicker id="lang-public" />
-            <Link to="/pricing" className="btn btn-ghost">Pricing</Link>
-            <Link to="/login" className="btn btn-secondary">Log in</Link>
+            {signedIn ? <button type="button" className="btn btn-secondary" onClick={logout}>{t("nav.logout")}</button> : <>
+              <Link to="/pricing" className="btn btn-ghost">Pricing</Link>
+              <Link to="/login" className="btn btn-secondary">Log in</Link>
+            </>}
           </div>
         </div>
       </header>
@@ -332,6 +344,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<PublicLayout><LoginPage /></PublicLayout>} />
       <Route path="/register" element={<PublicLayout><RegisterPage /></PublicLayout>} />
+      <Route path="/forgot-password" element={<PublicLayout><ForgotPasswordPage /></PublicLayout>} />
+      <Route path="/reset-password" element={<PublicLayout><ResetPasswordPage /></PublicLayout>} />
       <Route path="/pricing" element={<PublicLayout><PricingPage /></PublicLayout>} />
       <Route path="/" element={authed(<TodayPage />)} />
       <Route path="/live" element={authed(<LivePage />)} />

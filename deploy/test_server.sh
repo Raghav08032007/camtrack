@@ -68,6 +68,12 @@ printf 'MZ test' >"$T/setup.exe"; camtrack installer "$T/setup.exe" >/dev/null; 
 KEY="$(camtrack key | tail -n 1)"
 "$T/server/deploy/camtrack.sh" install --domain camtrack.localhost >/dev/null; ok "$? $(camtrack key | tail -n 1)" "0 $KEY" "installing again keeps the key"
 camtrack status; ok $? 0 "status"
+sleep 61   # the sign-in limit was used up above
+TOKEN="$(camtrack reset-password one@example.com | sed -n "s|^$SITE/reset-password#||p")"
+reset() { code -H 'Content-Type: application/json' -d "{\"token\":\"$TOKEN\",\"password\":\"Throwaway-10\"}" $SITE/api/auth/reset-password; }
+ok "$(reset) $(reset)" "200 400" "a password link made on the server works, once"
+camtrack reset-password nobody@example.com >/dev/null; ok $? 1 "no link for an unknown address"
+camtrack test-email one@example.com >/dev/null; ok $? 1 "without email settings the test email says so"
 
 title "Backup"
 camtrack backup now; ok $? 0 "backup"

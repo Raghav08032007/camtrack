@@ -29,7 +29,8 @@ branches_bp = Blueprint("branches", __name__, url_prefix="/api/branches")
 
 # Endpoints a branch-limited login may use; each one filters by branch (see the tests that sweep the URL map).
 BRANCH_SCOPED = {
-    "auth.me", "auth.refresh", "auth.login",
+    "auth.me", "auth.refresh", "auth.login", "account.options", "account.forgot_password", "account.reset_password",
+    "account.confirm_email", "account.send_confirm_email",
     "branches.branch_summary",
     "api.list_sites", "api.list_cameras", "api.get_camera", "api.get_camera_stream_url",
     "api.list_events", "api.get_event", "api.update_event_feedback", "api.search_events_metadata",

@@ -26,6 +26,7 @@ import pyotp
 from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import create_access_token, decode_token, get_jwt, get_jwt_identity, jwt_required
 
+from backend.app.account_email import must_confirm
 from backend.app.extensions import db
 from backend.app.models import AuditLog, User
 from edge_core.crypto import decrypt_secret, encrypt_secret
@@ -75,7 +76,7 @@ def check_code(user: User, code: str, now: Optional[float] = None) -> bool:
 
 
 def pending_token(user: User) -> str:
-    return create_access_token(identity=str(user.id), additional_claims={"mfa_pending": True},
+    return create_access_token(identity=str(user.id), additional_claims={"mfa_pending": True, "sv": user.session_version},
                                expires_delta=timedelta(minutes=PENDING_MINUTES))
 
 
@@ -173,7 +174,7 @@ def verify():
         if _tries.get(jti, 0) >= MAX_CODE_TRIES:
             return jsonify({"error": "Too many wrong codes. Sign in again.", "reason_code": "MFA_TOO_MANY"}), 429
     user = db.session.get(User, int(claims["sub"]))
-    if user is None or not user.mfa_enabled:
+    if user is None or not user.mfa_enabled or int(claims.get("sv") or 0) != user.session_version:
         return refused
     if not check_code(user, str(payload.get("otp_code", ""))):
         with _tries_lock:
@@ -186,4 +187,4 @@ def verify():
         _tries[jti] = MAX_CODE_TRIES  # a pending token works once
     _audit(user, "MFA_LOGIN", f"{user.email} signed in with MFA")
     db.session.commit()
-    return jsonify({"message": "MFA verified", **full_tokens(user), "user": user.to_dict()})
+    return jsonify({"message": "MFA verified", **full_tokens(user), "user": user.to_dict(), "confirm_email": must_confirm(user)})

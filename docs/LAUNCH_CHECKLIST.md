@@ -26,7 +26,7 @@ Status of every feature today: **none is REAL or BETA.** Every visible feature i
 | Item | Needs | From |
 | :--- | :--- | :--- |
 | Telegram alerts | Bot token from @BotFather, pasted into Settings → Telegram by the owner | Phase 4 |
-| Email alerts | SMTP sender (host, port, login, from-address) | Phase 4 |
+| Email: alerts, confirming new owners, forgotten passwords | SMTP sender (host, port, login, from-address) with SPF and DKIM for your domain; then `sudo camtrack test-email` and one real sign-up and reset. So far tested only against a stand-in mail server | Phase 4, server kit |
 | Browser push on phones | App served over HTTPS and a VAPID key | Phase 4 |
 | Billing | Razorpay test keys, plans with prices and webhook secret; then `scripts/razorpay_test_mode_check.py`. Live payments need business KYC | Phase 12 |
 | WhatsApp | Meta business account (the send endpoint stays DISABLED until then) | Phase 4 |

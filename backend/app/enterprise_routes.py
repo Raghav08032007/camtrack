@@ -4,6 +4,7 @@ from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 from werkzeug.security import generate_password_hash
 
+from backend.app.account_email import address_problem, password_problem
 from backend.app.extensions import db
 from backend.app.models import AuditLog, Camera, CustomRule, EdgeAgent, Event, IncidentCase, Organization, User
 
@@ -143,6 +144,9 @@ def invite_org_user():
         return jsonify({"error": "role must be 'manager' or 'installer'"}), 400
     if not name or not email or len(password) < 6:
         return jsonify({"error": "name, email, and password (>=6 chars) are required"}), 400
+    problem = address_problem(email) or password_problem(password)
+    if problem:
+        return jsonify({"error": problem}), 400
     if User.query.filter_by(email=email).first():
         return jsonify({"error": "Email already registered"}), 409
 

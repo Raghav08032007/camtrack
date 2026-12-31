@@ -20,7 +20,7 @@ COPY features.yaml /app/features.yaml
 COPY migrations /app/migrations
 COPY edge-agent /app/edge-agent
 COPY vertical_models /app/vertical_models
-COPY scripts/backup.py /app/scripts/backup.py
+COPY scripts/backup.py scripts/account.py /app/scripts/
 
 # The server kit (deploy/) runs as this user instead of root
 RUN useradd --system --uid 10001 --home-dir /tmp camtrack && mkdir -p /app/storage && chown camtrack /app/storage

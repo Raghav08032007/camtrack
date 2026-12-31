@@ -20,13 +20,22 @@ from typing import Optional
 from flask import jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, verify_jwt_in_request
 
+from backend.app.account_email import must_confirm
 from backend.app.extensions import db
 from backend.app.models import User
 
 RANK = {"installer": 1, "manager": 2, "owner": 3}
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
+# Signing in and out of trouble needs no login, so whatever old login token the browser still sends is not looked at:
+# after a new password that token is refused everywhere else.
+NO_LOGIN = frozenset({"auth.login", "auth.register", "mfa.verify", "account.options", "account.forgot_password",
+                      "account.reset_password", "api.api_health", "api.api_feature_registry"})
+# What a new owner reaches before confirming their email address (account_email.py)
+BEFORE_CONFIRMING = frozenset({"auth.me", "account.confirm_email", "account.send_confirm_email"})
+
 INSTALLER_WRITE = frozenset({
+    "account.confirm_email", "account.send_confirm_email", "account.forgot_password", "account.reset_password",
     "auth.login", "auth.refresh", "auth.register",
     "mfa.setup", "mfa.enable", "mfa.disable", "mfa.verify",
     "api.create_camera", "api.test_camera", "api.test_raw_rtsp_url", "api.scan_camera_qr", "api.build_preset_rtsp_url",
@@ -73,9 +82,9 @@ def needed_rank(endpoint: str, method: str) -> int:
     return 2 if endpoint in READ_MANAGER else 1
 
 
-def current_role() -> Optional[str]:
-    """The signed-in user's role from the database (cached for this request), or None."""
-    key = "camtrack.role"
+def current_user() -> Optional[User]:
+    """The signed-in user from the database (cached for this request), or None."""
+    key = "camtrack.user"
     if key not in request.environ:
         user = None
         try:
@@ -84,13 +93,13 @@ def current_role() -> Optional[str]:
             user = None
         if user is not None and str(get_jwt().get("org_id")) != str(user.organization_id):
             user = None  # a token for one shop never acts in another
-        request.environ[key] = user.role if user is not None else None
+        request.environ[key] = user
     return request.environ[key]
 
 
 def guard_request():
     """before_request: refuse anything above the signed-in user's role."""
-    if not request.path.startswith("/api/") or request.method == "OPTIONS" or request.endpoint is None:
+    if not request.path.startswith("/api/") or request.method == "OPTIONS" or request.endpoint is None or request.endpoint in NO_LOGIN:
         return None
     try:
         verify_jwt_in_request(optional=True)
@@ -101,9 +110,14 @@ def guard_request():
         return None  # not a login request (edge agent, public API key, signed webhook, public page)
     if get_jwt().get("mfa_pending"):
         return jsonify({"error": "Finish signing in with your authenticator code first.", "reason_code": "MFA_REQUIRED"}), 401
-    role = current_role()
-    if role is None:
+    user = current_user()
+    if user is None:
         return jsonify({"error": "This account no longer exists. Sign in again.", "reason_code": "NO_ACCOUNT"}), 401
+    role = user.role
+    if int(get_jwt().get("sv") or 0) != user.session_version:
+        return jsonify({"error": "The password was changed. Sign in again.", "reason_code": "SESSION_ENDED"}), 401
+    if request.endpoint not in BEFORE_CONFIRMING and must_confirm(user):
+        return jsonify({"error": "Confirm your email address first.", "reason_code": "EMAIL_NOT_CONFIRMED"}), 403
     have = RANK.get(role, 0)
     need = needed_rank(request.endpoint, request.method)
     if have >= need:

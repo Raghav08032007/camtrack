@@ -392,3 +392,12 @@
 - **MySQL 8.4, not the 8.0 of the development setup,** which no longer gets security fixes.
 - **Private camera addresses are refused on a public server.** Cameras there always come through a shop PC.
 - **A picture for zones, checks and the Test button comes through the shop PC, like the live view.** The server used to open the camera itself, which works only when both are in the same building. On a hosted server owners would have drawn zones on an empty picture, and the Test button would have marked working cameras offline. The picture is at most 960 pixels wide and already blurred when the shop has face blur on.
+
+## 31 December 2026: confirming email addresses and forgotten passwords
+
+- **On only when the server can send email and knows its own address.** Otherwise a new owner would be locked out waiting for an email that never comes. Without email, whoever runs the server makes a reset link with a command.
+- **A 6-digit code, not a link, to confirm an address.** People sign up on one device and read email on another; a code works across both. Five wrong tries end it, and it is counted before the code is looked at, so many guesses at once do not get around it.
+- **Only new owners are asked.** Team logins are made by an owner who is already confirmed. Accounts from before the check were marked as confirmed by the migration, so no customer is stopped by an update.
+- **Asking for a new password always gets the same answer,** and the email goes out in the background, so neither the words nor the time taken say whether an address has an account. Signing up does say so; that is limited per visitor instead.
+- **The link is built from `PUBLIC_APP_URL`, never from the request,** so a forged address cannot make CamTrack send people to another site. The secret is behind the `#`, which browsers do not send to servers.
+- **A new password signs out every device** (`users.session_version`, checked on every request) but does not turn off two-step sign-in.

@@ -14,8 +14,11 @@ export function clearTokens() {
   localStorage.removeItem("ct_refresh_token");
 }
 
+// These work without a login, so an old login left in this browser is not sent along
+const NO_LOGIN = ["/auth/login", "/auth/register", "/auth/options", "/auth/forgot-password", "/auth/reset-password", "/auth/mfa/verify"];
+
 async function request(path, options = {}) {
-  const token = getToken();
+  const token = NO_LOGIN.includes(path) ? "" : getToken();
   const headers = {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -33,8 +36,10 @@ async function request(path, options = {}) {
       setTokens(refData.access_token, null);
       headers.Authorization = `Bearer ${refData.access_token}`;
       res = await fetch(`${API_BASE}${path}`, { ...options, headers });
-    } else {
+    } else if (refRes.status === 401) {
       clearTokens();
+      // The sign-in is over, for example because the password was changed on another device
+      window.dispatchEvent(new Event("camtrack:signed-out"));
     }
   }
 
@@ -43,6 +48,7 @@ async function request(path, options = {}) {
     const err = new Error(data.error || data.fix_message || `Request failed (${res.status})`);
     err.status = res.status;
     err.reasonCode = data.reason_code || data.error_code || null;
+    err.waitSeconds = data.wait_seconds || 0;
     throw err;
   }
   return data;
@@ -52,6 +58,11 @@ export const api = {
   register: (payload) => request("/auth/register", { method: "POST", body: JSON.stringify(payload) }),
   login: (payload) => request("/auth/login", { method: "POST", body: JSON.stringify(payload) }),
   me: () => request("/auth/me"),
+  authOptions: () => request("/auth/options"),
+  confirmEmail: (code) => request("/auth/confirm-email", { method: "POST", body: JSON.stringify({ code }) }),
+  sendConfirmEmail: (payload) => request("/auth/confirm-email/send", { method: "POST", body: JSON.stringify(payload) }),
+  forgotPassword: (payload) => request("/auth/forgot-password", { method: "POST", body: JSON.stringify(payload) }),
+  resetPassword: (payload) => request("/auth/reset-password", { method: "POST", body: JSON.stringify(payload) }),
   featureRegistry: () => request("/features/registry"),
   dashboard: () => request("/dashboard"),
   operationalSummary: (cameraId) => request(`/operational/summary?camera_id=${cameraId}`),

@@ -9,6 +9,8 @@
 #   sudo camtrack backup [now|status|check|drill]
 #   sudo camtrack restore FILE            use the data of a backup; the present data is kept beside it
 #   sudo camtrack installer FILE          offer this CamTrackSetup.exe to shops on the Add cameras page
+#   sudo camtrack reset-password EMAIL    a link for someone who forgot their password and cannot get email
+#   sudo camtrack test-email ADDRESS      send a test email with the SMTP settings in app.env
 #   sudo camtrack key                     show the encryption key, to save it in a password manager
 #   sudo camtrack start | stop | restart | logs [backend|web|mysql]
 set -uo pipefail
@@ -189,6 +191,9 @@ do_install() {
     (umask 077; cat >"$ETC/app.env") <<TXT
 # CamTrack's own settings. After a change run: sudo camtrack restart
 # Put a value that contains \$ or # between single quotes. Every setting is described in .env.example in the CamTrack folder.
+#
+# Email: with SMTP_HOST and SMTP_FROM filled in, CamTrack confirms the address of new owners, lets people choose a new
+# password when they forgot it, and can send alerts by email. Then try: sudo camtrack test-email you@example.com
 SMTP_HOST=
 SMTP_PORT=587
 SMTP_USERNAME=
@@ -371,6 +376,14 @@ do_restore() {
   die "CamTrack did not start with the backup, so it uses the data from before again."
 }
 
+# --- email and accounts ----------------------------------------------------------------------------------------
+email_set() { grep -Eq "^SMTP_HOST=['\"]?[^'\"]" "$ETC/app.env" && grep -Eq "^SMTP_FROM=['\"]?[^'\"]" "$ETC/app.env"; }
+
+account() { # account ACTION ADDRESS
+  [ -n "${2:-}" ] || die "Give the email address."
+  dc exec -T backend python scripts/account.py "$1" -- "$2"
+}
+
 # --- everyday ---------------------------------------------------------------------------------------------------
 do_status() {
   local bad=0 d name state
@@ -388,6 +401,8 @@ do_status() {
   else say "  Certificate: NOT VALID (sudo camtrack logs web)"; bad=1; fi
   say "  Free disk: $(free_gb /var/lib) GB"
   [ "$(free_gb /var/lib)" -ge 4 ] || { say "  The disk is nearly full."; bad=1; }
+  if email_set; then say "  Email: set up (try it: sudo camtrack test-email ADDRESS)"
+  else say "  Email: not set up. New owners' addresses are not checked, and a forgotten password needs: sudo camtrack reset-password EMAIL"; fi
   say "Backups:"
   dc exec -T backend python scripts/backup.py status | sed "s/^/  /;s#/app/backups#$(get CAMTRACK_BACKUPS)#" || bad=1
   return "$bad"
@@ -428,6 +443,8 @@ main() {
     backup) do_backup "$@" ;;
     restore) do_restore "$@" ;;
     installer) do_installer "$@" ;;
+    reset-password) account reset-link "$@" ;;
+    test-email) account test-email "$@" ;;
     key) say "Save this in a password manager. Anyone who has it can read your backups:"; sed -n 's/^FERNET_KEY=//p' "$ETC/app.env" ;;
     start|restart) one_at_a_time; dc up -d && backend_works && web_works && say "CamTrack is running." || die "CamTrack does not answer. See: sudo camtrack logs backend" ;;
     stop) one_at_a_time; dc stop && say "CamTrack is stopped, also after a restart of the server, until: sudo camtrack start" ;;

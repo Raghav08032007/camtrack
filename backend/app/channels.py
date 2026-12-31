@@ -15,6 +15,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid, parseaddr
 from typing import Any, Optional
 from urllib import error as urlerror
 from urllib import request as urlrequest
@@ -119,6 +120,10 @@ def send_email(smtp: dict[str, Any], recipients: list[str], msg: Message, timeou
     em["Subject"] = msg.title[:200]
     em["From"] = smtp["from"]
     em["To"] = ", ".join(recipients)
+    # Mail servers mark email without these as spam. The id is made from the sender's domain, not this computer's name.
+    em["Date"] = formatdate()
+    em["Message-ID"] = make_msgid(domain=parseaddr(smtp["from"])[1].rpartition("@")[2] or "camtrack.invalid")
+    em["Auto-Submitted"] = "auto-generated"
     em.set_content(msg.body + (f"\n\nOpen in CamTrack: {msg.url}" if msg.url else ""))
     notes: list[str] = []
     if msg.snapshot:

@@ -20,7 +20,9 @@ sys.path.insert(0, str(ROOT))
 from cryptography.fernet import Fernet  # noqa: E402
 
 from backend.app import create_app  # noqa: E402
+from scripts.fake_smtp import FakeMail  # noqa: E402
 
+MAIL = FakeMail() if os.environ.get("E2E_MAIL") else None  # with it, new owners must confirm their email
 FAKE_TELEGRAM_PORT = int(os.environ.get("E2E_FAKE_TELEGRAM_PORT", "5061"))
 
 
@@ -41,6 +43,12 @@ def start_fake_telegram() -> str:
         def do_GET(self):  # noqa: N802
             if self.path == "/_received":
                 return self._answer({"received": received})
+            if self.path == "/_mail":
+                return self._answer({"mail": [{"to": m.rcpt, "subject": m["Subject"], "text": m.get_body(("plain",)).get_content()}
+                                              for m in (MAIL.messages if MAIL else [])]})
+            if self.path in ("/_mail/refuse", "/_mail/accept") and MAIL:
+                MAIL.refuse = self.path.endswith("refuse")
+                return self._answer({"ok": True})
             if "/getUpdates" in self.path:
                 return self._answer({"ok": True, "result": [{"update_id": 1, "message": {
                     "chat": {"id": 424242, "type": "private", "first_name": "E2E Owner"}}}]})
@@ -89,6 +97,7 @@ if __name__ == "__main__":
         # Every spec pairs a shop PC from this one address; the 10-per-5-minutes guard against guessing codes would
         # refuse the later specs. Same guard, test headroom.
         "PAIR_MAX_PER_WINDOW": 200,
+        **(MAIL.settings if MAIL else {}),
     })
     from backend.app.alerts import start_worker
 

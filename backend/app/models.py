@@ -76,6 +76,10 @@ class User(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     # Phase 11: branches this login may see. None = every branch (the owner always sees every branch).
     site_ids = db.Column(db.JSON, nullable=True)
+    # Raised by a new password: every login token carries the number it was made with, so older ones stop working
+    session_version = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    # When the owner proved the address is theirs (account_email.py). Empty on a server that sends no email.
+    email_confirmed_at = db.Column(db.DateTime, nullable=True)
 
     def branch_ids(self) -> list[int] | None:
         """The branches this login is limited to, or None for all of them."""
@@ -94,6 +98,25 @@ class User(db.Model):
             "mfa_enabled": bool(self.mfa_enabled),
             "created_at": self.created_at.isoformat() + "Z",
         }
+
+
+class AccountCode(db.Model):
+    """A code to confirm an email address, or a link to choose a new password (account_email.py). Kept for a day."""
+
+    __tablename__ = "account_codes"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    purpose = db.Column(db.String(12), nullable=False)  # confirm | reset
+    email = db.Column(db.String(180), nullable=False)  # where it was sent; empty when made on the server
+    code_hash = db.Column(db.String(64), nullable=False, index=True)
+    tries = db.Column(db.Integer, nullable=False, default=0)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    used_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
 
 class Site(db.Model):
