@@ -422,3 +422,8 @@ used or was followed; this is CamTrack's own.
 
 - **Each thread has its own face detector.** All cameras of a shop PC shared one, which OpenCV does not allow. With four live test cameras, one camera stopped in four of five runs and stayed off until a restart. Shops with two or more cameras and face blur on (the default) were affected, and need the next `CamTrackSetup.exe`.
 - **An unexpected error restarts that camera after 5 seconds** instead of ending its thread.
+
+## 2 January 2027: updating a shop PC, and a warning during uninstall
+
+- **Updating is installing over the old version** with a new pairing code. Tested with the real setup files and a live test camera: the same shop PC, key and camera stay, and the camera is back within seconds.
+- **The uninstaller leaves a program that is still closing alone.** Both deleted the same temporary folder at once, so the owner could see "Failed to remove temporary directory" and 90 MB stayed on the PC until they pressed OK. The folder's name holds the program's process id, which is now checked first.

@@ -111,6 +111,14 @@ Start with one or two rules. When an alert comes, mark it right or wrong, so you
 - **Recordings stay on your shop PC.** Alert photos and short clips are sent to CamTrack, and live video only while you
   watch it.
 
+## Update CamTrack on the shop PC
+
+1. Get a new pairing code: **Cameras & Sites → Add camera**, choose the same shop, then **Show pairing code**.
+2. On the same shop PC, signed in to Windows as the same user, open the new setup file. Do not uninstall first.
+3. Type the code and press **Connect**.
+
+Your cameras, rules and recordings stay as they are. The cameras stop for a few seconds during the update.
+
 ## If something does not work
 
 | What you see | What to do |

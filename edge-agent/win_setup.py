@@ -16,6 +16,7 @@ CAMTRACK_SETUP_DIR and CAMTRACK_SETUP_REG change the folder and registry branch,
 
 from __future__ import annotations
 
+import ctypes
 import logging
 import os
 import re
@@ -108,6 +109,26 @@ def copy_program(source: Path, folder: Path) -> Path:
     raise SetupError("CamTrack is still running and could not be updated. Restart this PC, then try again.")
 
 
+def _process_runs(pid: int) -> bool:
+    """A process that exists but may not be opened (error 5, access denied) counts as running."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE: only to see whether it has ended
+    if not handle:
+        return ctypes.get_last_error() == 5
+    try:
+        return kernel32.WaitForSingleObject(ctypes.c_void_p(handle), 0) != 0
+    finally:
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+
+
+def _still_closing(folder: Path) -> bool:
+    """The folder is called _MEI, the process id of its program, and one more digit. That program deletes the folder as
+    its last step, and shows the owner a warning if someone else is deleting it at the same moment."""
+    match = re.fullmatch(r"_MEI(\d+)\d", folder.name)
+    return bool(match) and _process_runs(int(match.group(1)))
+
+
 def clean_leftovers(temp: Optional[Path] = None, min_age: float = 1800.0) -> int:
     """Delete the unpacked copies (about 220 MB each) that CamTrack left in the temp folder when it was ended by a
     power cut, a shutdown or taskkill. Other programs built the same way use the same folder names, so only folders
@@ -128,6 +149,8 @@ def clean_leftovers(temp: Optional[Path] = None, min_age: float = 1800.0) -> int
                         and ((folder / "models" / "yolox_nano.onnx").is_file() or (folder / EXE_NAME).is_file())):
                     continue
                 if time.time() - folder.stat().st_mtime < min_age:
+                    continue
+                if _still_closing(folder):
                     continue
                 with open(folder / PYTHON_DLL, "r+b"):
                     pass  # not running

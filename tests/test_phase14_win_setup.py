@@ -174,6 +174,21 @@ def test_a_copy_that_is_running_is_never_touched(tmp_path):
     assert _wait(lambda: ws.clean_leftovers(tmp_path) == 1) and not folder.exists()
 
 
+def test_a_program_that_is_still_closing_removes_its_own_copy(tmp_path):
+    """Both deleting it at once showed the owner "Failed to remove temporary directory" and kept 90 MB on the PC."""
+    import subprocess
+
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    folder = _unpacked(tmp_path, f"_MEI{proc.pid}2")  # nothing in it is open any more, but its program has not ended
+    try:
+        assert ws.clean_leftovers(tmp_path, min_age=0) == 0
+        assert (folder / "setup_server.txt").exists() and folder.exists()
+    finally:
+        proc.kill()
+        proc.wait()
+    assert ws.clean_leftovers(tmp_path, min_age=0) == 1 and not folder.exists()
+
+
 def test_background_cleans_up_while_it_runs(pc, monkeypatch):
     folder, _, _ = pc
     ws.prepare_folder(folder)
