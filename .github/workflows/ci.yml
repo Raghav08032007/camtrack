@@ -94,7 +94,14 @@ jobs:
       - name: Install, update, break, restore (on this throwaway machine)
         run: |
           sudo git config --system --add safe.directory '*'
-          sudo ./deploy/test_server.sh
+          set -o pipefail
+          sudo ./deploy/test_server.sh 2>&1 | tee "$RUNNER_TEMP/kit.log"
+      - name: Show why it failed on the summary page
+        if: failure()
+        run: |
+          touch "$RUNNER_TEMP/kit.log"
+          why="$( (grep -E '^  FAIL|STOPPED|[Ee]rror|toomanyrequests' "$RUNNER_TEMP/kit.log" | tail -n 15; echo ...; tail -n 10 "$RUNNER_TEMP/kit.log") | cut -c1-300)"
+          why="${why//'%'/%25}"; why="${why//$'\r'/}"; echo "::error title=Server kit::${why//$'\n'/%0A}"
 
   frontend-build:
     runs-on: ubuntu-latest
