@@ -2,7 +2,7 @@ name: CamTrack CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, phases-2-to-9]
   pull_request:
     branches: [main]
 
