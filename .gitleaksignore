@@ -1,2 +1,8 @@
 # A made-up JWT key for an in-memory test database, since replaced by a random one. It protected nothing.
 4d24c0a9a95328f18176d370c717fb18d223bf28:scripts/advisor_eval.py:generic-api-key:287
+# The public SHA-256 checksum of a downloaded model file.
+642d7dbfa32aa9c1928737220b632baf5630cb2e:edge_core/picture_index.py:generic-api-key:28
+# A made-up key the health check sends because the server must refuse it (401).
+5216749a49fb025a7e6465eeba8047c9f98cbfd4:deploy/camtrack.sh:curl-auth-header:56
+# Names of tests in a table.
+4d24c0a9a95328f18176d370c717fb18d223bf28:docs/plan-v2/PHASE2_REPORT.md:generic-api-key:68
