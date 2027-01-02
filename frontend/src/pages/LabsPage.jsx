@@ -16,7 +16,7 @@ const TOOLS = [
   { to: "/ops", key: "ops", icon: Wrench },
   { to: "/monitor", key: "monitor", icon: Activity },
   { to: "/tools", key: "tools", icon: ScanEye },
-  { to: "/clearcam", key: "clearcam", icon: Film },
+  { to: "/recording-tools", key: "recording", icon: Film },
 ];
 
 export default function LabsPage() {

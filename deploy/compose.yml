@@ -43,12 +43,14 @@ services:
       FLASK_ENV: production
       STORAGE_DIR: /app/storage/${CAMTRACK_STORAGE:?}
       BACKUP_DIR: /app/backups
+      PICTURE_MODELS_DIR: /app/picture_models
       PUBLIC_APP_URL: https://${CAMTRACK_DOMAIN:?}
       TRUSTED_PROXIES: "1"
       ALLOW_PRIVATE_RTSP_IPS: "false" # a camera address must never lead into the server's own network
     volumes:
       - storage_data:/app/storage
       - ${CAMTRACK_BACKUPS:?}:/app/backups
+      - picture_models:/app/picture_models # filled by: camtrack pictures
     ports:
       - "127.0.0.1:5080:5000" # only the web server on this machine reaches it
     # One process: live pictures and sign-in limits are kept in its memory. Each person watching a camera holds a thread
@@ -86,4 +88,5 @@ services:
 volumes:
   mysql_data:
   storage_data:
+  picture_models:
   caddy_data:

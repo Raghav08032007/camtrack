@@ -13,7 +13,7 @@ from typing import Any, Optional
 from flask import Blueprint, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 
-from backend.app import smart_search, vehicles
+from backend.app import picture_search, smart_search, vehicles
 from backend.app.validation import id_arg, int_arg
 from backend.app.extensions import db
 from backend.app.models import AuditLog, Event, Organization, SearchFeedback, VehicleListEntry
@@ -88,6 +88,51 @@ def run_search(org_id: int, q: str, limit: int = 50) -> dict[str, Any]:
                     "note": "Searching by number plate is for the owner or a manager."}
         result["events"] = [redact_plates(e) for e in result["events"]]
     return result
+
+
+@search_bp.get("/pictures")
+@jwt_required()
+def search_pictures():
+    """Alert photos that show, or have written in them, what the question says. For the owner and managers (roles.py)."""
+    from backend.app.branches import camera_ids
+
+    q = str(request.args.get("q") or "").strip()
+    if not q or len(q) > 200:
+        return jsonify({"error": "Type what to look for in the photos, up to 200 characters"}), 400
+    org_id = _org_id()
+    result = picture_search.search(q, org_id, camera_scope=camera_ids(org_id))
+    marks = {f.event_id: f.relevant for f in SearchFeedback.query.filter_by(organization_id=org_id,
+                                                                            query_text=_norm_query(q)).all()}
+    for e in result["events"]:
+        e["search_mark"] = marks.get(e["id"])
+    return jsonify(result)
+
+
+@search_bp.get("/pictures/status")
+@jwt_required()
+def picture_status():
+    from backend.app.branches import camera_ids
+
+    org_id = _org_id()
+    return jsonify(picture_search.status(org_id, camera_ids(org_id)))
+
+
+@search_bp.put("/pictures/settings")
+@jwt_required()
+def picture_settings():
+    """Turn searching in photos on or off (owner only, roles.py). Off deletes everything worked out from the photos."""
+    enabled = (request.get_json(silent=True) or {}).get("enabled")
+    if not isinstance(enabled, bool):
+        return jsonify({"error": "enabled must be true or false"}), 400
+    org_id = _org_id()
+    if enabled and not picture_search.installed():
+        return jsonify({"error": "Searching in photos is not installed on this CamTrack server.",
+                        "reason_code": "PICTURES_NOT_INSTALLED"}), 409
+    picture_search.switch(org_id, enabled)
+    db.session.add(AuditLog(organization_id=org_id, user_id=_user_id(), action="PICTURE_SEARCH_SET",
+                            detail="on" if enabled else "off"))
+    db.session.commit()
+    return jsonify(picture_search.status(org_id))
 
 
 @search_bp.post("/feedback")
@@ -234,6 +279,8 @@ def vehicle_settings():
     org_id = _org_id()
     org = db.session.get(Organization, org_id)
     org.plate_reading_enabled = payload["plate_reading_enabled"]
+    if not org.plate_reading_enabled:
+        picture_search.forget_plates(org_id)
     db.session.add(AuditLog(organization_id=org_id, user_id=_user_id(), action="PLATE_READING_SET",
                             detail="on" if org.plate_reading_enabled else "off"))
     db.session.commit()

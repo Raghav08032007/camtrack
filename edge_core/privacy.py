@@ -1,18 +1,18 @@
 """Privacy-by-default face blurring using local OpenCV cascades (no external network calls)."""
 
-from typing import Optional
+import threading
+
 import cv2
 import numpy as np
 
-_CASCADE: Optional[cv2.CascadeClassifier] = None
+# One detector per thread: OpenCV's keeps the picture it works on inside itself, so two cameras sharing one crash or miss faces
+_LOCAL = threading.local()
 
 
 def _get_face_cascade() -> cv2.CascadeClassifier:
-    global _CASCADE
-    if _CASCADE is None:
-        cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-        _CASCADE = cv2.CascadeClassifier(cascade_path)
-    return _CASCADE
+    if getattr(_LOCAL, "cascade", None) is None:
+        _LOCAL.cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    return _LOCAL.cascade
 
 
 def blur_faces(frame: np.ndarray, scale_factor: float = 1.15, min_neighbors: int = 4) -> tuple[np.ndarray, int]:

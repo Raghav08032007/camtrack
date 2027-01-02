@@ -74,7 +74,7 @@ export function CommandPalette({ navItems = [], open, onClose }) {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to workspace (Retail, ClearCam, Pain Points, Efficiency...)"
+            placeholder="Jump to workspace (Retail, Recording tools, Pain Points, Efficiency...)"
             className="w-full text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none"
           />
           <kbd className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">

@@ -73,6 +73,17 @@ TOKEN="$(camtrack reset-password one@example.com | sed -n "s|^$SITE/reset-passwo
 reset() { code -H 'Content-Type: application/json' -d "{\"token\":\"$TOKEN\",\"password\":\"Throwaway-10\"}" $SITE/api/auth/reset-password; }
 ok "$(reset) $(reset)" "200 400" "a password link made on the server works, once"
 camtrack reset-password nobody@example.com >/dev/null; ok $? 1 "no link for an unknown address"
+
+title "Searching in alert photos"
+camtrack pictures; ok $? 0 "the models are downloaded and checked"
+ok "$(camtrack pictures | grep -c 'Already there')" 6 "a second time downloads nothing"
+ok "$(docker exec camtrack-server-backend-1 python -c '
+import cv2, numpy as np
+from backend.app.config import Config
+from edge_core.picture_index import PictureModel
+m = PictureModel(Config.PICTURE_MODELS_DIR); img = np.full((360, 640, 3), 235, np.uint8)
+cv2.putText(img, "FRAGILE", (150, 200), cv2.FONT_HERSHEY_SIMPLEX, 2, (20, 20, 20), 4)
+print(m.picture_vectors(img).shape, m.words_vector("a box").shape, [r["text"] for r in m.read_text(img)])' 2>/dev/null)" "(12, 768) (768,) ['FRAGILE']" "the server can look at a photo and read it"
 camtrack test-email one@example.com >/dev/null; ok $? 1 "without email settings the test email says so"
 
 title "Backup"

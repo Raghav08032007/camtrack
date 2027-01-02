@@ -12,6 +12,7 @@
 | Alert photos and clips | The CamTrack server, encrypted at rest when the box sends them encrypted | The same retention setting; a sweep deletes older files every hour |
 | Footage pulled for viewing | The CamTrack server | A few hours, then deleted |
 | Alerts, counts, reports, rules | The CamTrack server | Until the owner closes the account |
+| What alert photos show (only if the owner turns on searching in photos) | The CamTrack server: numbers that describe each photo, and the text that could be read in it | Deleted with the photo, or at once when the owner turns it off. Not part of backups |
 | Logins | The CamTrack server | Passwords stored only as hashes; MFA secrets encrypted |
 | Email codes and password links | The CamTrack server, only as keyed hashes | They work for 30 minutes; the hashes are removed when the next one is made after a day, or when the account is closed |
 | Audit log | The CamTrack server | Until the owner closes the account |
@@ -20,6 +21,11 @@
 and exported footage. It is best effort: OpenCV's face detector can miss faces that are turned away, small or dark.
 Its accuracy on real faces has not been measured yet, because no footage with consenting people was available. If
 blurring an exported recording fails, that recording is not sent. Recordings kept on the shop PC are not blurred.
+
+**Searching in photos** (“man with a red bag”, or words written in a photo) is off until the owner turns it on, and only the
+owner and managers can use it. It describes clothes and things, not who someone is: there is no face recognition. All of it runs
+on the CamTrack server. Text that looks like an Indian number plate is dropped unless plate reading is on; plates from other
+countries, and plates that were read badly, can stay.
 
 **What CamTrack does not do:** recognise faces or identify people, score individual staff, or send video frames off
 the premises to an AI service unless the owner turns that on (it is audit-logged).
@@ -47,6 +53,8 @@ the premises to an AI service unless the owner turns that on (it is audit-logged
 - Encryption keys can be rotated (`scripts/rotate_fernet_key.py`; see docs/DECISIONS.md).
 
 ## For the lawyer to confirm
+
+- Whether searching photos by how people look (clothes, bags, age group) needs its own notice or consent.
 
 The notice wording, consent for staff records (Phase 9), the retention period, how people's requests are handled,
 breach notification duties and timelines, cross-border transfer if the server is outside India, and whether the

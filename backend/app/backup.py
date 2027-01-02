@@ -39,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[2]
 NAME = "camtrack-%Y%m%d-%H%M%S"
 FORMAT = 1
 CHUNK_ROWS = 2000
+NOT_KEPT = {"event_pictures"}  # large, and made again from the photos after a restore (picture_search.py)
 logger = logging.getLogger("camtrack.backup")
 
 
@@ -225,7 +226,7 @@ def make_backup(engine: Engine, storage: Path, folder: Path, key: str, keep_days
                         conn.exec_driver_sql("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
                     if "alembic_version" in meta.tables:
                         manifest["revision"] = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                    for name in sorted(meta.tables):
+                    for name in sorted(set(meta.tables) - NOT_KEPT):
                         rows, sha, names = 0, hashlib.sha256(), [c.name for c in meta.tables[name].columns]
                         with zf.open(f"tables/{name}", "w", force_zip64=True) as out:
                             for data in _chunks(conn, meta.tables[name], names):

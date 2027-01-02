@@ -43,6 +43,7 @@ from edge_core.usb_camera import UsbView
 AGENT_VERSION = "1.2.0"
 HEALTH_CHECK_SECONDS = 30.0
 RELOCATE_AFTER_FAILURES = 3
+CRASH_WAIT_SECONDS = 5.0
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
@@ -202,6 +203,19 @@ class CameraWorker(threading.Thread):
         return url
 
     def run(self) -> None:
+        crashes = 0
+        while not self._stop_event.is_set():
+            try:
+                self._watch()
+            except Exception:  # an unexpected error costs a few seconds of this camera, never the camera
+                self.status = "degraded"
+                self.error_count += 1
+                crashes += 1
+                if should_log_retry(crashes):
+                    logger.exception("Cam %s stopped on an unexpected error (%d so far); starting it again", self.camera_id, crashes)
+                self._stop_event.wait(CRASH_WAIT_SECONDS)
+
+    def _watch(self) -> None:
         interval = 1.0 / max(1.0, self.sample_fps)
 
         failures = 0

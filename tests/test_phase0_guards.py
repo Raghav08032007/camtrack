@@ -23,14 +23,9 @@ def test_clearcam_image_egress_requires_cloud_ai_opt_in_and_is_audited(client):
     hdr = _register(client, "egress")
     img = base64.b64encode(b"\xff\xd8\xff\xe0fakejpeg").decode()
 
-    for path, body in (("/api/clearcam/vlm-summarize", {"image_base64": img, "event_type": "intrusion"}),
-                       ("/api/clearcam/visual-search", {"query": "person", "image_base64": img})):
-        r = client.post(path, headers=hdr, json=body)
-        assert r.status_code == 403, path
-        assert r.get_json()["reason_code"] == "CLOUD_AI_OPT_IN_REQUIRED"
-
-    # Text-only search never leaves the site and needs no opt-in.
-    assert client.post("/api/clearcam/visual-search", headers=hdr, json={"query": "person"}).status_code == 200
+    r = client.post("/api/clearcam/vlm-summarize", headers=hdr, json={"image_base64": img, "event_type": "intrusion"})
+    assert r.status_code == 403
+    assert r.get_json()["reason_code"] == "CLOUD_AI_OPT_IN_REQUIRED"
 
     client.patch("/api/org/cloud-ai-opt-in", headers=hdr, json={"cloud_ai_opt_in": True})
     r = client.post("/api/clearcam/vlm-summarize", headers=hdr, json={"image_base64": img, "event_type": "intrusion"})

@@ -15,6 +15,7 @@ edge-agent/config.yaml
 **/node_modules
 **/.env
 backups
+picture_models
 local
 tmp*
 dist-agent

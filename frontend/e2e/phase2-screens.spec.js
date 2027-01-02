@@ -6,7 +6,7 @@ import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
-const SCREENS = ["/", "/monitor", "/retail", "/restaurant", "/industrial", "/clearcam", "/sites", "/cameras/new",
+const SCREENS = ["/", "/monitor", "/retail", "/restaurant", "/industrial", "/recording-tools", "/sites", "/cameras/new",
   "/cameras/999999/zones", "/events", "/reports", "/ops", "/tools", "/settings", "/live", "/rules", "/labs"];
 // Wording that mentions a percentage or a status without claiming a measurement (each reviewed by hand).
 const ALLOWED = [

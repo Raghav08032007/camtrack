@@ -148,7 +148,7 @@ features:
     status: EXPERIMENTAL
     plan_phase: 3
     backend_prefix: /api/clearcam
-    frontend_route: /clearcam
+    frontend_route: /recording-tools
     test_evidence: tests/test_phase26_clearcam_master.py, tests/test_phase3_clips_retention_search.py
     known_limits: >-
       Retention policy and floorplan are stored in the database; changing or enforcing retention is for owners and
@@ -205,6 +205,22 @@ features:
       Rule-based parser, no AI model. 30/30 exact on a developer-written synthetic set (a regression check, not real
       precision); real precision comes from owner marks and there are none yet. Tamil and Hindi words need a native
       speaker's review. Words outside its vocabulary are skipped and shown as skipped.
+
+  - id: photo_search
+    name: Search in alert photos (what they show, and text written in them)
+    vertical: core
+    input_needed: stored alert photos, and the owner's switch
+    input_source: detector
+    status: EXPERIMENTAL
+    plan_phase: 10
+    backend_prefix: /api/search
+    frontend_route: /events
+    test_evidence: tests/test_phase21_picture_search.py, frontend/e2e/phase21-photo-search.spec.js
+    known_limits: >-
+      Measured on labelled public photos and sample videos only, not on customers' cameras (numbers in docs/DECISIONS.md).
+      It guesses: some photos shown are wrong and some are missed, mostly small or dark things. Reads English letters and
+      digits only. Tamil and Hindi work through a machine-written word list that needs a native speaker's review. Needs
+      420 MB of models and a server with 4 GB of memory. Keeps out Indian number plates only, best effort.
 
   - id: alerts_telegram_webpush
     name: Alerts on Telegram, email and browser, with photo, clip and the rule that sent them

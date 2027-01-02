@@ -19,7 +19,6 @@ from edge_core.clearcam_nvr import (
     filter_staff_uniform,
     verify_emergency_share_token,
 )
-from edge_core.semantic_search import visual_search_events
 from edge_core.web_push import (
     build_push_notification,
     list_push_subscriptions,
@@ -63,26 +62,6 @@ def cc_encryption_roundtrip():
     decrypted = storage.read_decrypted_bytes(key, fkey)
     return jsonify({"roundtrip_ok": decrypted == sample, "end_to_end": False, "scheme": "Fernet with a server-held key",
                     "storage_key": key})
-
-
-@clearcam_bp.post("/visual-search")
-@jwt_required()
-def cc_visual_search():
-    p = request.get_json(silent=True) or {}
-    if p.get("image_base64"):
-        blocked = require_cloud_ai_opt_in("clearcam visual-search reference image")
-        if blocked:
-            return blocked
-    events = [
-        e.to_dict()
-        for e in Event.query.filter_by(organization_id=_org_id()).order_by(Event.occurred_at.desc()).limit(100).all()
-    ]
-    return jsonify(visual_search_events(
-        query_text=str(p.get("query") or ""),
-        reference_image_b64=p.get("image_base64"),
-        events=events,
-        top_k=int(p.get("top_k", 10)),
-    ))
 
 
 @clearcam_bp.post("/vlm-summarize")

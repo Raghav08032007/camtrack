@@ -3,6 +3,7 @@
 import importlib.util
 import os
 import sys
+import threading
 from pathlib import Path
 
 import cv2
@@ -30,7 +31,7 @@ def _packed_files(monkeypatch, *args):
 def test_face_detector_and_model_are_packed(monkeypatch, args):
     opened = []
     real = cv2.CascadeClassifier
-    monkeypatch.setattr(privacy, "_CASCADE", None)
+    monkeypatch.setattr(privacy, "_LOCAL", threading.local())
     monkeypatch.setattr(privacy.cv2, "CascadeClassifier", lambda path: opened.append(path) or real(path))
     assert not privacy._get_face_cascade().empty()
     packed = _packed_files(monkeypatch, *args)

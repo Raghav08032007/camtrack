@@ -21,6 +21,7 @@ tmp*/
 dist-agent/
 build-agent/
 backups/
+picture_models/
 
 # Site-specific test notes (IPs, device lists). Never commit; never put passwords here either.
 local/

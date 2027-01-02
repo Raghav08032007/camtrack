@@ -17,7 +17,7 @@ const BranchesPage = lazy(() => import("./pages/BranchesPage.jsx"));
 const ChecksPage = lazy(() => import("./pages/ChecksPage.jsx"));
 const StaffPage = lazy(() => import("./pages/StaffPage.jsx"));
 const VehiclesPage = lazy(() => import("./pages/VehiclesPage.jsx"));
-const ClearCamHubPage = lazy(() => import("./pages/ClearCamHubPage.jsx"));
+const RecordingToolsPage = lazy(() => import("./pages/RecordingToolsPage.jsx"));
 const EventsPage = lazy(() => import("./pages/EventsPage.jsx"));
 const IndustrialCockpitPage = lazy(() => import("./pages/IndustrialCockpitPage.jsx"));
 const LabsPage = lazy(() => import("./pages/LabsPage.jsx"));
@@ -64,7 +64,7 @@ function useNav() {
   return NAV.filter((n) => !n.managers || manager);
 }
 // Screens whose results are not yet proven on real cameras. Reached from the Labs page.
-export const LABS_ROUTES = ["/monitor", "/retail", "/restaurant", "/industrial", "/clearcam", "/ops", "/tools"];
+export const LABS_ROUTES = ["/monitor", "/retail", "/restaurant", "/industrial", "/recording-tools", "/ops", "/tools"];
 
 function RequireAuth({ children }) {
   const [signedOut, setSignedOut] = useState(false);
@@ -367,7 +367,8 @@ export default function App() {
       <Route path="/retail" element={gate("/retail", authed(<RetailCockpitPage />))} />
       <Route path="/restaurant" element={gate("/restaurant", authed(<RestaurantCockpitPage />))} />
       <Route path="/industrial" element={gate("/industrial", authed(<IndustrialCockpitPage />))} />
-      <Route path="/clearcam" element={gate("/clearcam", authed(<ClearCamHubPage />))} />
+      <Route path="/recording-tools" element={gate("/recording-tools", authed(<RecordingToolsPage />))} />
+      <Route path="/clearcam" element={<Navigate to="/recording-tools" replace />} />
       <Route path="/ops" element={gate("/ops", authed(<OperationsPage />))} />
       <Route path="/tools" element={gate("/tools", authed(<VisionToolsPage />))} />
       <Route path="*" element={<Navigate to="/" replace />} />

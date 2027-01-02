@@ -36,6 +36,8 @@ class Organization(db.Model):
     business_profile = db.Column(db.JSON, nullable=True)
     # Phase 10: number plates are personal data. Off by default; while off, plate text from the edge is dropped.
     plate_reading_enabled = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # Search in alert photos (picture_search.py). Off by default: it describes the people in the shop's photos.
+    picture_search_enabled = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     def to_dict(self) -> dict[str, Any]:
@@ -696,6 +698,24 @@ class SearchFeedback(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
 
     __table_args__ = (db.UniqueConstraint("organization_id", "query_text", "event_id", name="uq_search_feedback"),)
+
+
+class EventPicture(db.Model):
+    """What an alert photo shows, for searching in photos (picture_search.py). Made again from the photo at any time."""
+
+    __tablename__ = "event_pictures"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    event_id = db.Column(db.Integer, db.ForeignKey("events.id", ondelete="CASCADE"), nullable=False)
+    model = db.Column(db.String(48), nullable=False)  # edge_core.picture_index.MODEL_NAME that made it
+    vectors = db.Column(db.LargeBinary(65535), nullable=True)  # float16, one row per part; None = photo unreadable
+    text_read = db.Column(db.Text, nullable=False, default="")  # one line of text per line
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+
+    __table_args__ = (db.UniqueConstraint("event_id", name="uq_event_pictures_event"),)
 
 
 class SpotCheck(db.Model):

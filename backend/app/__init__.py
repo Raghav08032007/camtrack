@@ -284,6 +284,9 @@ def create_app(test_config: Optional[dict] = None) -> Flask:
         from backend.app import backup
 
         backup.schedule(bg_scheduler, app)
+        from backend.app import picture_search
+
+        picture_search.schedule(bg_scheduler, app)
         bg_scheduler.start()
         if app.config.get("ENABLE_ALERT_WORKER", True):
             from backend.app.alerts import start_worker

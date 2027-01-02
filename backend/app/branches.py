@@ -36,7 +36,7 @@ BRANCH_SCOPED = {
     "api.list_events", "api.get_event", "api.update_event_feedback", "api.search_events_metadata",
     "api.serve_storage", "api.api_health",
     "live_view.live_start", "live_view.live_frame",
-    "smart_search.search", "smart_search.search_feedback",
+    "smart_search.search", "smart_search.search_feedback", "smart_search.search_pictures", "smart_search.picture_status",
     "mfa.setup", "mfa.enable", "mfa.disable", "mfa.verify",  # the login's own two-step sign-in
 }
 

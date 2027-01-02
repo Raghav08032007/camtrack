@@ -25,6 +25,7 @@ from flask import Blueprint, Flask, Response, current_app, jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
 from werkzeug.security import check_password_hash
 
+from backend.app import picture_search
 from backend.app.extensions import db
 from backend.app.models import AuditLog, Event, Organization, User
 
@@ -63,6 +64,7 @@ def _clear_missing_files(org_id: int) -> int:
             if gone:
                 setattr(e, attr, None)
                 cleared += 1
+    picture_search.forget_deleted(org_id)
     return cleared
 
 
@@ -131,6 +133,7 @@ def delete_footage(org_id: int, user_id: Optional[int], start: datetime, end: da
             setattr(e, attr, None)
             touched = True
         events += touched
+    picture_search.forget_deleted(org_id)
     where = f"camera #{camera_id}" if camera_id is not None else "all cameras"
     _audit(org_id, user_id, "FOOTAGE_DELETED",
            f"{files} file(s) from {events} event(s), {where}, {start:%Y-%m-%d %H:%M} to {end:%Y-%m-%d %H:%M} UTC")

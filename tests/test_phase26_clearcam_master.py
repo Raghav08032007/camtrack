@@ -51,10 +51,6 @@ def test_clearcam_all_6_phases_end_to_end():
         assert ing.status_code == 201
         assert ing.get_json()["encrypted_at_rest"] is True and ing.get_json()["end_to_end"] is False
 
-        # Phase 2: Visual & Semantic Search
-        vs = c.post("/api/clearcam/visual-search", json={"query": "person front door"}, headers=hdr)
-        assert vs.status_code == 200 and len(vs.get_json()["results"]) >= 1
-
         # Phase 3: VLM Summary + Web Push
         vlm = c.post("/api/clearcam/vlm-summarize", json={"event_type": "intrusion", "camera_name": "Front Door"}, headers=hdr)
         assert vlm.status_code == 200 and "Intrusion" in vlm.get_json()["summary"]

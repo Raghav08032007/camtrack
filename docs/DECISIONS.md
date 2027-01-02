@@ -401,3 +401,24 @@
 - **Asking for a new password always gets the same answer,** and the email goes out in the background, so neither the words nor the time taken say whether an address has an account. Signing up does say so; that is limited per visitor instead.
 - **The link is built from `PUBLIC_APP_URL`, never from the request,** so a forged address cannot make CamTrack send people to another site. The secret is behind the `#`, which browsers do not send to servers.
 - **A new password signs out every device** (`users.session_version`, checked on every request) but does not turn off two-step sign-in.
+
+## 31 December 2026: searching in alert photos
+
+The idea comes from the feature list of clearcam (github.com/roryclear/clearcam). That program is GPL-3.0, so none of its code is
+used or was followed; this is CamTrack's own.
+
+- **Runs on the CamTrack server, not at an AI company.** SigLIP 2 base (Apache-2.0) compares a photo with a sentence, PP-OCR (Apache-2.0) reads text. Files are fixed versions with checksums.
+- **Off until the owner turns it on,** for owners and managers only. It lets someone look for people by how they look. Turning it off deletes what was worked out; deleting a photo deletes its description in the same step.
+- **Whole photo plus smaller parts.** In the live test a cyclist far from the camera ranked first but too low to be shown. With eight smaller squares, single things that fill at least 2% of the photo are found 64% of the time instead of 48%, smaller ones 37% instead of 21%. A photo takes about 2.5 times the work.
+- **The lower limit (0.085)** was chosen on 240 labelled COCO photos: a photo described in a sentence is shown 95% of the time and is in the first ten 93%. For one-word questions 45% of the photos shown are right by COCO's labels, best first, so the page says it is a guess. Four of 18 things that were in none of the shop videos (snow, aeroplane, boat, guitar) still showed something.
+- **Tamil and Hindi are turned into English with a word list first.** Asked directly, the model gave 27% (Tamil) and 42% (Hindi) right photos in the first eight, against 70% in English; with the list both reach 70% for listed words. Other words go to the model as they are.
+- **Text reading** found 54% of the readable English words of 240 COCO-Text photos, 60% allowing one wrong letter. English letters and digits only.
+- **None of this was measured on a customer's cameras.** COCO photos are sharper and closer than CCTV.
+- **Not in backups.** It is large and is made again from the photos after a restore.
+- **The old "visual search" was removed.** `/api/clearcam/visual-search` never looked at a picture, it matched words in the alert's record.
+- **Speed.** The models' threads wait quietly and, on Windows, the server asks not to be slowed down in the background. Together a photo went from 7.5 to 0.6 seconds on the development laptop (four threads; about 2 seconds on one).
+
+## 1 January 2027: one camera's error stopped it for good
+
+- **Each thread has its own face detector.** All cameras of a shop PC shared one, which OpenCV does not allow. With four live test cameras, one camera stopped in four of five runs and stayed off until a restart. Shops with two or more cameras and face blur on (the default) were affected, and need the next `CamTrackSetup.exe`.
+- **An unexpected error restarts that camera after 5 seconds** instead of ending its thread.

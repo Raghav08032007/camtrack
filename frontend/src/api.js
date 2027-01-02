@@ -155,6 +155,9 @@ export const api = {
   smartSearch: (q, limit = 50) => request(`/search?q=${encodeURIComponent(q)}&limit=${limit}`),
   markSearchResult: (query, event_id, relevant) =>
     request("/search/feedback", { method: "POST", body: JSON.stringify({ query, event_id, relevant }) }),
+  photoSearchStatus: () => request("/search/pictures/status"),
+  photoSearch: (q) => request(`/search/pictures?q=${encodeURIComponent(q)}`),
+  setPhotoSearch: (enabled) => request("/search/pictures/settings", { method: "PUT", body: JSON.stringify({ enabled }) }),
   searchPrecision: () => request("/search/precision"),
   vehicles: (params = {}) => request(`/vehicles?${new URLSearchParams(params)}`),
   vehicleLists: () => request("/vehicles/lists"),
@@ -285,8 +288,6 @@ export const api = {
   getRetention: () => request("/clearcam/retention-policy"),
   setRetention: (payload) => request("/clearcam/retention-policy", { method: "POST", body: JSON.stringify(payload) }),
   clearcamTimeline: (hours = 24) => request(`/clearcam/nvr-timeline?hours=${hours}`),
-  clearcamVisualSearch: (query, image_base64 = null) =>
-    request("/clearcam/visual-search", { method: "POST", body: JSON.stringify({ query, image_base64 }) }),
   clearcamEncryptionTest: () => request("/clearcam/encryption-roundtrip", { method: "POST", body: JSON.stringify({}) }),
   clearcamVlmSummarize: (event_type = "intrusion", camera_name = "Main Cam") =>
     request("/clearcam/vlm-summarize", { method: "POST", body: JSON.stringify({ event_type, camera_name }) }),

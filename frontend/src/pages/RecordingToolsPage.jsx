@@ -3,16 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api.js";
 
 const TABS = [
-  { id: "timeline", label: "24×7 Timeline & Visual Search" },
+  { id: "timeline", label: "24-hour timeline" },
   { id: "e2ee", label: "Clip encryption & edge bridge" },
   { id: "floorplan", label: "2D Floorplan & Cross-Cam Path" },
   { id: "enterprise", label: "Web Push & Emergency Share" },
 ];
 
-export default function ClearCamHubPage() {
+export default function RecordingToolsPage() {
   const [tab, setTab] = useState("timeline");
-  const [searchQuery, setSearchQuery] = useState("person near cash counter");
-  const [searchResults, setSearchResults] = useState(null);
   const [msg, setMsg] = useState("");
   const [shareUrl, setShareUrl] = useState("");
   const [shareCamId, setShareCamId] = useState("");
@@ -39,17 +37,17 @@ export default function ClearCamHubPage() {
         <div className="grid items-center gap-6 lg:grid-cols-12">
           <div className="space-y-2.5 lg:col-span-8">
             <span className="inline-block rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
-              ClearCam NVR hub
+              Recording tools
             </span>
             <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-              Unified AI NVR, Visual Search &amp; Floorplan Command
+              Timeline, floor plan and emergency sharing
             </h2>
             <p className="text-sm text-slate-600">
-              Hourly event timeline, search over recorded events, encrypted storage for bridge clips, browser alerts, a floor plan and emergency share links.
+              Hourly event timeline, encrypted storage for clips from other recorders, browser alerts, a floor plan and emergency share links. To search, use Alerts &amp; Clips.
             </p>
           </div>
           <div className="lg:col-span-4">
-            <img src="/images/hero-vision.jpg" alt="ClearCam NVR Hub" className="aspect-video w-full rounded-card object-cover shadow-sm" />
+            <img src="/images/hero-vision.jpg" alt="" className="aspect-video w-full rounded-card object-cover shadow-sm" />
           </div>
         </div>
       </div>
@@ -80,34 +78,6 @@ export default function ClearCamHubPage() {
       {tab === "timeline" && (
         <div className="space-y-5">
           <div className="rounded-card border border-slate-200 p-5 space-y-3">
-            <h3 className="text-base font-bold text-slate-900">Sonata-Style Visual &amp; Semantic Clip Search</h3>
-            <div className="flex flex-wrap gap-2">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 rounded-control border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium"
-                placeholder="Search footage (e.g. person near counter, fire, forklift)..."
-              />
-              <button
-                onClick={async () => {
-                  const res = await api.clearcamVisualSearch(searchQuery);
-                  setSearchResults(res);
-                  setMsg(`Visual search (${res.mode}) found ${res.results.length} matching events.`);
-                }}
-                className="rounded-control bg-indigo-600 px-4 py-2 text-xs font-bold text-white"
-              >
-                Search Footage
-              </button>
-            </div>
-            {searchResults && (
-              <p className="text-xs font-semibold text-slate-600">
-                Mode: {searchResults.mode} · Matches: {searchResults.results.length}
-              </p>
-            )}
-          </div>
-
-          <div className="rounded-card border border-slate-200 p-5 space-y-3">
             <h3 className="text-base font-bold text-slate-900">
               24-Hour NVR Event Timeline ({timeline?.total_events ?? 0} total events)
             </h3>
@@ -136,7 +106,7 @@ export default function ClearCamHubPage() {
             <h3 className="text-base font-bold text-slate-900">Encrypted clip storage (server key)</h3>
             <p className="text-xs text-slate-600">
               Clips and snapshots sent through <code>/api/edge/clearcam-ingest</code> are encrypted at rest with this server's key.
-              This is not end-to-end encryption: the server can decrypt them. Clips from CamTrack's own agent are not encrypted yet.
+              This is not end-to-end encryption: the server can decrypt them. Alert photos and clips from CamTrack's own agent are stored the same way.
             </p>
             <button
               onClick={async () => {
@@ -149,9 +119,9 @@ export default function ClearCamHubPage() {
             </button>
           </div>
           <div className="rounded-card border border-slate-200 p-5 space-y-2">
-            <h3 className="text-base font-bold text-slate-900">ClearCam / Frigate / Viseron Edge Bridge</h3>
+            <h3 className="text-base font-bold text-slate-900">Alerts from other recording programs (Frigate, Viseron, ClearCam)</h3>
             <p className="text-xs text-slate-600">
-              Point external edge nodes to <code>POST /api/edge/clearcam-ingest</code> with your <code>X-API-Key</code> header.
+              Let the other program send its events to <code>POST /api/edge/clearcam-ingest</code> with your <code>X-API-Key</code> header.
             </p>
           </div>
         </div>

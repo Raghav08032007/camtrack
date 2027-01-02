@@ -9,6 +9,7 @@
 #   sudo camtrack backup [now|status|check|drill]
 #   sudo camtrack restore FILE            use the data of a backup; the present data is kept beside it
 #   sudo camtrack installer FILE          offer this CamTrackSetup.exe to shops on the Add cameras page
+#   sudo camtrack pictures                add searching in alert photos (needs 4 GB of memory; downloads 420 MB)
 #   sudo camtrack reset-password EMAIL    a link for someone who forgot their password and cannot get email
 #   sudo camtrack test-email ADDRESS      send a test email with the SMTP settings in app.env
 #   sudo camtrack key                     show the encryption key, to save it in a password manager
@@ -429,6 +430,15 @@ do_installer() {
   say "Shops can now download it on the Add cameras page: $url"
 }
 
+do_pictures() {
+  local mem
+  mem=$(( $(awk '/^(MemTotal|SwapTotal):/ {s += $2} END {print s}' /proc/meminfo) / 1024 ))
+  [ "$mem" -ge 3500 ] || die "This server has $mem MB of memory. Searching in alert photos needs 4 GB. Nothing was changed."
+  [ "$(free_gb /var/lib)" -ge 5 ] || die "Less than 5 GB of disk is free. Nothing was changed."
+  dc exec -T backend python scripts/download_models.py --pictures || die "CamTrack works as before, without searching in photos."
+  say "Each owner can now turn it on under Alerts & Clips."
+}
+
 main() {
   local cmd="${1:-help}"
   [ $# -eq 0 ] || shift
@@ -443,6 +453,7 @@ main() {
     backup) do_backup "$@" ;;
     restore) do_restore "$@" ;;
     installer) do_installer "$@" ;;
+    pictures) do_pictures ;;
     reset-password) account reset-link "$@" ;;
     test-email) account test-email "$@" ;;
     key) say "Save this in a password manager. Anyone who has it can read your backups:"; sed -n 's/^FERNET_KEY=//p' "$ETC/app.env" ;;

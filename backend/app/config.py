@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 import os
+from pathlib import Path
 from cryptography.fernet import Fernet
 
 
@@ -47,6 +48,9 @@ class Config:
         FERNET_KEY = Fernet.generate_key().decode("utf-8")
 
     STORAGE_DIR: str = os.getenv("STORAGE_DIR", "./storage")
+    # Search in alert photos: the folder scripts/download_models.py --pictures fills, and how many processor cores it uses
+    PICTURE_MODELS_DIR: str = os.getenv("PICTURE_MODELS_DIR", "") or str(Path(__file__).resolve().parents[2] / "picture_models")
+    PICTURE_THREADS: int = int(os.getenv("PICTURE_THREADS", "0"))  # 0 = half of them, 4 at most
     # Largest request body accepted (an event with its snapshot and clip is a few MB). Bigger uploads get
     # 413, and the edge agent then resends the event without its clip instead of retrying forever.
     MAX_CONTENT_LENGTH: int = int(float(os.getenv("MAX_UPLOAD_MB", "64")) * 1024 * 1024)

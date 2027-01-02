@@ -62,6 +62,19 @@ From then on:
 If someone cannot get email: `sudo camtrack reset-password their@address` prints such a link. Make sure you are talking to
 the right person, and give it only to them.
 
+## Searching in alert photos
+
+Optional. Owners can then search their alert photos for what they show (“man with a red bag”) or for words written in them. It
+runs on this server and sends nothing to another company. It needs 4 GB of memory and 420 MB of disk.
+
+```bash
+sudo camtrack pictures
+```
+
+It downloads the models and checks them. Each owner then turns it on for their own shop: on Alerts & Clips, search for
+something and press **Turn on searching in photos**. A new photo takes a few seconds of processor time, so on a server with
+two processor cores a busy day of alerts is searchable with some delay. `PICTURE_THREADS` in `app.env` sets how many cores it may use.
+
 ## Every day
 
 | Command | What it does |
@@ -71,6 +84,7 @@ the right person, and give it only to them.
 | `sudo camtrack update --rebuild` | Same version, with the newest security fixes of what it is built on. Run it monthly |
 | `sudo camtrack backup` | Makes a backup now (one is made every day anyway) |
 | `sudo camtrack backup drill` | Restores the newest backup into a throwaway database and compares every row. Run it monthly |
+| `sudo camtrack pictures` | Adds searching in alert photos (see above) |
 | `sudo camtrack test-email ADDRESS` | Sends a test email |
 | `sudo camtrack reset-password EMAIL` | Prints a link for someone who forgot their password and cannot get email |
 | `sudo camtrack logs backend` | Recent messages of the server, for finding a problem |

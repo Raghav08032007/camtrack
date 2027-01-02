@@ -1,4 +1,5 @@
 import ProtectedMedia from "../components/ProtectedMedia.jsx";
+import PhotoResults from "../components/PhotoResults.jsx";
 import { PageHeader } from "../components/ui.jsx";
 import { Check, Download, FolderOpen, MessageCircle, Play, Search, SlidersHorizontal, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useAssistant } from "../components/AssistantPanel.jsx";
@@ -147,7 +148,10 @@ export default function EventsPage() {
         )} />
 
       <SmartSearchBox initial={activeQ} onSearch={runSearch} />
-      {activeQ ? <SearchResults q={activeQ} onOpen={setOpenEvent} onClear={() => runSearch("")} /> : <>
+      {activeQ ? <>
+        <SearchResults q={activeQ} onOpen={setOpenEvent} onClear={() => runSearch("")} />
+        <PhotoResults q={activeQ} onOpen={setOpenEvent} />
+      </> : <>
       <div role="group" aria-label="View" className="inline-flex rounded-control border border-slate-200 bg-white p-1 text-xs font-bold">
         {[["list", "List"], ["timeline", "Timeline"]].map(([key, label]) => (
           <button

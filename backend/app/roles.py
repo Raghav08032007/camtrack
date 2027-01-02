@@ -53,7 +53,7 @@ OWNER_WRITE = frozenset({
     "integrations.integrations_create_webhook", "integrations.integrations_delete_webhook",
     "integrations.integrations_test_webhook",
     "billing.send_whatsapp_template", "subscriptions.subscribe", "subscriptions.verify_payment", "subscriptions.cancel",
-    "clearcam.cc_set_retention", "vehicles.vehicle_settings", "partner.create_installer_qr",
+    "clearcam.cc_set_retention", "vehicles.vehicle_settings", "smart_search.picture_settings", "partner.create_installer_qr",
     "privacy.delete_footage_route", "privacy.close_account_route",
     "pilot.enroll", "pilot.end",
 })
@@ -63,7 +63,8 @@ READ_MANAGER = frozenset({
     "ops.staff_shift_summary", "partner.list_installer_tokens", "billing.integrations_status",
     "enterprise.security_status", "enterprise.list_org_users", "enterprise.list_cases",
     "enterprise.case_investigation_summary", "alerts.list_deliveries", "alerts.list_channels", "accuracy.delivery",
-    "advisor.get_profile", "privacy.summary", "pilot.scorecard",
+    "advisor.get_profile", "privacy.summary", "pilot.scorecard", "smart_search.search_pictures",
+    "smart_search.picture_status",
 })
 
 READ_OWNER = frozenset({"integrations.integrations_overview", "privacy.export_data", "subscriptions.get_subscription",
