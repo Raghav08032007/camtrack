@@ -143,7 +143,7 @@ valid_domain() {
 }
 
 do_install() {
-  local domain="" first=0 port version
+  local domain="" first=0 port version other
   while [ $# -gt 0 ]; do
     case "$1" in
       --domain) domain="${2:-}"; shift 2 || die "--domain needs an address" ;;
@@ -168,7 +168,10 @@ do_install() {
   fi
   if [ -z "$(get CAMTRACK_VERSION)" ]; then
     for port in 80 443 "$PORT"; do
-      if [ -n "$(ss -Hltn "sport = :$port")" ]; then die "Another program on this server uses port $port. Use a server only for CamTrack, or stop that program."; fi
+      if [ -n "$(ss -Hltn "sport = :$port")" ]; then
+        other="$(ss -Hltnp "sport = :$port" | sed -n 's/.*users:(("\([^"]*\)".*/\1/p' | sort -u | tr '\n' ' ')"
+        die "Another program on this server uses port $port${other:+: ${other% }}. Use a server only for CamTrack, or stop that program."
+      fi
     done
   fi
   install_docker
